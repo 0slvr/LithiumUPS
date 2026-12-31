@@ -85,7 +85,7 @@ class MainForm : Form
         ("bdiff", "Cell diff | فرق الخلايا"), ("btemp", "Battery temp | حرارة البطارية"), ("brem", "Remaining | المتبقي")
     };
     Board board = null!;
-    readonly Label footer = new() { Dock = DockStyle.Bottom, Height = 60, TextAlign = ContentAlignment.MiddleCenter };
+    readonly Label footer = new() { Dock = DockStyle.Bottom, Height = 90, TextAlign = ContentAlignment.MiddleCenter };
     volatile string json = "{}";
     readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "LithiumUPS", Visible = true };
     readonly Panel chart = new() { Dock = DockStyle.Bottom, Height = 80 };
@@ -135,7 +135,7 @@ class MainForm : Form
         };
         chart.Paint += (_, e) =>
         {
-            e.Graphics.DrawString("Last hour: input V (blue, 0-260), load % (orange)", Font, Brushes.Gray, 8, 4);
+            e.Graphics.DrawString("آخر ساعة: فولتية الدخول (أزرق)، الحمل (برتقالي)", Font, Brushes.Gray, 8, 4);
             Line(e.Graphics, Pens.DeepSkyBlue, h => h.V / 260);
             Line(e.Graphics, Pens.Orange, h => h.Load / 100);
         };
@@ -145,10 +145,50 @@ class MainForm : Form
     {
         for (int i = 1; i < history.Count; i++)
         {
-            float X(int n) => n * chart.Width / 1800f;
+            float X(int n) => 8 + n * (chart.Width - 16) / (float)Math.Max(history.Count - 1, 1);
             float Y(int n) => chart.Height - 4 - Math.Clamp(value(history[n]), 0, 1) * (chart.Height - 30);
             g.DrawLine(pen, X(i - 1), Y(i - 1), X(i), Y(i));
         }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool DestroyIcon(IntPtr handle);
+
+    string trayState = "";
+    IntPtr trayHandle;
+
+    // Battery icon next to the clock: percentage, level, and a bolt while charging.
+    void UpdateTray(Dictionary<string, string> b)
+    {
+        var c = CultureInfo.InvariantCulture;
+        float? Num(string k) => b.TryGetValue(k, out var v) && float.TryParse(v.Split(' ')[0], NumberStyles.Float, c, out var x) ? x : null;
+        var soc = Num("bsoc");
+        bool charging = Num("bcur") > 0.05f; // JK current is positive while charging
+        tray.Text = soc == null ? "LithiumUPS: لا توجد بيانات بطارية"
+            : $"LithiumUPS: {soc:0}%{(charging ? " - تشحن" : "")}";
+        var state = $"{soc:0}|{charging}";
+        if (state == trayState) return;
+        trayState = state;
+        using var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            using var font = new Font("Segoe UI", soc >= 100 ? 14 : 19, FontStyle.Bold, GraphicsUnit.Pixel);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.FillRectangle(Brushes.Black, 0, 0, 32, 19);
+            g.DrawString(soc == null ? "—" : $"{soc:0}", font, Brushes.White, new RectangleF(-4, -1, 40, 21), center);
+            g.FillRectangle(Brushes.White, 0, 19, 29, 13);
+            g.FillRectangle(Brushes.White, 29, 23, 3, 5);
+            g.FillRectangle(Brushes.Black, 2, 21, 25, 9);
+            var level = soc <= 20 ? Brushes.OrangeRed : Brushes.LimeGreen;
+            g.FillRectangle(level, 2, 21, 25 * Math.Clamp(soc ?? 0, 0, 100) / 100, 9);
+            if (charging)
+                g.FillPolygon(Brushes.Gold, new PointF[] { new(17, 18), new(9, 27), new(14, 27), new(12, 32), new(21, 23), new(16, 23) });
+        }
+        var old = trayHandle;
+        trayHandle = bmp.GetHicon();
+        tray.Icon = Icon.FromHandle(trayHandle);
+        if (old != IntPtr.Zero) DestroyIcon(old);
     }
 
     void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
@@ -186,7 +226,8 @@ class MainForm : Form
     public MainForm()
     {
         Text = "LithiumUPS";
-        ClientSize = new Size(900, 600);
+        ClientSize = new Size(900, 660);
+        MinimumSize = new Size(700, 560);
         BackColor = Color.FromArgb(18, 24, 38);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 11);
@@ -218,6 +259,7 @@ class MainForm : Form
             board.Data = (data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value);
             board.Invalidate();
             Track(data);
+            UpdateTray(battery);
             json = JsonSerializer.Serialize((data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value));
             var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
             footer.Text = (data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\nPC IP: " + string.Join(" , ", ip);

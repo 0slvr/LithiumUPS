@@ -13,3 +13,5 @@
 - v9: new dashboards; phone shows BMS directly with connection status. Untested.
 - v10: BMS frame header found anywhere in the stream; phone shows where the BMS connection stopped. Untested.
 - v11: fixed broken line breaks inside strings in Android code (build failed). Not built locally.
+- v12: UI fixes (Windows footer and chart, Android labels and buttons). Not built.
+- v13: battery tray icon (percentage, charging bolt). Not built.

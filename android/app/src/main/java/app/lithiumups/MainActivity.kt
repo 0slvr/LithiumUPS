@@ -17,14 +17,13 @@ class MainActivity : Activity() {
     @Volatile private var ip = ""
     private val fields = listOf(
         "in" to "الدخول", "out" to "الخروج", "load" to "الحمل", "freq" to "التردد",
-        "temp" to "الحرارة", "batt" to "فولتية البطارية", "status" to "الحالة",
+        "temp" to "حرارة UPS", "batt" to "بطارية UPS", "status" to "الحالة",
         "bsoc" to "نسبة البطارية", "bvolt" to "فولتية الـBMS", "bcur" to "التيار", "bdiff" to "فرق الخلايا",
         "btemp" to "حرارة البطارية", "brem" to "المتبقي")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 40, 40, 40); setBackgroundColor(Color.rgb(18, 24, 38)) }
-        box.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.logo_ups) }, LinearLayout.LayoutParams(180, 180).apply { gravity = android.view.Gravity.CENTER })
         val prefs = getPreferences(MODE_PRIVATE)
         ip = prefs.getString("ip", "") ?: ""
         val input = EditText(this).apply {
@@ -46,7 +45,11 @@ class MainActivity : Activity() {
         }
         box.addView(pin)
         fun button(label: String, action: () -> Unit) {
-            box.addView(android.widget.Button(this).apply { text = label; setOnClickListener { action() } })
+            box.addView(android.widget.Button(this).apply {
+                text = label; isAllCaps = false; setTextColor(Color.WHITE)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(37, 99, 235))
+                setOnClickListener { action() }
+            })
         }
         fun toast(s: String) = runOnUiThread { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show() }
         button("البحث عن الحاسبة | Find PC") {
@@ -125,7 +128,8 @@ class MainActivity : Activity() {
         box.setPadding(0, 16, 0, 0)
         box.visibility = android.view.View.GONE
         ui.addView(android.widget.Button(this).apply {
-            text = "الإعدادات والتحكم"
+            text = "الإعدادات والتحكم"; setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(28, 36, 52))
             setOnClickListener { box.visibility = if (box.visibility == android.view.View.GONE) android.view.View.VISIBLE else android.view.View.GONE }
         })
         ui.addView(box)
