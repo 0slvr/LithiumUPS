@@ -1,5 +1,9 @@
 # Changelog
 
+## v61 (not built or tested)
+- PC Advanced page and phone show the same BMS data: alarms, charge stage, device information and all settings. Offsets checked against syssi/esphome-jk-bms protocol-design-ble.md.
+- Phone and PC read many more BMS values and settings (read only), grouped on the Control page: cells, wire resistance, temperatures, cycles, protection limits. Compare every value with the JK app.
+
 ## v60 (not built or tested)
 - No PIN to type: the PC sends its control key to the signed-in account and the phone reads it. Control needs the same account on both, and still works on home Wi-Fi only.
 - Phone: removed the PIN box, the "PC connection" section (IP and Find PC; the address comes from the account) and the three-source line on Home.

@@ -22,6 +22,9 @@ object BmsState {
     @Volatile var data: Bms? = null
     @Volatile var status = "Monitoring stopped"
     @Volatile var pc = ""
+    @Volatile var cells = emptyMap<String, String>()
+    @Volatile var settings = emptyMap<String, String>()
+    @Volatile var info = emptyMap<String, String>()
 }
 
 // JK02_32S over BLE. Sends ONLY the two read requests (0x97 device info, 0x96 cell stream).
@@ -158,8 +161,11 @@ class BmsReader(private val context: Context, private val saved: String, private
     }
 
     private fun parse(f: ByteArray) {
-        if (f[4] != 2.toByte()) return
+        if (f[4] != 1.toByte() && f[4] != 2.toByte() && f[4] != 3.toByte()) return
         if (f.take(299).sumOf { it.toInt() }.toByte() != f[299]) { step("Data received but checksum failed"); return }
+        if (f[4] == 1.toByte()) { BmsState.settings = JkFields.settings(f); return }
+        if (f[4] == 3.toByte()) { BmsState.info = JkFields.info(f); return }
+        BmsState.cells = JkFields.cells(f)
         val b = ByteBuffer.wrap(f).order(ByteOrder.LITTLE_ENDIAN)
         last = System.currentTimeMillis()
         step("Battery connected")

@@ -120,3 +120,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v59: phone tabs (not built) | build and test each tab |
 | 2026-12-31 | v60: account replaces typed PIN, phone UI trimmed (not built) | build and test |
 | 2027-01-01 | v60: owner asked for all UPS settings on the phone (not built) | verify one setting at a time on the device |
+| 2027-01-01 | v61: more BMS readings and settings, read only (not built) | compare with the JK app |

@@ -328,7 +328,9 @@ class MainActivity : Activity() {
             }
         }
 
+        // Entries starting with "#" are group titles.
         val details = listOf(
+            "#UPS" to "UPS",
             "status" to "Status",
             "in" to "Input",
             "out" to "Output",
@@ -336,6 +338,7 @@ class MainActivity : Activity() {
             "freq" to "Frequency",
             "temp" to "UPS temperature",
             "batt" to "UPS battery",
+            "#Battery" to "Battery",
             "bsoc" to "Charge",
             "bvolt" to "BMS voltage",
             "bcur" to "Current",
@@ -361,6 +364,7 @@ class MainActivity : Activity() {
             "i_model" to "BMS model",
             "i_hw" to "Hardware version",
             "i_sw" to "Software version",
+            "#BMS settings" to "BMS settings (read only)",
             "s_uvp" to "Cell undervoltage cutoff",
             "s_uvpr" to "Undervoltage recovery",
             "s_ovp" to "Cell overvoltage cutoff",
@@ -375,7 +379,92 @@ class MainActivity : Activity() {
             "s_cut" to "Charge low temperature cutoff",
             "s_mot" to "MOSFET temperature cutoff",
             "s_cells" to "Cell count",
-            "s_start" to "Balance start voltage") + (1..32).map { "x_cell$it" to "Cell $it" }
+            "s_start" to "Balance start voltage",
+            "s_soc100" to "SOC 100% voltage",
+            "s_soc0" to "SOC 0% voltage",
+            "s_rcv" to "Charge request voltage (RCV)",
+            "s_chgdelay" to "Charge overcurrent delay",
+            "s_chgrec" to "Charge overcurrent recovery",
+            "s_disdelay" to "Discharge overcurrent delay",
+            "s_disrec" to "Discharge overcurrent recovery",
+            "s_scprec" to "Short circuit recovery",
+            "s_cotr" to "Charge high temperature recovery",
+            "s_dotr" to "Discharge high temperature recovery",
+            "s_cutr" to "Charge low temperature recovery",
+            "s_motr" to "MOSFET temperature recovery",
+            "s_swchg" to "Charging allowed",
+            "s_swdis" to "Discharging allowed",
+            "s_swbal" to "Balancer",
+            "s_capset" to "Set capacity",
+            "s_scpdelay" to "Short circuit delay",
+            "s_sleepv" to "Smart sleep voltage",
+            "s_rfv" to "Float voltage (RFV)",
+            "s_dutp" to "Discharge low temperature cutoff",
+            "s_dutpr" to "Discharge low temperature recovery",
+            "s_addr" to "Device address",
+            "s_precharge" to "Precharge time",
+            "s_heaton" to "Heating start temperature",
+            "s_heatoff" to "Heating stop temperature",
+            "s_sleeph" to "Smart sleep time",
+            "s_heat" to "Heating enabled",
+            "s_notemp" to "Temperature sensors disabled",
+            "s_lcd" to "Display always on",
+            "s_spchg" to "Special charger",
+            "s_sleep" to "Smart sleep",
+            "s_store" to "Timed stored data",
+            "s_float" to "Charging float mode",
+            "s_wr1" to "Set wire resistance 1",
+            "s_wr2" to "Set wire resistance 2",
+            "s_wr3" to "Set wire resistance 3",
+            "s_wr4" to "Set wire resistance 4",
+            "s_wr5" to "Set wire resistance 5",
+            "s_wr6" to "Set wire resistance 6",
+            "s_wr7" to "Set wire resistance 7",
+            "s_wr8" to "Set wire resistance 8",
+            "s_wr9" to "Set wire resistance 9",
+            "s_wr10" to "Set wire resistance 10",
+            "s_wr11" to "Set wire resistance 11",
+            "s_wr12" to "Set wire resistance 12",
+            "s_wr13" to "Set wire resistance 13",
+            "s_wr14" to "Set wire resistance 14",
+            "s_wr15" to "Set wire resistance 15",
+            "s_wr16" to "Set wire resistance 16",
+            "s_wr17" to "Set wire resistance 17",
+            "s_wr18" to "Set wire resistance 18",
+            "s_wr19" to "Set wire resistance 19",
+            "s_wr20" to "Set wire resistance 20",
+            "s_wr21" to "Set wire resistance 21",
+            "s_wr22" to "Set wire resistance 22",
+            "s_wr23" to "Set wire resistance 23",
+            "s_wr24" to "Set wire resistance 24",
+            "s_wr25" to "Set wire resistance 25",
+            "s_wr26" to "Set wire resistance 26",
+            "s_wr27" to "Set wire resistance 27",
+            "s_wr28" to "Set wire resistance 28",
+            "s_wr29" to "Set wire resistance 29",
+            "s_wr30" to "Set wire resistance 30",
+            "s_wr31" to "Set wire resistance 31",
+            "s_wr32" to "Set wire resistance 32",
+            "#Live status" to "Live status",
+            "x_alarms" to "Active alarms",
+            "x_balaction" to "Balancing now",
+            "x_precharging" to "Precharging",
+            "x_heating" to "Heating",
+            "x_emergency" to "Emergency time left",
+            "x_chgstate" to "Charge stage",
+            "x_chgtime" to "Time in charge stage",
+            "#BMS information" to "BMS information",
+            "i_uptime" to "Device uptime",
+            "i_poweron" to "Power on count",
+            "i_date" to "Manufacturing date",
+            "i_serial" to "Serial number",
+            "i_uart1" to "UART1 protocol",
+            "i_can" to "CAN protocol",
+            "i_lcdtrig" to "Buzzer trigger (code)",
+            "i_lcdon" to "Buzzer trigger value",
+            "i_lcdoff" to "Buzzer release value",
+            "i_period" to "Data store period",
+            "#Cells" to "Cells") + (1..32).map { "x_cell$it" to "Cell $it" }
         val detailsBox = section("All details")
         val detailsText = label(15f, Color.WHITE).apply { gravity = Gravity.START; text = "—" }
         detailsBox.addView(detailsText, gap())
@@ -454,8 +543,6 @@ class MainActivity : Activity() {
                             prefs.edit().putString("ip", ip).apply()
                         }
                         for ((key, name) in fields) views[key]?.text = Tr.t("$name\n${data?.optString(key, "—") ?: "—"}")
-                        detailsText.text = details.filter { data?.has(it.first) == true }
-                            .joinToString("\n") { "${Tr.t(it.second)}: ${data?.optString(it.first)}" }.ifEmpty { "—" }
                         val src = data?.optString("bsrc", "") ?: ""
                         // The PC's own Bluetooth wins over this phone's.
                         val b = BmsState.data?.takeIf { src != "pc" && System.currentTimeMillis() - it.time < 15000 }
@@ -464,6 +551,19 @@ class MainActivity : Activity() {
                             views["btemp"]?.text = Tr.t("Battery temperature\n${b.temp} °C")
                             views["brem"]?.text = Tr.t("Remaining\n%.1f Ah".format(java.util.Locale.US, b.remaining))
                         }
+                        // This phone's readings (when in use) fill in and replace what the PC sent.
+                        val all = mutableMapOf<String, String>()
+                        for ((key, _) in details) if (data?.has(key) == true) all[key] = data.optString(key)
+                        if (b != null) { all.putAll(BmsState.cells); all.putAll(BmsState.settings); all.putAll(BmsState.info) }
+                        val shown = StringBuilder()
+                        var title = ""
+                        for ((key, name) in details) {
+                            if (key.startsWith("#")) { title = name; continue }
+                            val value = all[key] ?: continue
+                            if (title.isNotEmpty()) { shown.append("\n● ${Tr.t(title)}\n"); title = "" }
+                            shown.append("${Tr.t(name)}: ${Tr.t(value)}\n")
+                        }
+                        detailsText.text = shown.toString().trim().ifEmpty { "—" }
                         // No BMS on this phone: show what the PC reads.
                         val pcSoc = data?.optString("bsoc", "") ?: ""
                         val estimate = data?.optString("usoc", "")?.replace(" ", "") ?: ""

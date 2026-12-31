@@ -96,12 +96,44 @@ static class BmsBle
         ("s_mot", 106, 10, " °C"),
         ("s_cells", 114, 1, ""),
         ("s_start", 138, 1000, " V"),
+        ("s_soc100", 30, 1000, " V"),
+        ("s_soc0", 34, 1000, " V"),
+        ("s_rcv", 38, 1000, " V"),
+        ("s_chgdelay", 54, 1, " s"),
+        ("s_chgrec", 58, 1, " s"),
+        ("s_disdelay", 66, 1, " s"),
+        ("s_disrec", 70, 1, " s"),
+        ("s_scprec", 74, 1, " s"),
+        ("s_cotr", 86, 10, " °C"),
+        ("s_dotr", 94, 10, " °C"),
+        ("s_cutr", 102, 10, " °C"),
+        ("s_motr", 110, 10, " °C"),
+        ("s_swchg", 118, 1, ""),
+        ("s_swdis", 122, 1, ""),
+        ("s_swbal", 126, 1, ""),
+        ("s_capset", 130, 1000, " Ah"),
+        ("s_scpdelay", 134, 1, " µs"),
     };
 
     static void Settings(Dictionary<string, string> d, byte[] f)
     {
         foreach (var (key, at, divide, unit) in SettingsMap)
             d[key] = (BitConverter.ToInt32(f, at) / (double)divide).ToString("0.###", CultureInfo.InvariantCulture) + unit;
+        d["s_sleepv"] = (BitConverter.ToInt32(f, 6) / 1000.0).ToString("0.###", CultureInfo.InvariantCulture) + " V";
+        d["s_rfv"] = (BitConverter.ToInt32(f, 42) / 1000.0).ToString("0.###", CultureInfo.InvariantCulture) + " V";
+        d["s_dutp"] = (sbyte)f[296] + " °C";
+        d["s_dutpr"] = (sbyte)f[297] + " °C";
+        d["s_addr"] = f[270].ToString();
+        d["s_precharge"] = f[274] + " s";
+        d["s_heaton"] = (sbyte)f[284] + " °C";
+        d["s_heatoff"] = (sbyte)f[285] + " °C";
+        d["s_sleeph"] = f[286] + " h";
+        foreach (var key in new[] { "s_swchg", "s_swdis", "s_swbal" })
+            d[key] = d[key] == "0" ? "Off" : "On";
+        int bits = BitConverter.ToUInt16(f, 282);
+        foreach (var (key, bit) in new[] { ("s_heat", 0), ("s_notemp", 1), ("s_lcd", 4), ("s_spchg", 5), ("s_sleep", 6), ("s_store", 8), ("s_float", 9) })
+            d[key] = (bits & (1 << bit)) != 0 ? "On" : "Off";
+        for (int i = 0; i < Math.Min((int)f[114], 32); i++) d["s_wr" + (i + 1)] = BitConverter.ToInt32(f, 142 + i * 4) + " mΩ";
     }
 
     // Only model and versions: this frame also holds passwords, which are never read.
@@ -111,6 +143,17 @@ static class BmsBle
         d["i_model"] = Text(6, 16);
         d["i_hw"] = Text(22, 8);
         d["i_sw"] = Text(30, 8);
+        var up = TimeSpan.FromSeconds(BitConverter.ToUInt32(f, 38));
+        d["i_uptime"] = $"{up.Days} d {up.Hours} h";
+        d["i_poweron"] = BitConverter.ToUInt32(f, 42).ToString();
+        d["i_date"] = Text(78, 8);
+        d["i_serial"] = Text(86, 16);
+        d["i_uart1"] = f[184].ToString();
+        d["i_can"] = f[185].ToString();
+        d["i_lcdtrig"] = f[234].ToString();
+        d["i_lcdon"] = BitConverter.ToUInt32(f, 238).ToString();
+        d["i_lcdoff"] = BitConverter.ToUInt32(f, 242).ToString();
+        d["i_period"] = BitConverter.ToUInt32(f, 262) + " s";
     }
 
     static Dictionary<string, string> Parse(byte[] f)

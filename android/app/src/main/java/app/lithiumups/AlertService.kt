@@ -133,5 +133,5 @@ class AlertService : Service() {
         return START_STICKY
     }
 
-    override fun onDestroy() { running = false; reader?.stop(); BmsState.data = null; BmsState.status = "Monitoring stopped"; super.onDestroy() }
+    override fun onDestroy() { running = false; reader?.stop(); BmsState.data = null; BmsState.cells = emptyMap(); BmsState.settings = emptyMap(); BmsState.info = emptyMap(); BmsState.status = "Monitoring stopped"; super.onDestroy() }
 }
