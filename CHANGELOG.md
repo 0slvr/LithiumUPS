@@ -5,3 +5,8 @@
 - UI-only Windows and Android apps; automatic unzip and release workflow.
 - Live UPS readings on Windows, LAN viewer on Android (untested).
 - Tray, autostart, alerts, chart, CSV history, beeper/test buttons (untested).
+- New logo and icons, card-style UI on Windows and Android (untested).
+- New logo: UPS linked to an external lithium battery.
+- Phone: PC discovery, PIN-protected UPS commands, mains alerts while open (untested).
+- Android background alerts (foreground service), untested.
+- JK BMS (JK02_32S) read-only over BLE on the phone, forwarded to the PC; battery alerts. Untested.

@@ -41,6 +41,14 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - Added, **not yet built or tested**: tray, start with Windows, alerts, 1 h chart, CSV history (Documents\\LithiumUPS), beeper and 10 s test buttons (Windows only, confirmed by user), red status on phone.
 - Next: test those; then pairing token, phone commands and notifications, PC discovery, JK BMS (needs model and firmware).
 
+- v4: logo, app icons, card UI, fixed clipped buttons (untested).
+
+- v6: PIN pairing, phone commands, UDP discovery (8766), untested. Missing: background phone notifications, JK BMS (needs model and firmware).
+
+- v7: background phone alerts, untested. Only JK BMS (stages 4-5) and history of the optional items remain.
+
+- v8: BMS reading (BmsReader.kt). Tested BMS: JK-BD4A24S4P hw V19H sw V19.31, 8S LFP 15Ah. Frame offsets from syssi/esphome-jk-bms docs/protocol-design-ble.md. Next: compare with JK app; then PC Bluetooth (stage 5).
+
 ## Log
 | Date | Done | Left |
 |---|---|---|

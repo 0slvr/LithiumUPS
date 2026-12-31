@@ -80,15 +80,17 @@ class MainForm : Form
     {
         ("in", "Input | الدخول"), ("out", "Output | الخروج"), ("load", "Load | الحمل"),
         ("freq", "Frequency | التردد"), ("temp", "Temperature | الحرارة"),
-        ("batt", "Battery voltage | فولتية البطارية"), ("status", "Status | الحالة")
+        ("batt", "Battery voltage | فولتية البطارية"), ("status", "Status | الحالة"),
+        ("bsoc", "Charge | نسبة البطارية"), ("bvolt", "BMS voltage | فولتية"), ("bcur", "Current | التيار"),
+        ("bdiff", "Cell diff | فرق الخلايا"), ("btemp", "Battery temp | حرارة البطارية"), ("brem", "Remaining | المتبقي")
     };
     readonly Dictionary<string, Label> values = new();
-    readonly Label footer = new() { Dock = DockStyle.Bottom, Height = 72, TextAlign = ContentAlignment.MiddleCenter };
+    readonly Label footer = new() { Dock = DockStyle.Bottom, Height = 56, TextAlign = ContentAlignment.MiddleCenter };
     volatile string json = "{}";
     readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "LithiumUPS", Visible = true };
-    readonly Panel chart = new() { Dock = DockStyle.Bottom, Height = 130 };
+    readonly Panel chart = new() { Dock = DockStyle.Bottom, Height = 110 };
     readonly List<(float V, float Load)> history = new();
-    readonly FlowLayoutPanel buttons = new() { Dock = DockStyle.Bottom, Height = 84, Padding = new Padding(8) };
+    readonly FlowLayoutPanel buttons = new() { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8) };
     string flags = "";
     DateTime lastLog;
     bool exiting;
@@ -96,7 +98,8 @@ class MainForm : Form
 
     void Button(string text, string command)
     {
-        var b = new Button { Text = text, AutoSize = true, ForeColor = Color.Black, BackColor = Color.Gainsboro };
+        var b = new Button { Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(37, 99, 235), Padding = new Padding(6), Margin = new Padding(5) };
+        b.FlatAppearance.BorderSize = 0;
         b.Click += async (_, _) =>
         {
             if (MessageBox.Show(text + "?", "LithiumUPS", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
@@ -183,19 +186,26 @@ class MainForm : Form
     public MainForm()
     {
         Text = "LithiumUPS";
-        ClientSize = new Size(600, 760);
-        BackColor = Color.FromArgb(18, 20, 24);
+        ClientSize = new Size(600, 820);
+        BackColor = Color.FromArgb(18, 24, 38);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 11);
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(16), AutoScroll = true };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)!;
+        tray.Icon = Icon;
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(10), AutoScroll = true };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         foreach (var f in Fields)
         {
-            grid.Controls.Add(new Label { Text = f.Name, AutoSize = true, Margin = new Padding(0, 10, 0, 10) });
-            var v = new Label { Text = "—", AutoSize = true, Margin = new Padding(0, 10, 0, 10), ForeColor = Color.DeepSkyBlue };
+            var card = new Panel { Dock = DockStyle.Fill, Height = 70, BackColor = Color.FromArgb(28, 36, 52), Margin = new Padding(6) };
+            var v = new Label { Text = "—", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI Semibold", 18), ForeColor = Color.FromArgb(34, 211, 238) };
+            card.Controls.Add(v);
+            card.Controls.Add(new Label { Text = f.Name, Dock = DockStyle.Top, Height = 28, TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI", 9), ForeColor = Color.Silver });
             values[f.Key] = v;
-            grid.Controls.Add(v);
+            grid.Controls.Add(card);
+            if (f.Key == "status") grid.SetColumnSpan(card, 2);
         }
         Controls.Add(grid);
         Controls.Add(chart);
@@ -205,6 +215,7 @@ class MainForm : Form
         Shown += (_, _) =>
         {
             _ = Task.Run(Serve);
+            _ = Task.Run(Discover);
             _ = Poll();
         };
     }
@@ -216,16 +227,79 @@ class MainForm : Form
             Dictionary<string, string>? data = null;
             try { data = await Task.Run(Ups.Read); } catch (Exception) { }
             if (IsDisposed) return;
-            foreach (var f in Fields) values[f.Key].Text = data?[f.Key] ?? "—";
+            var battery = FreshBms();
+            foreach (var f in Fields) values[f.Key].Text = data?.GetValueOrDefault(f.Key) ?? battery.GetValueOrDefault(f.Key) ?? "—";
             Track(data);
-            json = JsonSerializer.Serialize(data ?? new());
+            json = JsonSerializer.Serialize((data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value));
             var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
-            footer.Text = (data == null ? "UPS not connected" : "UPS connected") + "\nPC IP: " + string.Join(" , ", ip);
+            footer.Text = (data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\nPC IP: " + string.Join(" , ", ip);
             await Task.Delay(2000);
         }
     }
 
     // Tiny read-only HTTP server for the phone (port 8765).
+    static string LoadPin()
+    {
+        using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
+        if (k.GetValue("Pin") is string saved) return saved;
+        var pin = System.Security.Cryptography.RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        k.SetValue("Pin", pin);
+        return pin;
+    }
+
+    readonly string pin = LoadPin();
+    int wrong;
+
+    // Lets the phone find this PC on the LAN (UDP 8766).
+    async Task Discover()
+    {
+        try
+        {
+            using var udp = new UdpClient(8766);
+            while (true)
+            {
+                var r = await udp.ReceiveAsync();
+                if (Encoding.ASCII.GetString(r.Buffer) == "LITHIUMUPS?")
+                    await udp.SendAsync(Encoding.ASCII.GetBytes("LITHIUMUPS"), r.RemoteEndPoint);
+            }
+        }
+        catch (SocketException) { }
+    }
+
+    volatile Dictionary<string, string> bms = new();
+    DateTime bmsAt;
+
+    string ReceiveBms(string query)
+    {
+        var q = query.Split('&').Select(x => x.Split('=')).Where(x => x.Length == 2).ToDictionary(x => x[0], x => x[1]);
+        if (wrong >= 10 || q.GetValueOrDefault("pin") != pin) { wrong++; return "{}"; }
+        var next = new Dictionary<string, string>();
+        foreach (var (from, to, unit) in new[] { ("soc", "bsoc", " %"), ("v", "bvolt", " V"), ("a", "bcur", " A"),
+            ("d", "bdiff", " V"), ("t", "btemp", " °C"), ("r", "brem", " Ah") })
+            if (q.TryGetValue(from, out var value)) next[to] = value + unit;
+        bmsAt = DateTime.UtcNow;
+        bms = next;
+        return "{}";
+    }
+
+    Dictionary<string, string> FreshBms() => (DateTime.UtcNow - bmsAt).TotalSeconds < 15 ? bms : new();
+
+    // "/" returns readings; "/cmd?c=T&pin=123456" sends an allowed command.
+    string Handle(string request)
+    {
+        var parts = request.Split(' ');
+        if (parts.Length > 1 && parts[1].StartsWith("/bms?")) return ReceiveBms(parts[1][5..]);
+        if (parts.Length < 2 || !parts[1].StartsWith("/cmd?")) return json;
+        foreach (var c in new[] { "Q", "T", "CT" })
+        {
+            if (parts[1] != $"/cmd?c={c}&pin={pin}" || wrong >= 10) continue;
+            try { Ups.Send(c); return "{\"result\":\"sent\"}"; }
+            catch (Exception) { return "{\"result\":\"UPS error\"}"; }
+        }
+        wrong++;
+        return "{\"result\":\"rejected: check PIN\"}";
+    }
+
     async Task Serve()
     {
         try
@@ -239,8 +313,9 @@ class MainForm : Form
                 {
                     var stream = client.GetStream();
                     stream.ReadTimeout = 2000;
-                    stream.Read(new byte[2048]);
-                    var body = Encoding.UTF8.GetBytes(json);
+                    var request = new byte[2048];
+                    int n = stream.Read(request);
+                    var body = Encoding.UTF8.GetBytes(Handle(Encoding.ASCII.GetString(request, 0, n)));
                     stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
                     stream.Write(body);
                 }
