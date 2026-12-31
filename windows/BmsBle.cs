@@ -1,12 +1,29 @@
 using System.Globalization;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 
 // JK02_32S over PC Bluetooth. Sends ONLY the two read requests (0x97, 0x96).
 static class BmsBle
 {
     static Guid Id(string s) => Guid.Parse($"0000{s}-0000-1000-8000-00805f9b34fb");
+
+    // Looks for JK batteries nearby (name "JK..." or service FFE0), strongest signal first.
+    public static async Task<List<ulong>> Scan()
+    {
+        var found = new Dictionary<ulong, short>();
+        var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
+        watcher.Received += (_, e) =>
+        {
+            if (e.Advertisement.LocalName.StartsWith("JK", StringComparison.OrdinalIgnoreCase) || e.Advertisement.ServiceUuids.Contains(Id("ffe0")))
+                lock (found) found[e.BluetoothAddress] = e.RawSignalStrengthInDBm;
+        };
+        watcher.Start();
+        await Task.Delay(6000);
+        watcher.Stop();
+        lock (found) return found.OrderByDescending(x => x.Value).Select(x => x.Key).ToList();
+    }
 
     // Connects, waits for one cell frame, disconnects. Returns null if nothing valid arrived.
     public static async Task<Dictionary<string, string>?> ReadOnce(ulong address)

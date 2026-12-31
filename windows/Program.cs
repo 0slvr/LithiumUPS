@@ -117,7 +117,7 @@ static class Ups
     }
 }
 
-class MainForm : Form
+partial class MainForm : Form
 {
     Board board = null!;
     readonly Label footer = new() { AutoSize = true };
@@ -131,9 +131,11 @@ class MainForm : Form
     static string StartCommand => "\"" + Application.ExecutablePath + "\" --tray";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
+    readonly TextBox macBox = new() { Width = 260, PlaceholderText = "Searching for the battery…", Margin = new Padding(0, 9, 8, 8) };
+
     Button Action(string text, EventHandler click)
     {
-        var b = new Button { Text = text, AutoSize = true, MinimumSize = new Size(150, 36), Margin = new Padding(0, 0, 8, 8) };
+        var b = new Button { Text = text, AutoSize = true, MinimumSize = new Size(160, 48), Margin = new Padding(0, 0, 8, 8) };
         b.Click += click;
         return b;
     }
@@ -166,7 +168,7 @@ class MainForm : Form
             MessageBox.Show(report + "\n\nCopied to clipboard", "LithiumUPS");
         });
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-        var auto = new CheckBox { Text = "Start with Windows", AutoSize = true, Checked = key.GetValue("LithiumUPS") != null };
+        var auto = new CheckBox { Text = "Start with Windows", AutoSize = true, MinimumSize = new Size(0, 44), Checked = key.GetValue("LithiumUPS") != null };
         auto.CheckedChanged += (_, _) =>
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
@@ -175,7 +177,7 @@ class MainForm : Form
         };
         // Also updates an older entry (moved file, or one that opened the window at boot).
         if (auto.Checked) key.SetValue("LithiumUPS", StartCommand);
-        var number = new CheckBox { Text = "Show percentage inside tray icon", AutoSize = true, Checked = showPercent };
+        var number = new CheckBox { Text = "Show percentage inside tray icon", AutoSize = true, MinimumSize = new Size(0, 44), Checked = showPercent };
         number.CheckedChanged += (_, _) =>
         {
             showPercent = number.Checked;
@@ -183,14 +185,15 @@ class MainForm : Form
             k.SetValue("ShowPercent", showPercent ? 1 : 0);
             trayState = ""; // redraw on the next poll
         };
-        var mac = new TextBox { Width = 220, PlaceholderText = "BMS MAC address", Text = LoadMac() };
+        var mac = macBox;
+        mac.Text = LoadMac();
         mac.TextChanged += (_, _) =>
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
             k.SetValue("Mac", mac.Text.Trim());
         };
         Section("General", auto, number);
-        Section("Battery Bluetooth", mac);
+        Section("Battery Bluetooth (found automatically)", mac, Action("Search again", (_, _) => mac.Text = ""));
         Section("UPS", UpsButton("Toggle beeper", "Q"), UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"), probe);
         Section("Settings",
             Action("UPS settings", (_, _) => { using var form = new SettingsForm(); Theme.Apply(form); form.ShowDialog(this); }),
@@ -254,13 +257,13 @@ class MainForm : Form
         string? status = null, flags = null;
         ups?.TryGetValue("status", out status);
         ups?.TryGetValue("flags", out flags);
+        var look = Power.Look(b, ups);
         bool onBattery = status?.StartsWith("On battery") == true;
-        // The UPS reports a mains cut before the BMS current catches up.
-        bool charging = !onBattery && Num("bcur") > 0.05f;
-        bool low = status?.Contains("LOW BATTERY") == true || Num("bsoc") <= 20;
-        bool fault = status?.Contains("UPS FAULT") == true || Num("berr") > 0;
-        bool bypass = !onBattery && flags?[2] == '1';
-        bool test = flags?[5] == '1';
+        bool charging = look.Charging;
+        bool low = look.Low;
+        bool fault = look.Fault;
+        bool bypass = look.Bypass;
+        bool test = flags?.Length > 5 && flags[5] == '1';
 
         var tip = !b.ContainsKey("bsoc")
             ? "UPS estimate" + (soc == null ? " —" : $": about {soc:0}%")
@@ -278,14 +281,8 @@ class MainForm : Form
         using var theme = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         bool lightBar = theme?.GetValue("SystemUsesLightTheme") is 1;
         var ink = lightBar ? Color.FromArgb(17, 24, 39) : Color.White;
-        var fill = fault ? Color.FromArgb(232, 72, 72)
-            : charging ? Color.FromArgb(108, 203, 95)
-            : low ? Color.FromArgb(232, 72, 72)
-            : onBattery || bypass ? Color.FromArgb(252, 185, 0)
-            : ink;
-        // '!' problem, '?' no UPS, 'c' charging, 'p' on mains and not charging, ' ' on battery.
-        char mark = fault ? '!' : ups == null ? '?' : bypass ? '!' : charging ? 'c'
-            : low && soc == null ? '!' : onBattery ? ' ' : 'p';
+        var fill = look.Fill(ink);
+        char mark = look.Mark;
 
         var state = $"{soc:0}|{fill.ToArgb()}|{mark}|{lightBar}|{showPercent}";
         if (state == trayState) return;
@@ -303,7 +300,7 @@ class MainForm : Form
 
     // Windows 11 (2025) style battery: solid pill, coloured level, symbol over the middle.
     // Without a BMS there is no level, so the body is only tinted with the state colour.
-    static void DrawBattery(Graphics g, float? soc, char mark, Color fill, Color ink, bool lightBar, bool number)
+    internal static void DrawBattery(Graphics g, float? soc, char mark, Color fill, Color ink, bool lightBar, bool number)
     {
         using var body = Rounded(0, 7, 29, 18, 5.5f);
         bool tinted = soc == null && fill != ink;
@@ -433,7 +430,7 @@ class MainForm : Form
 
     void Alert(string text) => tray.ShowBalloonTip(5000, "LithiumUPS", text, ToolTipIcon.Warning);
 
-    DateTime lastPoint;
+    DateTime lastPoint, lastDraw;
 
     void Track(Dictionary<string, string>? d)
     {
@@ -480,7 +477,7 @@ class MainForm : Form
         var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
         foreach (var (name, home) in new[] { ("Home", true), ("Settings", false) })
         {
-            var item = new Button { Text = name, Width = 164, Height = 40, TextAlign = ContentAlignment.MiddleLeft, Tag = "nav" };
+            var item = new Button { Text = name, Width = 164, Height = 52, TextAlign = ContentAlignment.MiddleLeft, Tag = "nav" };
             item.Click += (_, _) => { board.Visible = home; options.Visible = !home; };
             nav.Controls.Add(item);
         }
@@ -534,9 +531,15 @@ class MainForm : Form
             if (IsDisposed) return;
             var battery = FreshBms();
             var sources = Sources(data);
+            var previous = board.Data;
             board.Data = (data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value);
-            board.Invalidate();
             Track(data);
+            // Redraw only when something changed, so the page does not flicker or stutter.
+            if (previous.Count != board.Data.Count || previous.Except(board.Data).Any() || DateTime.UtcNow - lastDraw > TimeSpan.FromSeconds(2))
+            {
+                lastDraw = DateTime.UtcNow;
+                board.Invalidate();
+            }
             guard.Check(data, battery);
             UpdateTray(battery.Concat(sources).ToDictionary(x => x.Key, x => x.Value), data);
             TrackBattery(battery);
@@ -559,7 +562,24 @@ class MainForm : Form
         while (!IsDisposed)
         {
             var text = LoadMac().Replace(":", "").Replace("-", "");
-            if (text.Length == 12 && ulong.TryParse(text, NumberStyles.HexNumber, null, out var address))
+            if (text == "")
+            {
+                // No address yet: find the battery and keep the first one that answers with valid data.
+                try
+                {
+                    foreach (var candidate in await Task.Run(() => BmsBle.Scan()))
+                    {
+                        Dictionary<string, string>? data = null;
+                        try { data = await Task.Run(() => BmsBle.ReadOnce(candidate)); } catch (Exception) { }
+                        if (data == null || IsDisposed || LoadMac() != "") continue;
+                        pcBms = data; pcAt = DateTime.UtcNow;
+                        macBox.Text = string.Join(":", Enumerable.Range(0, 6).Select(i => candidate.ToString("X12").Substring(i * 2, 2)));
+                        break;
+                    }
+                }
+                catch (Exception) { } // Bluetooth off or missing
+            }
+            else if (text.Length == 12 && ulong.TryParse(text, NumberStyles.HexNumber, null, out var address))
             {
                 try
                 {

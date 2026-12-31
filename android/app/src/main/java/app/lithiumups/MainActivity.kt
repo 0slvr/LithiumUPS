@@ -1,6 +1,23 @@
 package app.lithiumups
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
+import android.os.Build
+import android.text.InputType
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.PointerIcon
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.Toast
 import android.graphics.Color
 import android.os.Bundle
 import android.widget.EditText
@@ -22,16 +39,99 @@ class MainActivity : Activity() {
         "bsoc" to "Charge", "bvolt" to "BMS voltage", "bcur" to "Current", "bdiff" to "Cell difference",
         "btemp" to "Battery temperature", "brem" to "Remaining")
 
+    private var closeSettings: () -> Boolean = { false }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun shape(color: Int, stroke: Int = 0) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(14).toFloat()
+        if (stroke != 0) setStroke(dp(2), stroke)
+    }
+
+    // Visible press (touch), hover (mouse) and focus (keyboard) states.
+    private fun interactive(v: View, color: Int) {
+        val states = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), shape(color, Color.rgb(96, 205, 255)))
+            addState(intArrayOf(android.R.attr.state_hovered), shape(color, Color.rgb(120, 130, 150)))
+            addState(intArrayOf(), shape(color))
+        }
+        v.background = RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), states, null)
+        v.isFocusable = true
+        v.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_HAND)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.action == KeyEvent.ACTION_UP && closeSettings()) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 40, 40, 40); setBackgroundColor(Color.rgb(18, 24, 38)) }
         val prefs = getPreferences(MODE_PRIVATE)
         ip = prefs.getString("ip", "") ?: ""
-        val input = EditText(this).apply {
-            hint = "PC IP (192.168.x.x)"; setText(ip); setSingleLine()
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+        val bg = Color.rgb(18, 24, 38)
+        val panel = Color.rgb(28, 36, 52)
+        val accent = Color.rgb(37, 99, 235)
+
+        fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun row() = LinearLayout(this)
+        fun gap() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        fun share() = LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
+        fun label(size: Float, color: Int) = TextView(this).apply {
+            textSize = size; setTextColor(color); gravity = Gravity.CENTER; setPadding(dp(6), dp(4), dp(6), dp(4))
         }
-        box.addView(input)
+        fun button(box: LinearLayout, text: String, color: Int, params: LinearLayout.LayoutParams = gap(), action: () -> Unit): Button {
+            val b = Button(this).apply {
+                this.text = text; isAllCaps = false; setTextColor(Color.WHITE); minHeight = dp(52)
+                setOnClickListener { action() }
+            }
+            interactive(b, color)
+            box.addView(b, params)
+            return b
+        }
+        fun field(box: LinearLayout, hintText: String, key: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText {
+            val e = EditText(this).apply {
+                hint = hintText; setText(prefs.getString(key, "")); setSingleLine(); inputType = type
+                imeOptions = EditorInfo.IME_ACTION_DONE; minHeight = dp(52)
+                setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            }
+            box.addView(e, gap())
+            return e
+        }
+        fun toast(s: String) = runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() }
+
+        val ui = column().apply { setPadding(dp(16), dp(16), dp(16), dp(24)) }
+        val hero = column().apply { background = shape(panel); setPadding(dp(16), dp(20), dp(16), dp(16)) }
+        val battery = BatteryView(this)
+        val state = label(16f, Color.LTGRAY)
+        val soc = label(52f, Color.WHITE)
+        val line = label(17f, Color.WHITE)
+        val info = label(12f, Color.GRAY)
+        hero.addView(battery, LinearLayout.LayoutParams(-1, dp(110)))
+        listOf(state, soc, line, info).forEach { hero.addView(it) }
+        ui.addView(hero)
+        val views = mutableMapOf<String, TextView>()
+        fields.filter { it.first !in listOf("bsoc", "bvolt", "bcur", "status") }.chunked(2).forEach { pair ->
+            val r = row()
+            for ((key, name) in pair) {
+                val v = label(16f, Color.WHITE).apply { background = shape(panel); text = "$name\n—"; setPadding(dp(8), dp(12), dp(8), dp(12)) }
+                views[key] = v
+                r.addView(v, share())
+            }
+            if (pair.size == 1) r.addView(View(this), share())
+            ui.addView(r, gap().apply { leftMargin = -dp(4); rightMargin = -dp(4) })
+        }
+
+        val settings = column().apply { visibility = View.GONE }
+        fun section(title: String): LinearLayout {
+            val box = column().apply { background = shape(panel); setPadding(dp(16), dp(12), dp(16), dp(16)) }
+            box.addView(label(15f, Color.rgb(96, 205, 255)).apply { text = title; gravity = Gravity.START })
+            settings.addView(box, gap())
+            return box
+        }
+
+        val pcBox = section("PC connection")
+        val input = field(pcBox, "PC IP (192.168.x.x)", "ip", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable) {
                 ip = s.toString().trim(); prefs.edit().putString("ip", ip).apply()
@@ -39,21 +139,7 @@ class MainActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
         })
-        val pin = EditText(this).apply {
-            hint = "PIN"; setText(prefs.getString("pin", "")); setSingleLine()
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-        }
-        box.addView(pin)
-        fun button(label: String, action: () -> Unit) {
-            box.addView(android.widget.Button(this).apply {
-                text = label; isAllCaps = false; setTextColor(Color.WHITE)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(37, 99, 235))
-                setOnClickListener { action() }
-            })
-        }
-        fun toast(s: String) = runOnUiThread { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show() }
-        button("Find PC") {
+        button(pcBox, "Find PC", accent) {
             thread {
                 try {
                     java.net.DatagramSocket().use { s ->
@@ -67,11 +153,55 @@ class MainActivity : Activity() {
                 } catch (e: Exception) { toast("PC not found") }
             }
         }
-        for ((label, cmd) in listOf("Beeper" to "Q", "10-second test" to "T", "Cancel test" to "CT")) {
-            button(label) {
+
+        val btBox = section("Battery Bluetooth (backup)")
+        val phoneBt = CheckBox(this).apply {
+            text = "Use this phone's Bluetooth"; setTextColor(Color.WHITE); minHeight = dp(52)
+            isChecked = prefs.getBoolean("phoneBt", false)
+            pointerIcon = PointerIcon.getSystemIcon(this@MainActivity, PointerIcon.TYPE_HAND)
+            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("phoneBt", on).apply() }
+        }
+        btBox.addView(phoneBt, gap())
+        val mac = field(btBox, "BMS MAC (found automatically)", "mac")
+        val pinBox = section("UPS control")
+        val pin = field(pinBox, "PIN", "pin", InputType.TYPE_CLASS_NUMBER)
+
+        fun startMonitoring() {
+            prefs.edit().putString("mac", mac.text.toString().trim().uppercase())
+                .putString("pin", pin.text.toString().trim()).apply()
+            val wanted = mutableListOf<String>()
+            if (prefs.getBoolean("phoneBt", false)) {
+                if (Build.VERSION.SDK_INT >= 31) wanted += listOf("android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN")
+                else wanted += "android.permission.ACCESS_FINE_LOCATION"
+            }
+            val missing = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }.toMutableList()
+            if (missing.isNotEmpty()) {
+                if (Build.VERSION.SDK_INT >= 33) missing += "android.permission.POST_NOTIFICATIONS"
+                requestPermissions(missing.toTypedArray(), 1)
+                toast("Allow the permissions, then tap again")
+                return
+            }
+            if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+            if (Build.VERSION.SDK_INT < 31 && prefs.getBoolean("phoneBt", false) && mac.text.isEmpty()) toast("Turn Location on to search")
+            stopService(Intent(this, AlertService::class.java))
+            prefs.edit().putBoolean("monitor", true).apply()
+            startForegroundService(Intent(this, AlertService::class.java))
+        }
+        button(btBox, "Search again", accent) {
+            mac.setText("")
+            startMonitoring()
+        }
+        button(btBox, "Start monitoring", accent) { startMonitoring() }
+        button(btBox, "Stop monitoring", Color.rgb(55, 65, 81)) {
+            prefs.edit().putBoolean("monitor", false).apply()
+            stopService(Intent(this, AlertService::class.java))
+        }
+
+        for ((name, cmd) in listOf("Beeper" to "Q", "10-second test" to "T", "Cancel test" to "CT")) {
+            button(pinBox, name, accent) {
                 val code = pin.text.toString().trim()
                 prefs.edit().putString("pin", code).apply()
-                android.app.AlertDialog.Builder(this).setMessage("$label?")
+                AlertDialog.Builder(this).setMessage("$name?")
                     .setNegativeButton("No", null)
                     .setPositiveButton("Yes") { _, _ ->
                         thread {
@@ -84,67 +214,26 @@ class MainActivity : Activity() {
                     }.show()
             }
         }
-        val mac = EditText(this).apply {
-            hint = "BMS MAC (AA:BB:CC:DD:EE:FF)"; setText(prefs.getString("mac", "")); setSingleLine()
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+
+        var toggle: Button? = null
+        toggle = button(ui, "Settings and control", panel) {
+            val open = settings.visibility == View.GONE
+            settings.visibility = if (open) View.VISIBLE else View.GONE
+            toggle?.text = if (open) "Close settings" else "Settings and control"
         }
-        box.addView(mac)
-        val phoneBt = android.widget.CheckBox(this).apply {
-            text = "Use this phone's Bluetooth (backup only)"; setTextColor(Color.WHITE)
-            isChecked = prefs.getBoolean("phoneBt", false)
-            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("phoneBt", on).apply() }
+        closeSettings = {
+            val open = settings.visibility == View.VISIBLE
+            if (open) { toggle?.performClick(); toggle?.requestFocus() }
+            open
         }
-        box.addView(phoneBt)
-        button("Start monitoring") {
-            prefs.edit().putString("mac", mac.text.toString().trim().uppercase())
-                .putString("pin", pin.text.toString().trim()).apply()
-            if (android.os.Build.VERSION.SDK_INT >= 31 &&
-                checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                val wanted = mutableListOf("android.permission.BLUETOOTH_CONNECT")
-                if (android.os.Build.VERSION.SDK_INT >= 33) wanted.add("android.permission.POST_NOTIFICATIONS")
-                requestPermissions(wanted.toTypedArray(), 1)
-                toast("Allow the permissions, then tap again")
-                return@button
-            }
-            stopService(android.content.Intent(this, AlertService::class.java))
-            if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
-            prefs.edit().putBoolean("monitor", true).apply()
-            startForegroundService(android.content.Intent(this, AlertService::class.java))
-        }
-        button("Stop monitoring") {
-            prefs.edit().putBoolean("monitor", false).apply()
-            stopService(android.content.Intent(this, AlertService::class.java))
-        }
-        val ui = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32) }
-        fun card() = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(28, 36, 52)); cornerRadius = 48f }
-        fun label(size: Float, color: Int) = TextView(this).apply {
-            textSize = size; setTextColor(color); gravity = android.view.Gravity.CENTER; setPadding(12, 16, 12, 16)
-        }
-        val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = card(); setPadding(32, 40, 32, 40) }
-        val soc = label(56f, Color.rgb(163, 230, 53))
-        val line = label(18f, Color.WHITE)
-        val state = label(13f, Color.LTGRAY)
-        listOf(soc, line, state).forEach { hero.addView(it) }
-        ui.addView(hero)
-        val views = mutableMapOf<String, TextView>()
-        fields.filter { it.first !in listOf("bsoc", "bvolt", "bcur") }.chunked(2).forEach { pair ->
-            val row = LinearLayout(this)
-            for ((key, name) in pair) {
-                val v = label(17f, Color.WHITE).apply { background = card(); text = "$name\n—" }
-                views[key] = v
-                row.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(8, 12, 8, 4) })
-            }
-            ui.addView(row)
-        }
-        box.setPadding(0, 16, 0, 0)
-        box.visibility = android.view.View.GONE
-        ui.addView(android.widget.Button(this).apply {
-            text = "Settings and control"; setTextColor(Color.WHITE)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(28, 36, 52))
-            setOnClickListener { box.visibility = if (box.visibility == android.view.View.GONE) android.view.View.VISIBLE else android.view.View.GONE }
-        })
-        ui.addView(box)
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(18, 24, 38)); fitsSystemWindows = true; addView(ui) })
+        ui.addView(settings)
+
+        // Keeps the column readable on tablets, desktop mode and external screens.
+        val wrap = android.widget.FrameLayout(this)
+        val width = minOf(resources.displayMetrics.widthPixels, dp(600))
+        val wide = resources.displayMetrics.widthPixels > dp(600)
+        wrap.addView(ui, android.widget.FrameLayout.LayoutParams(if (wide) width else -1, -2, Gravity.CENTER_HORIZONTAL))
+        setContentView(ScrollView(this).apply { setBackgroundColor(bg); fitsSystemWindows = true; isSmoothScrollingEnabled = true; addView(wrap) })
         poll = {
             val mine = ++generation
             thread {
@@ -168,6 +257,7 @@ class MainActivity : Activity() {
                         // No BMS on this phone: show what the PC reads.
                         val pcSoc = data?.optString("bsoc", "") ?: ""
                         val estimate = data?.optString("usoc", "")?.replace(" ", "") ?: ""
+                        if (mac.text.isEmpty() && !mac.hasFocus()) prefs.getString("mac", "")?.takeIf { it.isNotEmpty() }?.let { mac.setText(it) }
                         soc.text = if (b != null) "${b.soc}%" else pcSoc.replace(" ", "")
                             .ifEmpty { if (estimate.isEmpty()) "—" else "≈ $estimate" }
                         line.text = when {
@@ -178,15 +268,39 @@ class MainActivity : Activity() {
                         }
                         val sources = listOf("psoc" to "PC Bluetooth", "msoc" to "Phone", "usoc" to "UPS estimate")
                             .joinToString("   |   ") { (k, n) -> "$n: ${data?.optString(k, "—") ?: "—"}" }
-                        state.text = listOf(sources, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n")
+                        info.text = listOf(sources, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n")
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'
                             if (now != onMains) toast(if (now) "Mains back" else "Mains lost")
                             onMains = now
                         }
-                        val bad = f.length >= 4 && (f[0] == '1' || f[1] == '1' || f[3] == '1')
-                        views["status"]?.setTextColor(if (bad) Color.RED else Color.WHITE)
+                        val hasUps = f.length >= 4
+                        val onBattery = hasUps && f[0] == '1'
+                        val percent = b?.soc ?: (pcSoc.ifEmpty { estimate }).takeWhile { it.isDigit() }.toIntOrNull()
+                        val amps = b?.amp ?: data?.optString("bcur", "")?.substringBefore(' ')?.toDoubleOrNull()
+                        val fault = (hasUps && f[3] == '1') || b?.fault == true || data?.optString("berr", "") == "1"
+                        val bypass = hasUps && !onBattery && f[2] == '1'
+                        // Mains present means charging, even when the percentage is not rising.
+                        val charging = if (hasUps) !onBattery else (amps ?: 0.0) > 0.05
+                        val low = (hasUps && f[1] == '1') || ((b?.soc ?: pcSoc.takeWhile { it.isDigit() }.toIntOrNull()) ?: 100) <= 20
+                        state.text = when {
+                            fault -> "Fault"
+                            bypass -> "Bypass"
+                            charging -> if (hasUps) "Charging (mains on)" else "Charging"
+                            !hasUps -> "UPS not connected"
+                            low -> "On battery, low"
+                            else -> "On battery"
+                        }
+                        battery.show(percent, if (fault || bypass) '!' else if (charging) 'c' else if (!hasUps) '?' else ' ',
+                            when {
+                                fault -> Color.rgb(232, 72, 72)
+                                bypass -> Color.rgb(252, 185, 0)
+                                charging -> Color.rgb(108, 203, 95)
+                                low -> Color.rgb(232, 72, 72)
+                                onBattery -> Color.rgb(252, 185, 0)
+                                else -> Color.WHITE
+                            })
                     }
                     Thread.sleep(2000)
                 }

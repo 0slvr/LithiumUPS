@@ -52,7 +52,7 @@ class AlertService : Service() {
     private fun startBms(nm: NotificationManager) {
         val prefs = getSharedPreferences("MainActivity", MODE_PRIVATE)
         val mac = prefs.getString("mac", "") ?: ""
-        if (mac.isEmpty() || !prefs.getBoolean("phoneBt", false)) return
+        if (!prefs.getBoolean("phoneBt", false)) return
         var sent = 0L
         reader = BmsReader(this, mac) { b ->
             BmsState.data = b

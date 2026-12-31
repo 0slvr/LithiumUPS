@@ -1,6 +1,8 @@
 package app.lithiumups
 
 import android.bluetooth.*
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -24,12 +26,48 @@ object BmsState {
 
 // JK02_32S over BLE. Sends ONLY the two read requests (0x97 device info, 0x96 cell stream).
 @Suppress("DEPRECATION", "MissingPermission")
-class BmsReader(private val context: Context, private val mac: String, private val onData: (Bms) -> Unit) {
+class BmsReader(private val context: Context, private val saved: String, private val onData: (Bms) -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
     private var gatt: BluetoothGatt? = null
     private var write: BluetoothGattCharacteristic? = null
     private val frame = ByteArrayOutputStream()
     private var last = 0L
+    private var mac = saved
+    private var scanning = false
+    private val failed = mutableSetOf<String>()
+
+    private val adapter get() = context.getSystemService(BluetoothManager::class.java).adapter
+
+    // Finds a JK battery (name "JK..." or service FFE0) when no address is saved.
+    private val scanCallback: ScanCallback = object : ScanCallback() {
+        override fun onScanResult(type: Int, result: ScanResult) {
+            val name = result.scanRecord?.deviceName ?: ""
+            val jk = name.startsWith("JK", true) || result.scanRecord?.serviceUuids?.any { it.uuid == uuid("ffe0") } == true
+            if (!active || !scanning || !jk || result.device.address in failed) return
+            stopScan()
+            mac = result.device.address
+            connect()
+        }
+    }
+
+    private fun search() {
+        try {
+            stopScan()
+            gatt?.close()
+            gatt = null
+            last = System.currentTimeMillis()
+            val scanner = adapter.bluetoothLeScanner ?: run { BmsState.status = "Turn Bluetooth on"; return }
+            scanner.startScan(scanCallback)
+            scanning = true
+            BmsState.status = "Searching for the battery…"
+        } catch (e: Exception) { step("Search failed: ${e.message}") }
+    }
+
+    private fun stopScan() {
+        if (!scanning) return
+        scanning = false
+        try { adapter.bluetoothLeScanner?.stopScan(scanCallback) } catch (e: Exception) {}
+    }
     @Volatile private var active = true
     private var stage = ""
     private var bytes = 0
@@ -39,13 +77,18 @@ class BmsReader(private val context: Context, private val mac: String, private v
     private val watchdog = object : Runnable {
         override fun run() {
             if (!active) return
-            if (System.currentTimeMillis() - last > 20000) connect()
+            if (System.currentTimeMillis() - last > 20000) {
+                // A found device that never sent data was the wrong one: search again.
+                if (saved.isEmpty() && mac.isNotEmpty() && BmsState.data == null) { failed.add(mac); mac = "" }
+                else if (saved.isEmpty() && mac.isEmpty()) failed.clear()
+                if (mac.isEmpty()) search() else connect()
+            }
             handler.postDelayed(this, 10000)
         }
     }
 
     fun start() { handler.post(watchdog) }
-    fun stop() { active = false; handler.removeCallbacksAndMessages(null); gatt?.close() }
+    fun stop() { active = false; handler.removeCallbacksAndMessages(null); stopScan(); gatt?.close() }
 
     private fun connect() {
         try {
@@ -55,7 +98,6 @@ class BmsReader(private val context: Context, private val mac: String, private v
             gatt?.close()
             frame.reset()
             last = System.currentTimeMillis()
-            val adapter = context.getSystemService(BluetoothManager::class.java).adapter
             gatt = adapter.getRemoteDevice(mac).connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         } catch (e: Exception) { gatt = null; step("Error: ${e.message}") }
     }
@@ -121,6 +163,7 @@ class BmsReader(private val context: Context, private val mac: String, private v
         val b = ByteBuffer.wrap(f).order(ByteOrder.LITTLE_ENDIAN)
         last = System.currentTimeMillis()
         step("Battery connected")
+        if (saved.isEmpty()) context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit().putString("mac", mac).apply()
         onData(Bms(f[173].toInt() and 0xFF, b.getInt(150) / 1000.0, b.getInt(158) / 1000.0,
             (b.getShort(76).toInt() and 0xFFFF) / 1000.0,
             maxOf(b.getShort(162).toInt(), b.getShort(164).toInt()) / 10.0,

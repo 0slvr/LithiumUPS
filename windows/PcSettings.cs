@@ -129,12 +129,12 @@ class PcSettingsForm : Form
         }
         void Row(string name, Control c)
         {
-            list.Controls.Add(new Label { Text = name, Width = 320, Height = 28, TextAlign = ContentAlignment.MiddleLeft });
+            list.Controls.Add(new Label { Text = name, Width = 320, Height = 40, TextAlign = ContentAlignment.MiddleLeft });
             list.Controls.Add(c);
         }
         void Check(string name, bool value, Action<bool> set)
         {
-            var c = new CheckBox { Checked = value };
+            var c = new CheckBox { Checked = value, Size = new Size(48, 40) };
             apply.Add(() => set(c.Checked));
             Row(name, c);
         }

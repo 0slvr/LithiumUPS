@@ -38,12 +38,40 @@ static class Theme
     }
 }
 
-// The home page, drawn to fit the window.
+// One battery state for the tray icon and the home page. Android uses the same rules.
+record Power(bool Ups, bool Charging, bool Low, bool Fault, bool Bypass, bool OnBattery, float? Soc)
+{
+    public static Power Look(Dictionary<string, string> battery, Dictionary<string, string>? ups)
+    {
+        float? Num(string k) => battery.TryGetValue(k, out var v) && float.TryParse(v.Split(' ')[0],
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) ? x : null;
+        var status = ups?.GetValueOrDefault("status") ?? "";
+        var flags = ups?.GetValueOrDefault("flags") ?? "";
+        bool onBattery = status.StartsWith("On battery");
+        bool fault = status.Contains("UPS FAULT") || Num("berr") > 0;
+        // Mains present means charging, even when the percentage is not rising.
+        bool charging = ups != null ? !onBattery : Num("bcur") > 0.05f;
+        return new(ups != null, charging, status.Contains("LOW BATTERY") || Num("bsoc") <= 20, fault,
+            !onBattery && flags.Length > 2 && flags[2] == '1', onBattery, Num("bsoc") ?? Num("usoc"));
+    }
+
+    static readonly Color Red = Color.FromArgb(232, 72, 72), Green = Color.FromArgb(108, 203, 95), Amber = Color.FromArgb(252, 185, 0);
+    public Color Fill(Color ink) => Fault ? Red : Bypass ? Amber : Charging ? Green : Low ? Red : OnBattery ? Amber : ink;
+    public char Mark => Fault || Bypass ? '!' : Charging ? 'c' : !Ups ? '?' : ' ';
+    public string Title => Fault ? "Fault" : Bypass ? "Bypass" : Charging ? "Charging (mains on)"
+        : !Ups ? "UPS not connected" : Low ? "On battery, low" : "On battery";
+}
+
+// The home page, drawn to fit the window. Scrolls by wheel or finger when the window is small.
 class Board : Panel
 {
     public Dictionary<string, string> Data = new();
     public readonly List<(float V, float Load)> History = new();
-    public Board() { DoubleBuffered = true; ResizeRedraw = true; }
+    public Board() { DoubleBuffered = true; ResizeRedraw = true; AutoScroll = true; }
+
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, 720 * DeviceDpi / 96); }
+    protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(); }
+    protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -69,22 +97,23 @@ class Board : Panel
             g.FillPath(fill, path);
             g.DrawPath(pen, path);
         }
-        float s = DeviceDpi / 96f, gap = 8 * s, x0 = 20 * s, width = Width - 40 * s, y = 16 * s;
+        float s = DeviceDpi / 96f, gap = 8 * s, x0 = 20 * s, width = ClientSize.Width - 40 * s, y = 16 * s + AutoScrollPosition.Y;
         Text("Home", 26 * s, Theme.Ink, x0, y, width, true);
         y += 48 * s;
 
-        Card(new RectangleF(x0, y, width, 104 * s));
-        Text(V("status"), 14 * s, Theme.Muted, x0 + 16 * s, y + 12 * s, width - 32 * s);
+        Card(new RectangleF(x0, y, width, 128 * s));
         var src = V("bsrc");
-        var main = src == "ups" ? "≈ " + V("usoc") : V("bsoc");
-        Text(main, 34 * s, Theme.Ink, x0 + 16 * s, y + 34 * s, 160 * s, true);
-        Text(V("bvolt") + "    " + V("bcur"), 14 * s, Theme.Muted, x0 + 190 * s, y + 52 * s, width - 210 * s);
-        float.TryParse(V(src == "ups" ? "usoc" : "bsoc").Split(' ')[0], out var soc);
-        using var track = new SolidBrush(Theme.Stroke);
-        using var level = new SolidBrush(soc <= 20 ? Color.OrangeRed : Theme.Accent);
-        g.FillRectangle(track, x0 + 16 * s, y + 88 * s, width - 32 * s, 4 * s);
-        g.FillRectangle(level, x0 + 16 * s, y + 88 * s, (width - 32 * s) * Math.Clamp(soc, 0, 100) / 100, 4 * s);
-        y += 104 * s + gap;
+        var look = Power.Look(Data, Data.ContainsKey("status") ? Data : null);
+        var saved = g.Save();
+        g.TranslateTransform(x0 + 16 * s, y + 16 * s);
+        g.ScaleTransform(3 * s, 3 * s);
+        MainForm.DrawBattery(g, look.Soc, look.Mark, look.Fill(Theme.Ink), Theme.Ink, !Theme.Dark, false);
+        g.Restore(saved);
+        float tx = x0 + 132 * s, tw = width - 148 * s;
+        Text(look.Title, 15 * s, Theme.Muted, tx, y + 16 * s, tw);
+        Text(src == "ups" ? "≈ " + V("usoc") : V("bsoc"), 38 * s, Theme.Ink, tx, y + 40 * s, tw, true);
+        Text(V("bvolt") + "    " + V("bcur"), 14 * s, Theme.Muted, tx, y + 96 * s, tw);
+        y += 128 * s + gap;
 
         // The three battery sources side by side; the one in use has the accent border.
         var list = new[] { ("pc", "psoc", "PC Bluetooth"), ("phone", "msoc", "Phone (backup)"), ("ups", "usoc", "UPS estimate") };
@@ -128,8 +157,7 @@ class Board : Panel
         }
         y += rows.Length * 26 * s + 16 * s + gap;
 
-        float ch = Height - y - 12 * s;
-        if (ch < 50 * s) return;
+        float ch = Math.Max(140 * s, Height - (y - AutoScrollPosition.Y) - 12 * s);
         Card(new RectangleF(x0, y, width, ch));
         Text("Last hour: input voltage (blue), load (orange)", 12 * s, Theme.Muted, x0 + 16 * s, y + 8 * s, width - 32 * s);
         void Line(Color color, Func<(float V, float Load), float> value)

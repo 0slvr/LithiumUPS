@@ -49,7 +49,7 @@ class SettingsForm : Form
 
     static Button Flat(string text)
     {
-        var b = new Button { Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235), ForeColor = Color.White };
+        var b = new Button { Text = text, AutoSize = true, MinimumSize = new Size(72, 44), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235), ForeColor = Color.White };
         b.FlatAppearance.BorderSize = 0;
         return b;
     }
@@ -72,7 +72,7 @@ class SettingsForm : Form
                 bool on = flags[2..split].Contains(letter);
                 bool listed = on || flags[(split + 1)..].Contains(letter);
                 var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-                row.Controls.Add(new Label { Text = listed ? name : name + " (not reported)", Width = 360, Height = 30, TextAlign = ContentAlignment.MiddleLeft });
+                row.Controls.Add(new Label { Text = listed ? name : name + " (not reported)", Width = 360, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
                 var button = Flat(on ? "On" : "Off");
                 if (!on) button.BackColor = Color.FromArgb(55, 65, 81);
                 button.Click += async (_, _) => await Apply(name, warning, (on ? "PD" : "PE") + code);
@@ -117,7 +117,7 @@ class SettingsForm : Form
             void Battery(string name, int value, int max, Func<int, string> command)
             {
                 var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-                row.Controls.Add(new Label { Text = name, Width = 250, Height = 30, TextAlign = ContentAlignment.MiddleLeft });
+                row.Controls.Add(new Label { Text = name, Width = 250, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
                 var box = new NumericUpDown { Width = 80, Minimum = 1, Maximum = max, Value = Math.Clamp(value, 1, max) };
                 var save = Flat("Set");
                 save.Click += async (_, _) => await Apply($"{name}: {box.Value}", "Changes charge and runtime estimates. Your 24 V unit = 2 batteries.", command((int)box.Value));
