@@ -79,12 +79,13 @@ class AlertService : Service() {
 
     private fun note(channel: String, text: String): Notification =
         Notification.Builder(this, channel).setSmallIcon(R.drawable.logo_ups)
-            .setContentTitle("LithiumUPS").setContentText(text).build()
+            .setContentTitle("LithiumUPS").setContentText(Tr.t(text)).build()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("watch", "Monitoring", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel("alert", "Alerts", NotificationManager.IMPORTANCE_HIGH))
+        Tr.load(this)
+        nm.createNotificationChannel(NotificationChannel("watch", Tr.t("Monitoring"), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel("alert", Tr.t("Alerts"), NotificationManager.IMPORTANCE_HIGH))
         startForeground(1, note("watch", "Monitoring is running"))
         if (running) return START_STICKY
         running = true

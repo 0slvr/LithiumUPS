@@ -45,6 +45,7 @@ static partial class Ups
             ["in"] = p[0] + " V", ["out"] = p[2] + " V", ["load"] = p[3].TrimStart('0').PadLeft(1, '0') + " %",
             ["freq"] = p[4] + " Hz", ["temp"] = p[6] + " °C", ["status"] = status,
             ["bnom"] = bank.ToString(c), ["watts"] = (watts > 0 ? watts : 800).ToString(c),
+            ["infault"] = p[1] + " V",
             ["flags"] = b, ["batt"] = bv.ToString("0.00", c) + " V"
         };
     }
@@ -67,7 +68,7 @@ partial class MainForm : Form
     static string StartCommand => "\"" + Application.ExecutablePath + "\" --tray";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    readonly TextBox macBox = new() { Width = 260, PlaceholderText = "Searching for the battery…", Margin = new Padding(0, 9, 8, 8) };
+    readonly TextBox macBox = new() { Width = 260, PlaceholderText = Loc.T("Searching for the battery…"), Margin = new Padding(0, 9, 8, 8) };
 
     Button Action(string text, EventHandler click)
     {
@@ -78,9 +79,9 @@ partial class MainForm : Form
 
     Button UpsButton(string text, string command) => Action(text, async (_, _) =>
     {
-        if (MessageBox.Show(text + "?", "LithiumUPS", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        if (Loc.Show(text + "?", "LithiumUPS", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         try { await Task.Run(() => Ups.Send(command)); }
-        catch (Exception e) { MessageBox.Show(e.Message); }
+        catch (Exception e) { Loc.Show(e.Message); }
     });
 
     void Section(string title, params Control[] items)
@@ -101,7 +102,7 @@ partial class MainForm : Form
                 new[] { "QPI", "QFLAG", "QMOD", "QRI", "QMD", "QBV", "F", "I", "Q1" }.Select(c => c + ": " + Ups.Query(c))));
             button.Enabled = true;
             Clipboard.SetText(report);
-            MessageBox.Show(report + "\n\nCopied to clipboard", "LithiumUPS");
+            Loc.Show(report + "\n\nCopied to clipboard", "LithiumUPS");
         });
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
         var auto = new Toggle { On = key.GetValue("LithiumUPS") != null };
@@ -131,20 +132,28 @@ partial class MainForm : Form
         };
         options.Heading("General");
         options.Controls.Add(new Row("Start with Windows", auto));
+        var arabic = new Toggle { On = Loc.Arabic };
+        arabic.Click += (_, _) =>
+        {
+            arabic.On = !arabic.On;
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
+            k.SetValue("Arabic", arabic.On ? 1 : 0);
+        };
+        options.Controls.Add(new Row("Arabic (restart the app)", arabic));
         options.Controls.Add(new Row("Show percentage inside tray icon", number));
-        Section("Battery Bluetooth (found automatically)", mac, Action("Search again", (_, _) => mac.Text = ""));
+        Section("Battery Bluetooth (found automatically)", new Field(mac, 260), Action("Search again", (_, _) => mac.Text = ""));
         Section("UPS", UpsButton("Toggle beeper", "Q"), UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"), probe);
         Section("Input source (teach while it is running)", Teach("Grid"), Teach("Generator"),
             Action("Forget", (_, _) => SourceDetector.Forget()));
         Section("Phone connection", footer);
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Open", null, (_, _) => Restore());
-        menu.Items.Add("History files", null, (_, _) =>
+        menu.Items.Add(Loc.T("Open"), null, (_, _) => Restore());
+        menu.Items.Add(Loc.T("History files"), null, (_, _) =>
         {
             Directory.CreateDirectory(DataFolder);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(DataFolder) { UseShellExecute = true });
         });
-        menu.Items.Add("Exit", null, (_, _) => { exiting = true; tray.Visible = false; Close(); Application.Exit(); });
+        menu.Items.Add(Loc.T("Exit"), null, (_, _) => { exiting = true; tray.Visible = false; Close(); Application.Exit(); });
         tray.ContextMenuStrip = menu;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Restore(); };
         FormClosing += (_, e) =>
@@ -215,6 +224,7 @@ partial class MainForm : Form
         if (ups != null) tip += $"\nIn {ups["in"]} | Load {ups["load"]}";
         if (b.TryGetValue("bcur", out var current)) tip += "\nCurrent " + current;
         if (b.TryGetValue("brem", out var left)) tip += " | " + left;
+        tip = Loc.T(tip);
         tray.Text = tip.Length > 127 ? tip[..127] : tip;
 
         using var theme = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
@@ -370,7 +380,7 @@ partial class MainForm : Form
     // Shows the alert and keeps it in events.csv.
     void Alert(string text)
     {
-        tray.ShowBalloonTip(5000, "LithiumUPS", text, ToolTipIcon.Warning);
+        tray.ShowBalloonTip(5000, "LithiumUPS", Loc.T(text), ToolTipIcon.Warning);
         try
         {
             Directory.CreateDirectory(DataFolder);
@@ -418,14 +428,21 @@ partial class MainForm : Form
         startHidden = hidden;
         Text = Title();
         ClientSize = new Size(920, 720);
-        MinimumSize = new Size(760, 660);
+        MinimumSize = new Size(640, 420);
+        // Never taller or wider than the screen, so nothing hides behind the taskbar.
+        Load += (_, _) =>
+        {
+            var area = Screen.FromControl(this).WorkingArea;
+            Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
+            Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
+        };
         Font = new Font("Segoe UI Variable Text", 10);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)!;
         tray.Icon = Icon;
         board = new Board { Dock = DockStyle.Fill };
-        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
+        var nav = new FlowLayoutPanel { Dock = Loc.Arabic ? DockStyle.Right : DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
         var items = new List<Btn>();
-        foreach (var name in new[] { "Home", "UPS", "PC", "Settings" })
+        foreach (var name in new[] { "Home", "UPS", "PC", "Advanced", "Settings" })
         {
             var item = new Btn { Text = name, Size = new Size(164, 40), Nav = true, Selected = name == "Home", Margin = new Padding(0, 0, 0, 4) };
             item.Click += (_, _) =>
@@ -459,6 +476,7 @@ partial class MainForm : Form
             page = pc;
         }
         else if (name == "UPS") page = new SettingsForm();
+        else if (name == "Advanced") page = new AdvancedForm(() => board.Data);
         if (page == null) return;
         page.TopLevel = false;
         page.FormBorderStyle = FormBorderStyle.None;
@@ -488,7 +506,7 @@ partial class MainForm : Form
             "Converter" => "Output frequency is fixed. The UPS may accept this only in standby.",
             _ => "The inverter feeds the output."
         };
-        if (MessageBox.Show($"Switch to {wanted} mode?\n{warning}", "LithiumUPS", MessageBoxButtons.YesNo,
+        if (Loc.Show($"Switch to {wanted} mode?\n{warning}", "LithiumUPS", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         var commands = wanted == "ECO" ? new[] { "PDV", "PEE" } : wanted == "Converter" ? new[] { "PDE", "PEV" } : new[] { "PDE", "PDV" };
         var (reply, now) = await Task.Run(() =>
@@ -499,7 +517,7 @@ partial class MainForm : Form
         });
         mode = now;
         lastMode = DateTime.UtcNow;
-        if (now != wanted) MessageBox.Show("The UPS did not change mode. Reply: " + reply);
+        if (now != wanted) Loc.Show("The UPS did not change mode. Reply: " + reply);
     }
 
     static string Title()
@@ -537,7 +555,7 @@ partial class MainForm : Form
     readonly SourceDetector line = new();
 
     Button Teach(string name) => Action("This is " + name.ToLowerInvariant(), (_, _) =>
-        MessageBox.Show(line.Learn(name) ? name + " saved" : "Wait for one minute of steady input, then try again", "LithiumUPS"));
+        Loc.Show(line.Learn(name) ? name + " saved" : "Wait for one minute of steady input, then try again", "LithiumUPS"));
 
     async Task Poll()
     {
@@ -575,7 +593,7 @@ partial class MainForm : Form
             TrackBattery(battery);
             json = JsonSerializer.Serialize((data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value));
             var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
-            footer.Text = (data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\nPC IP: " + string.Join(" , ", ip);
+            footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\nPC IP: " + string.Join(" , ", ip);
             await Task.Delay(500);
         }
     }
@@ -780,7 +798,7 @@ partial class MainForm : Form
                 catch (Exception) { } // one bad request must not stop the server
             }
         }
-        catch (SocketException e) { BeginInvoke(() => MessageBox.Show("Server error: " + e.Message)); }
+        catch (SocketException e) { BeginInvoke(() => Loc.Show("Server error: " + e.Message)); }
     }
 }
 

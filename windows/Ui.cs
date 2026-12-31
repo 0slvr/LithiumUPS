@@ -92,7 +92,7 @@ class Board : Panel
         void Text(string t, float px, Color c, float x, float y, float w, bool bold = false)
         {
             using var font = new Font(bold ? "Segoe UI Variable Display Semib" : "Segoe UI Variable Text", px, GraphicsUnit.Pixel);
-            TextRenderer.DrawText(g, t, font, new Rectangle((int)x, (int)y, (int)w, (int)(px * 1.6f)), c, TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, Loc.T(t), font, new Rectangle((int)x, (int)y, (int)w, (int)(px * 1.6f)), c, TextFormatFlags.EndEllipsis | Loc.Flags);
         }
         void Card(RectangleF r)
         {
@@ -138,7 +138,7 @@ class Board : Panel
             bool active = V("mode") == names[i];
             global::Ui.Box(g, area, active ? Theme.Accent : Theme.Window, active ? Theme.Accent : Theme.Stroke);
             using var font = new Font("Segoe UI Variable Text", 14 * s, GraphicsUnit.Pixel);
-            TextRenderer.DrawText(g, names[i], font, Rectangle.Round(area), active ? global::Ui.OnAccent : Theme.Ink,
+            TextRenderer.DrawText(g, Loc.T(names[i]), font, Rectangle.Round(area), active ? global::Ui.OnAccent : Theme.Ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             if (Data.ContainsKey("status")) modes.Add((area, names[i]));
         }

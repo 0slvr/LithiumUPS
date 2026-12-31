@@ -83,9 +83,9 @@ class ShutdownGuard
         bool fire = false;
         var form = new Form { Text = "LithiumUPS", ClientSize = new Size(440, 150), StartPosition = FormStartPosition.CenterScreen, TopMost = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
         var label = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 12) };
-        var cancel = new Button { Text = "Cancel", Dock = DockStyle.Bottom, Height = 44 };
+        var cancel = new Button { Text = Loc.T("Cancel"), Dock = DockStyle.Bottom, Height = 44 };
         var timer = new System.Windows.Forms.Timer { Interval = 1000 };
-        void Show() => label.Text = (s.Sleep ? "PC will sleep in " : "PC will shut down in ") + left + " seconds";
+        void Show() => label.Text = Loc.T((s.Sleep ? "PC will sleep in " : "PC will shut down in ") + left + " seconds");
         timer.Tick += (_, _) => { left--; Show(); if (left <= 0) { fire = true; form.Close(); } };
         cancel.Click += (_, _) => form.Close();
         form.FormClosed += (_, _) =>
@@ -114,52 +114,54 @@ class PcSettingsForm : Form
     public PcSettingsForm()
     {
         var s = PcSettings.Load();
-        Text = "PC settings";
+        Text = Loc.T("PC settings");
+        RightToLeft = Loc.Arabic ? RightToLeft.Yes : RightToLeft.No;
         Font = new Font("Segoe UI Variable Text", 10);
         var list = new Page();
         var apply = new List<Action>();
 
         void Title(string t) => list.Heading(t);
-        void Add(string name, Control c) => list.Controls.Add(new Row(name, c));
-        void Check(string name, bool value, Action<bool> set)
+        void Add(string name, Control c, string note = "") => list.Controls.Add(new Row(name, c, note));
+        void Check(string name, bool value, Action<bool> set, string note = "")
         {
             var c = new Toggle { On = value };
             c.Click += (_, _) => c.On = !c.On;
             apply.Add(() => set(c.On));
-            Add(name, c);
+            Add(name, c, note);
         }
-        void Number(string name, int value, int max, Action<int> set)
+        void Number(string name, int value, int max, Action<int> set, string note = "")
         {
-            var c = new NumericUpDown { Maximum = max, Value = Math.Clamp(value, 0, max), Width = 100 };
+            var c = new Num { Maximum = max, Value = value };
             apply.Add(() => set((int)c.Value));
-            Add(name, c);
+            Add(name, c, note);
         }
-        void Input(string name, string value, Action<string> set)
+        void Input(string name, string value, Action<string> set, string hint = "")
         {
-            var c = new TextBox { Text = value, Width = 220 };
+            var c = new TextBox { Text = value, PlaceholderText = Loc.T(hint) };
             apply.Add(() => set(c.Text.Trim()));
-            Add(name, c);
+            Add(name, new Field(c));
         }
 
         Title("PC shutdown on power cut");
-        Check("Shut down after a time", s.AfterOn, v => s.AfterOn = v);
-        Number("Minutes", s.AfterMinutes, 999, v => s.AfterMinutes = v);
-        Check("Shut down at charge level (BMS)", s.SocOn, v => s.SocOn = v);
-        Number("Percent", s.Soc, 100, v => s.Soc = v);
+        list.Controls.Add(new Label { AutoSize = true, Margin = new Padding(0, 0, 0, 8), Text = Loc.T("Choose when to shut down, then press Save at the bottom.") });
+        Check("Shut down after a time", s.AfterOn, v => s.AfterOn = v, "Counts from the moment mains is lost.");
+        Number("Minutes", s.AfterMinutes, 999, v => s.AfterMinutes = v, "Default: 10");
+        Check("Shut down at charge level (BMS)", s.SocOn, v => s.SocOn = v, "Needs the battery Bluetooth.");
+        Number("Percent", s.Soc, 100, v => s.Soc = v, "Default: 20");
         Check("Shut down on UPS low battery", s.OnLow, v => s.OnLow = v);
         Check("Sleep instead of shutdown", s.Sleep, v => s.Sleep = v);
-        Check("Also turn the UPS off", s.UpsOff, v => s.UpsOff = v);
-        Number("Warning seconds", s.WarnSeconds, 600, v => s.WarnSeconds = v);
-        Input("Run file before shutdown", s.RunFile, v => s.RunFile = v);
-        Input("Run file on cancel", s.CancelFile, v => s.CancelFile = v);
+        Check("Also turn the UPS off", s.UpsOff, v => s.UpsOff = v, "Power to everything on the UPS will stop.");
+        Number("Warning seconds", s.WarnSeconds, 600, v => s.WarnSeconds = v, "Time to cancel. Default: 30");
+        Input("Run file before shutdown", s.RunFile, v => s.RunFile = v, "Optional: full file path");
+        Input("Run file on cancel", s.CancelFile, v => s.CancelFile = v, "Optional: full file path");
         Title("Purchase info");
-        Input("UPS alias", s.Alias, v => s.Alias = v);
+        Input("UPS alias", s.Alias, v => s.Alias = v, "Example: Office UPS");
         Input("UPS P/N", s.PartNumber, v => s.PartNumber = v);
-        Input("UPS purchase date (yyyy-mm-dd)", s.UpsBought, v => s.UpsBought = v);
-        Number("UPS warranty (years)", s.UpsWarrantyYears, 50, v => s.UpsWarrantyYears = v);
-        Input("Battery purchase date (yyyy-mm-dd)", s.BatteryBought, v => s.BatteryBought = v);
-        Number("Battery warranty (years)", s.BatteryWarrantyYears, 50, v => s.BatteryWarrantyYears = v);
-        Number("Battery lifecycle (months)", s.BatteryLifeMonths, 600, v => s.BatteryLifeMonths = v);
+        Input("UPS purchase date (yyyy-mm-dd)", s.UpsBought, v => s.UpsBought = v, "Example: 2026-01-31");
+        Number("UPS warranty (years)", s.UpsWarrantyYears, 50, v => s.UpsWarrantyYears = v, "0 = not set");
+        Input("Battery purchase date (yyyy-mm-dd)", s.BatteryBought, v => s.BatteryBought = v, "Example: 2026-01-31");
+        Number("Battery warranty (years)", s.BatteryWarrantyYears, 50, v => s.BatteryWarrantyYears = v, "0 = not set");
+        Number("Battery lifecycle (months)", s.BatteryLifeMonths, 600, v => s.BatteryLifeMonths = v, "0 = no replacement reminder");
 
         var save = new Btn { Text = "Save", Primary = true, Width = 160, Margin = new Padding(0, 16, 0, 0) };
         save.Click += (_, _) =>
@@ -169,7 +171,7 @@ class PcSettingsForm : Form
             if (new[] { s.UpsBought, s.BatteryBought }.Any(d => d != "" && !DateTime.TryParseExact(d, "yyyy-MM-dd",
                     System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)))
             {
-                MessageBox.Show("Enter the date like this: 2026-12-31");
+                Loc.Show("Enter the date like this: 2026-12-31");
                 return;
             }
             s.Save();

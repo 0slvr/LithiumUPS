@@ -68,6 +68,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getPreferences(MODE_PRIVATE)
+        Tr.load(this)
+        window.decorView.layoutDirection = if (Tr.arabic) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         ip = prefs.getString("ip", "") ?: ""
         val bg = Color.rgb(18, 24, 38)
         val panel = Color.rgb(28, 36, 52)
@@ -82,7 +84,7 @@ class MainActivity : Activity() {
         }
         fun button(box: LinearLayout, text: String, color: Int, params: LinearLayout.LayoutParams = gap(), action: () -> Unit): Button {
             val b = Button(this).apply {
-                this.text = text; isAllCaps = false; setTextColor(Color.WHITE); minHeight = dp(52)
+                this.text = Tr.t(text); isAllCaps = false; setTextColor(Color.WHITE); minHeight = dp(52)
                 setOnClickListener { action() }
             }
             interactive(b, color)
@@ -91,14 +93,14 @@ class MainActivity : Activity() {
         }
         fun field(box: LinearLayout, hintText: String, key: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText {
             val e = EditText(this).apply {
-                hint = hintText; setText(prefs.getString(key, "")); setSingleLine(); inputType = type
+                hint = Tr.t(hintText); setText(prefs.getString(key, "")); setSingleLine(); inputType = type
                 imeOptions = EditorInfo.IME_ACTION_DONE; minHeight = dp(52)
                 setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
             }
             box.addView(e, gap())
             return e
         }
-        fun toast(s: String) = runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() }
+        fun toast(s: String) = runOnUiThread { Toast.makeText(this, Tr.t(s), Toast.LENGTH_LONG).show() }
 
         val ui = column().apply { setPadding(dp(16), dp(16), dp(16), dp(24)) }
         val hero = column().apply { background = shape(panel); setPadding(dp(16), dp(20), dp(16), dp(16)) }
@@ -114,7 +116,7 @@ class MainActivity : Activity() {
         fields.filter { it.first !in listOf("bsoc", "bvolt", "bcur", "status") }.chunked(2).forEach { pair ->
             val r = row()
             for ((key, name) in pair) {
-                val v = label(16f, Color.WHITE).apply { background = shape(panel); text = "$name\n—"; setPadding(dp(8), dp(12), dp(8), dp(12)) }
+                val v = label(16f, Color.WHITE).apply { background = shape(panel); text = Tr.t("$name\n—"); setPadding(dp(8), dp(12), dp(8), dp(12)) }
                 views[key] = v
                 r.addView(v, share())
             }
@@ -125,7 +127,7 @@ class MainActivity : Activity() {
         val settings = column().apply { visibility = View.GONE }
         fun section(title: String): LinearLayout {
             val box = column().apply { background = shape(panel); setPadding(dp(16), dp(12), dp(16), dp(16)) }
-            box.addView(label(15f, Color.rgb(96, 205, 255)).apply { text = title; gravity = Gravity.START })
+            box.addView(label(15f, Color.rgb(96, 205, 255)).apply { text = Tr.t(title); gravity = Gravity.START })
             settings.addView(box, gap())
             return box
         }
@@ -156,13 +158,17 @@ class MainActivity : Activity() {
 
         val btBox = section("Battery Bluetooth (backup)")
         val phoneBt = CheckBox(this).apply {
-            text = "Use this phone's Bluetooth"; setTextColor(Color.WHITE); minHeight = dp(52)
+            text = Tr.t("Use this phone's Bluetooth"); setTextColor(Color.WHITE); minHeight = dp(52)
             isChecked = prefs.getBoolean("phoneBt", false)
             pointerIcon = PointerIcon.getSystemIcon(this@MainActivity, PointerIcon.TYPE_HAND)
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("phoneBt", on).apply() }
         }
         btBox.addView(phoneBt, gap())
         val mac = field(btBox, "BMS MAC (found automatically)", "mac")
+        button(btBox, if (Tr.arabic) "English" else "العربية", accent) {
+            prefs.edit().putBoolean("arabic", !Tr.arabic).apply()
+            recreate()
+        }
         val pinBox = section("UPS control")
         val pin = field(pinBox, "PIN", "pin", InputType.TYPE_CLASS_NUMBER)
 
@@ -201,9 +207,9 @@ class MainActivity : Activity() {
             button(pinBox, name, accent) {
                 val code = pin.text.toString().trim()
                 prefs.edit().putString("pin", code).apply()
-                AlertDialog.Builder(this).setMessage("$name?")
-                    .setNegativeButton("No", null)
-                    .setPositiveButton("Yes") { _, _ ->
+                AlertDialog.Builder(this).setMessage(Tr.t("$name?"))
+                    .setNegativeButton(Tr.t("No"), null)
+                    .setPositiveButton(Tr.t("Yes")) { _, _ ->
                         thread {
                             try {
                                 val c = URL("http://$ip:8765/cmd?c=$cmd&pin=$code").openConnection() as HttpURLConnection
@@ -236,16 +242,73 @@ class MainActivity : Activity() {
                 if (options == null) toast(reply.optString("result"))
                 else {
                     val codes = options.keys().asSequence().toList()
-                    val rows = codes.map { "${names[it] ?: it}: ${if (options.getBoolean(it)) "On" else "Off"}" }.toTypedArray()
-                    AlertDialog.Builder(this).setTitle("UPS options").setItems(rows) { _, i ->
+                    val rows = codes.map { Tr.t("${names[it] ?: it}: ${if (options.getBoolean(it)) "On" else "Off"}") }.toTypedArray()
+                    AlertDialog.Builder(this).setTitle(Tr.t("UPS options")).setItems(rows) { _, i ->
                         val on = options.getBoolean(codes[i])
-                        AlertDialog.Builder(this).setMessage("Turn ${if (on) "off" else "on"} ${names[codes[i]]}?")
-                            .setNegativeButton("No", null)
-                            .setPositiveButton("Yes") { _, _ ->
+                        AlertDialog.Builder(this).setMessage(Tr.t("Turn ${if (on) "off" else "on"}") + " " + Tr.t(names[codes[i]] ?: codes[i]) + "?")
+                            .setNegativeButton(Tr.t("No"), null)
+                            .setPositiveButton(Tr.t("Yes")) { _, _ ->
                                 request("set?c=${if (on) "PD" else "PE"}${codes[i]}") { toast(it.optString("result")) }
                             }.show()
-                    }.setNegativeButton("Close", null).show()
+                    }.setNegativeButton(Tr.t("Close"), null).show()
                 }
+            }
+        }
+
+        val details = listOf(
+            "status" to "Status",
+            "in" to "Input",
+            "out" to "Output",
+            "load" to "Load",
+            "freq" to "Frequency",
+            "temp" to "UPS temperature",
+            "batt" to "UPS battery",
+            "bsoc" to "Charge",
+            "bvolt" to "BMS voltage",
+            "bcur" to "Current",
+            "brem" to "Remaining capacity",
+            "bdiff" to "Cell difference",
+            "btemp" to "Battery temperature",
+            "x_power" to "Power",
+            "x_capacity" to "Rated capacity",
+            "x_health" to "Battery health",
+            "x_cycles" to "Charge cycles",
+            "x_cycled" to "Total cycled capacity",
+            "x_runtime" to "BMS running time",
+            "x_t1" to "Sensor 1",
+            "x_t2" to "Sensor 2",
+            "x_mos" to "MOSFET temperature",
+            "x_charge" to "Charge switch",
+            "x_discharge" to "Discharge switch",
+            "x_balance" to "Balance current",
+            "x_errors" to "Error bits",
+            "x_avg" to "Average cell",
+            "x_high" to "Highest cell",
+            "x_low" to "Lowest cell",
+            "i_model" to "BMS model",
+            "i_hw" to "Hardware version",
+            "i_sw" to "Software version",
+            "s_uvp" to "Cell undervoltage cutoff",
+            "s_uvpr" to "Undervoltage recovery",
+            "s_ovp" to "Cell overvoltage cutoff",
+            "s_ovpr" to "Overvoltage recovery",
+            "s_baltrig" to "Balance trigger difference",
+            "s_off" to "Power off voltage",
+            "s_chg" to "Max charge current",
+            "s_dis" to "Max discharge current",
+            "s_bal" to "Max balance current",
+            "s_cot" to "Charge high temperature cutoff",
+            "s_dot" to "Discharge high temperature cutoff",
+            "s_cut" to "Charge low temperature cutoff",
+            "s_mot" to "MOSFET temperature cutoff",
+            "s_cells" to "Cell count",
+            "s_start" to "Balance start voltage") + (1..32).map { "x_cell$it" to "Cell $it" }
+        button(pinBox, "All details", accent) {
+            request("?") { reply ->
+                val text = details.filter { reply.has(it.first) }
+                    .joinToString("\n") { "${Tr.t(it.second)}: ${reply.optString(it.first)}" }
+                AlertDialog.Builder(this).setTitle(Tr.t("All details")).setMessage(text.ifEmpty { "—" })
+                    .setNegativeButton(Tr.t("Close"), null).show()
             }
         }
 
@@ -253,7 +316,7 @@ class MainActivity : Activity() {
         toggle = button(ui, "Settings and control", panel) {
             val open = settings.visibility == View.GONE
             settings.visibility = if (open) View.VISIBLE else View.GONE
-            toggle?.text = if (open) "Close settings" else "Settings and control"
+            toggle?.text = Tr.t(if (open) "Close settings" else "Settings and control")
         }
         closeSettings = {
             val open = settings.visibility == View.VISIBLE
@@ -279,14 +342,14 @@ class MainActivity : Activity() {
                         JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     } catch (e: Exception) { null }
                     runOnUiThread {
-                        for ((key, name) in fields) views[key]?.text = "$name\n${data?.optString(key, "—") ?: "—"}"
+                        for ((key, name) in fields) views[key]?.text = Tr.t("$name\n${data?.optString(key, "—") ?: "—"}")
                         val src = data?.optString("bsrc", "") ?: ""
                         // The PC's own Bluetooth wins over this phone's.
                         val b = BmsState.data?.takeIf { src != "pc" && System.currentTimeMillis() - it.time < 15000 }
                         if (b != null) {
-                            views["bdiff"]?.text = "Cell difference\n%.3f V".format(java.util.Locale.US, b.diff)
-                            views["btemp"]?.text = "Battery temperature\n${b.temp} °C"
-                            views["brem"]?.text = "Remaining\n%.1f Ah".format(java.util.Locale.US, b.remaining)
+                            views["bdiff"]?.text = Tr.t("Cell difference\n%.3f V".format(java.util.Locale.US, b.diff))
+                            views["btemp"]?.text = Tr.t("Battery temperature\n${b.temp} °C")
+                            views["brem"]?.text = Tr.t("Remaining\n%.1f Ah".format(java.util.Locale.US, b.remaining))
                         }
                         // No BMS on this phone: show what the PC reads.
                         val pcSoc = data?.optString("bsoc", "") ?: ""
@@ -294,15 +357,15 @@ class MainActivity : Activity() {
                         if (mac.text.isEmpty() && !mac.hasFocus()) prefs.getString("mac", "")?.takeIf { it.isNotEmpty() }?.let { mac.setText(it) }
                         soc.text = if (b != null) "${b.soc}%" else pcSoc.replace(" ", "")
                             .ifEmpty { if (estimate.isEmpty()) "—" else "≈ $estimate" }
-                        line.text = when {
+                        line.text = Tr.t(when {
                             b != null -> "%.2f V   |   %.2f A".format(java.util.Locale.US, b.volt, b.amp)
                             pcSoc.isNotEmpty() -> "${data?.optString("bvolt", "—")}   |   ${data?.optString("bcur", "—")}"
                             estimate.isNotEmpty() -> "Estimated from UPS voltage"
                             else -> "Battery"
-                        }
+                        })
                         val sources = listOf("psoc" to "PC Bluetooth", "msoc" to "Phone", "usoc" to "UPS estimate")
                             .joinToString("   |   ") { (k, n) -> "$n: ${data?.optString(k, "—") ?: "—"}" }
-                        info.text = listOf(sources, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n")
+                        info.text = Tr.t(listOf(sources, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n"))
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'
@@ -318,13 +381,13 @@ class MainActivity : Activity() {
                         // Mains present means charging, even when the percentage is not rising.
                         val charging = if (hasUps) !onBattery else (amps ?: 0.0) > 0.05
                         val low = (hasUps && f[1] == '1') || ((b?.soc ?: pcSoc.takeWhile { it.isDigit() }.toIntOrNull()) ?: 100) <= 20
-                        state.text = when {
+                        state.text = Tr.t(when {
                             fault -> "Fault"
                             charging -> if (bypass) "Charging (ECO / bypass)" else if (hasUps) "Charging (mains on)" else "Charging"
                             !hasUps -> "UPS not connected"
                             low -> "On battery, low"
                             else -> "On battery"
-                        }
+                        })
                         battery.show(percent, if (fault) '!' else if (charging) 'c' else if (!hasUps) '?' else ' ',
                             when {
                                 fault -> Color.rgb(232, 72, 72)

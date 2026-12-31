@@ -40,6 +40,7 @@ static class BmsBle
         if (notify == null || write == null) return null;
 
         var buffer = new List<byte>();
+        var extra = new Dictionary<string, string>(); // device info and settings frames
         var done = new TaskCompletionSource<Dictionary<string, string>>();
         notify.ValueChanged += (_, e) =>
         {
@@ -52,7 +53,15 @@ static class BmsBle
                     if (buffer.Count < 300) break;
                     var f = buffer.GetRange(0, 300).ToArray();
                     buffer.RemoveRange(0, 300);
-                    if (f[4] == 2 && (byte)f.Take(299).Sum(x => x) == f[299]) done.TrySetResult(Parse(f));
+                    if ((byte)f.Take(299).Sum(x => x) != f[299]) continue;
+                    if (f[4] == 1) Settings(extra, f);
+                    else if (f[4] == 3) Info(extra, f);
+                    else if (f[4] == 2)
+                    {
+                        var all = Parse(f);
+                        foreach (var x in extra) all[x.Key] = x.Value;
+                        done.TrySetResult(all);
+                    }
                 }
             }
         };
@@ -70,10 +79,44 @@ static class BmsBle
         return await Task.WhenAny(done.Task, Task.Delay(8000)) == done.Task ? done.Task.Result : null;
     }
 
+    static readonly (string Key, int At, int Divide, string Unit)[] SettingsMap =
+    {
+        ("s_uvp", 10, 1000, " V"),
+        ("s_uvpr", 14, 1000, " V"),
+        ("s_ovp", 18, 1000, " V"),
+        ("s_ovpr", 22, 1000, " V"),
+        ("s_baltrig", 26, 1000, " V"),
+        ("s_off", 46, 1000, " V"),
+        ("s_chg", 50, 1000, " A"),
+        ("s_dis", 62, 1000, " A"),
+        ("s_bal", 78, 1000, " A"),
+        ("s_cot", 82, 10, " °C"),
+        ("s_dot", 90, 10, " °C"),
+        ("s_cut", 98, 10, " °C"),
+        ("s_mot", 106, 10, " °C"),
+        ("s_cells", 114, 1, ""),
+        ("s_start", 138, 1000, " V"),
+    };
+
+    static void Settings(Dictionary<string, string> d, byte[] f)
+    {
+        foreach (var (key, at, divide, unit) in SettingsMap)
+            d[key] = (BitConverter.ToInt32(f, at) / (double)divide).ToString("0.###", CultureInfo.InvariantCulture) + unit;
+    }
+
+    // Only model and versions: this frame also holds passwords, which are never read.
+    static void Info(Dictionary<string, string> d, byte[] f)
+    {
+        string Text(int at, int length) => new(System.Text.Encoding.ASCII.GetString(f, at, length).TakeWhile(x => x >= ' ').ToArray());
+        d["i_model"] = Text(6, 16);
+        d["i_hw"] = Text(22, 8);
+        d["i_sw"] = Text(30, 8);
+    }
+
     static Dictionary<string, string> Parse(byte[] f)
     {
         var c = CultureInfo.InvariantCulture;
-        return new()
+        var d = new Dictionary<string, string>
         {
             ["bsoc"] = f[173] + " %",
             ["bvolt"] = (BitConverter.ToInt32(f, 150) / 1000.0).ToString("0.00", c) + " V",
@@ -84,5 +127,7 @@ static class BmsBle
             // bit 4 = full, bit 19 = password reminder: not faults
             ["berr"] = (BitConverter.ToInt32(f, 166) & ~((1 << 4) | (1 << 19))) != 0 ? "1" : "0"
         };
+        AdvancedForm.AddBms(d, f);
+        return d;
     }
 }

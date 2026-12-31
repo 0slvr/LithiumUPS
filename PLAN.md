@@ -38,6 +38,10 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v42 (not built or tested): BMS info/settings frames, UPS limits/firmware, estimates, phone "All details". Verify BMS offsets against the JK app.
+- v41 (not built or tested): Advanced page (AdvancedForm.cs), PC only; extra JK02_32S fields. Compare every value with the JK app and ViewPower.
+- v40 (not built or tested): owner photos of an older build: white boxes, no hints, bottom cut off, uneven bar. Added Fields.cs, hints, window fits the screen. Bar: confirm which one.
+- v39 (not built or tested): Arabic on Windows (Loc.cs) and Android (Tr.kt), switchable. Check every page in both languages.
 - v38 (not built or tested): phone can change UPS alarm/start options (/opt, /set, PIN). Test one at a time and check in ViewPower.
 - v37 (not built or tested): command allowlist, control only for PI00/PI01, 10 s test refused on battery/low, damaged replies dropped, events.csv. Test beeper, 10 s test, a power cut.
 - v36 (not built or tested): control locked unless QPI replies (PI..; QS fallback for status. Test: beeper and 10 s test still work on the owner unit.

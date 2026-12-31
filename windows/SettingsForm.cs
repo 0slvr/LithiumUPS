@@ -37,7 +37,8 @@ class SettingsForm : Form
 
     public SettingsForm()
     {
-        Text = "UPS settings";
+        Text = Loc.T("UPS settings");
+        RightToLeft = Loc.Arabic ? RightToLeft.Yes : RightToLeft.No;
         Font = new Font("Segoe UI Variable Text", 10);
         Controls.Add(list);
         Load += async (_, _) => await Reload();
@@ -64,7 +65,7 @@ class SettingsForm : Form
         var flags = replies["QFLAG"];
         int split = flags.IndexOf('D');
         if (!flags.StartsWith("(E") || split < 0)
-            list.Controls.Add(new Label { AutoSize = true, Text = "Could not read settings: " + flags });
+            list.Controls.Add(new Label { AutoSize = true, Text = Loc.T("Could not read settings:") + " " + flags });
         else
             foreach (var (code, name, warning) in Options)
             {
@@ -85,19 +86,19 @@ class SettingsForm : Form
             var parts = new List<Control>();
             void Edit(string title, decimal value, string command)
             {
-                var box = new NumericUpDown { Width = 90, Minimum = 0, Maximum = 999, DecimalPlaces = limit.Format.Contains('.') ? 1 : 0, Value = Math.Clamp(value, 0, 999) };
+                var box = new Num { Width = 90, Minimum = 0, Maximum = 999, DecimalPlaces = limit.Format.Contains('.') ? 1 : 0, Value = Math.Clamp(value, 0, 999) };
                 var save = Set();
                 save.Click += async (_, _) =>
                 {
                     bool isMin = command == limit.Min;
                     if (box.Value < limit.Low || box.Value > limit.High || (isMin ? box.Value >= max : box.Value <= min))
                     {
-                        MessageBox.Show("Invalid value");
+                        Loc.Show("Invalid value");
                         return;
                     }
                     await Apply($"{limit.Name}: {box.Value}", "Check the value; it affects equipment protection.", command + box.Value.ToString(limit.Format, c));
                 };
-                parts.Add(new Label { Text = title, AutoSize = true, Margin = new Padding(8, 10, 3, 3) });
+                parts.Add(new Label { Text = Loc.T(title), AutoSize = true, Margin = new Padding(8, 10, 3, 3) });
                 parts.Add(box);
                 parts.Add(save);
                 box.Margin = new Padding(3, 7, 3, 3);
@@ -112,7 +113,7 @@ class SettingsForm : Form
         {
             void Battery(string name, int value, int max, Func<int, string> command)
             {
-                var box = new NumericUpDown { Width = 80, Minimum = 1, Maximum = max, Value = Math.Clamp(value, 1, max) };
+                var box = new Num { Width = 80, Minimum = 1, Maximum = max, Value = Math.Clamp(value, 1, max) };
                 box.Margin = new Padding(3, 7, 3, 3);
                 var save = Set();
                 save.Click += async (_, _) => await Apply($"{name}: {box.Value}", "Changes charge and runtime estimates. Your 24 V unit = 2 batteries.", command((int)box.Value));
@@ -130,11 +131,11 @@ class SettingsForm : Form
 
     async Task Apply(string name, string warning, string command)
     {
-        if (MessageBox.Show($"{name}\n{warning}\n\nChange this setting?", "LithiumUPS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        if (Loc.Show($"{name}\n{warning}\n\nChange this setting?", "LithiumUPS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         list.Enabled = false;
         var reply = await Task.Run(() => Ups.Query(command));
         if (IsDisposed) return;
-        if (!reply.Contains("ACK")) MessageBox.Show("The UPS rejected the change: " + reply);
+        if (!reply.Contains("ACK")) Loc.Show("The UPS rejected the change: " + reply);
         await Reload();
     }
 }

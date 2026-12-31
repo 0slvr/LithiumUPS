@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+- v42: more Advanced readings, also on the phone. Not built or tested.
+- v41: Advanced page with all UPS and battery readings. Not built or tested.
+- v40: rounded text and number boxes, hints, window fits the screen. Not built or tested.
+- v39: Arabic interface on PC and phone. Not built or tested.
 - v38: UPS options on the phone. Not built or tested.
 - v37: stricter safety and an event log. Not built or tested.
 - v36: UPS control locked for unidentified models; QS status fallback. Not built or tested.

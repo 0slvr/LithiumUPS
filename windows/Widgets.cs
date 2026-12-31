@@ -66,8 +66,8 @@ class Btn : Button
             g.FillRectangle(mark, 2 * s, Height / 2f - 9 * s, 3 * s, 18 * s);
         }
         var area = Nav ? new Rectangle((int)(16 * s), 0, Width - (int)(16 * s), Height) : ClientRectangle;
-        TextRenderer.DrawText(g, Text, Font, area, !Enabled ? Theme.Muted : Primary ? Ui.OnAccent : Theme.Ink,
-            TextFormatFlags.VerticalCenter | (Nav ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter));
+        TextRenderer.DrawText(g, Loc.T(Text), Font, area, !Enabled ? Theme.Muted : Primary ? Ui.OnAccent : Theme.Ink,
+            TextFormatFlags.VerticalCenter | (Nav ? Loc.Flags : TextFormatFlags.HorizontalCenter));
     }
 }
 
@@ -118,7 +118,7 @@ class Row : Control
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        side.Location = new Point(Width - side.Width - 16, (Height - side.Height) / 2);
+        side.Location = new Point(Loc.Arabic ? 16 : Width - side.Width - 16, (Height - side.Height) / 2);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -126,12 +126,13 @@ class Row : Control
         var g = e.Graphics;
         g.Clear(Parent?.BackColor ?? Theme.Window);
         Ui.Box(g, new RectangleF(0, 0, Width - 1, Height - 1), Theme.Card, Theme.Stroke);
-        int room = Math.Max(10, side.Left - 24);
-        const TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter;
-        TextRenderer.DrawText(g, title, Font, new Rectangle(16, 0, room, note == "" ? Height : 40), Theme.Ink, flags);
+        int left = Loc.Arabic ? side.Right + 8 : 16;
+        int room = Math.Max(10, Loc.Arabic ? Width - left - 16 : side.Left - 24);
+        var flags = TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | Loc.Flags;
+        TextRenderer.DrawText(g, Loc.T(title), Font, new Rectangle(left, 0, room, note == "" ? Height : 40), Theme.Ink, flags);
         if (note == "") return;
         using var small = new Font(Font.FontFamily, Font.Size - 1.5f);
-        TextRenderer.DrawText(g, note, small, new Rectangle(16, 34, room, 26), Theme.Muted, flags);
+        TextRenderer.DrawText(g, Loc.T(note), small, new Rectangle(left, 34, room, 26), Theme.Muted, flags);
     }
 }
 
@@ -151,7 +152,7 @@ class Page : FlowLayoutPanel
 
     public void Heading(string text) => Controls.Add(new Label
     {
-        Text = text, AutoSize = true, Margin = new Padding(0, 14, 0, 8),
+        Text = Loc.T(text), AutoSize = true, Margin = new Padding(0, 14, 0, 8),
         Font = new Font("Segoe UI Variable Text", 10.5f, FontStyle.Bold)
     });
 
@@ -167,5 +168,12 @@ class Page : FlowLayoutPanel
     {
         base.OnClientSizeChanged(e);
         foreach (var row in Controls.OfType<Row>()) row.Width = RowWidth;
+    }
+
+    // Keeps space under the last item: scrolling otherwise ignores the bottom padding.
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (Controls.Count > 0) AutoScrollMinSize = new Size(0, Controls[^1].Bottom - AutoScrollPosition.Y + 32);
     }
 }
