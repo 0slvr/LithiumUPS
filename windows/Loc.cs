@@ -16,6 +16,14 @@ static class Loc
         ("Create account", "إنشاء حساب"),
         ("Sign in with Google", "الدخول بحساب كوكل"),
         ("Sign out", "تسجيل الخروج"),
+        ("Not signed in. Sign in to watch from outside home.", "ما مسجل دخول. سجل دخول حتى تتابع من خارج البيت."),
+        ("Signed in:", "مسجل دخول:"),
+        ("Last sent:", "آخر إرسال:"),
+        ("Waiting for the first reading to be sent…", "بانتظار إرسال أول قراءة…"),
+        ("Firebase refused. Publish the database rules.", "Firebase رفض. انشر قواعد قاعدة البيانات."),
+        ("Sign-in expired. Sign in again.", "انتهى تسجيل الدخول. سجل من جديد."),
+        ("Could not send. Check the internet.", "تعذر الإرسال. تأكد من الإنترنت."),
+        ("On the phone, sign in with the same account.", "بالموبايل سجل دخول بنفس الحساب."),
         ("Cell undervoltage cutoff", "قطع فولتية الخلية الواطئة"),
         ("Undervoltage recovery", "رجوع الفولتية الواطئة"),
         ("Cell overvoltage cutoff", "قطع فولتية الخلية العالية"),
@@ -353,7 +361,9 @@ static class Loc
         ("Charger fault", "خلل بالشاحن"),
         ("Replace battery", "بدّل البطارية"),
         ("EEPROM error", "خطأ EEPROM"),
-        ("Warning code", "رمز تحذير")
+        ("Warning code", "رمز تحذير"),
+        ("Account", "الحساب"),
+        ("Sync", "المزامنة")
     };
 
     public static string T(string text)

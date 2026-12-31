@@ -154,37 +154,6 @@ class PcSettingsForm : Form
         Number("Warning seconds", s.WarnSeconds, 600, v => s.WarnSeconds = v, "Time to cancel. Default: 30");
         Input("Run file before shutdown", s.RunFile, v => s.RunFile = v, "Optional: full file path");
         Input("Run file on cancel", s.CancelFile, v => s.CancelFile = v, "Optional: full file path");
-        var cloud = CloudConfig.Load();
-        Title("Remote access");
-        var email = new TextBox { Text = cloud.Email, PlaceholderText = "name@example.com" };
-        var password = new TextBox { UseSystemPasswordChar = true };
-        Add("Email", new Field(email));
-        Add("Password", new Field(password), "At least 6 characters.");
-        void Account(string name, Func<Task<string>> run)
-        {
-            var b = new Btn { Text = name, Width = 160 };
-            b.Click += async (_, _) =>
-            {
-                b.Enabled = false;
-                var error = await run();
-                if (IsDisposed) return;
-                b.Enabled = true;
-                password.Text = "";
-                Loc.Show(error == "" ? "Done" : error);
-            };
-            list.Controls.Add(b);
-        }
-        Account("Sign in", () => CloudSync.SignIn(email.Text.Trim(), password.Text, false));
-        Account("Create account", () => CloudSync.SignIn(email.Text.Trim(), password.Text, true));
-        Account("Sign in with Google", async () =>
-        {
-            using var stop = new CancellationTokenSource();
-            FormClosed += (_, _) => { try { stop.Cancel(); } catch (ObjectDisposedException) { } };
-            var error = await CloudSync.SignInGoogle(stop.Token);
-            if (error == "" && !IsDisposed) email.Text = CloudConfig.Load().Email;
-            return error;
-        });
-        Account("Sign out", () => { CloudSync.SignOut(); email.Text = ""; return Task.FromResult(""); });
         Title("Purchase info");
         Input("UPS alias", s.Alias, v => s.Alias = v, "Example: Office UPS");
         Input("UPS P/N", s.PartNumber, v => s.PartNumber = v);

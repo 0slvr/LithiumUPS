@@ -115,3 +115,5 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v55: Google sign-in (not built) | set OAuth client, build and test |
 | 2026-12-31 | v56: native Google sign-in (not built) | edit workflow, build and test |
 | 2026-12-31 | v57: Google client values moved to secrets | edit release.yml, add secrets, build |
+| 2026-12-31 | v58: Account page and sync status (not built) | build; check the status line |
+| 2026-12-31 | v59: phone tabs (not built) | build and test each tab |

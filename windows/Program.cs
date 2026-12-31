@@ -465,9 +465,9 @@ partial class MainForm : Form
         board = new Board { Dock = DockStyle.Fill };
         nav = new FlowLayoutPanel { Dock = Loc.Arabic ? DockStyle.Right : DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
         var items = new List<Btn>();
-        foreach (var name in new[] { "Home", "UPS", "PC", "Advanced", "Settings" })
+        foreach (var name in new[] { "Home", "UPS", "PC", "Account", "Advanced", "Settings" })
         {
-            var item = new Btn { Text = name, Size = new Size(164, 40), Nav = true, Icon = name switch { "Home" => "\uE80F", "UPS" => "\uE945", "PC" => "\uE977", "Advanced" => "\uE9D9", _ => "\uE713" }, Selected = name == "Home", Margin = new Padding(0, 0, 0, 4) };
+            var item = new Btn { Text = name, Size = new Size(164, 40), Nav = true, Icon = name switch { "Home" => "\uE80F", "UPS" => "\uE945", "PC" => "\uE977", "Account" => "\uE77B", "Advanced" => "\uE9D9", _ => "\uE713" }, Selected = name == "Home", Margin = new Padding(0, 0, 0, 4) };
             item.Click += (_, _) =>
             {
                 items.ForEach(i => { i.Selected = i == item; i.Invalidate(); });
@@ -541,6 +541,7 @@ partial class MainForm : Form
             pc.Saved += () => Text = Title();
             page = pc;
         }
+        else if (name == "Account") page = new AccountForm();
         else if (name == "UPS") page = new SettingsForm();
         else if (name == "Advanced") page = new AdvancedForm(() => board.Data);
         if (page == null)

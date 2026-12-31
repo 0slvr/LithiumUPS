@@ -38,7 +38,8 @@ object Cloud {
             .put("requestUri", "http://localhost").put("returnSecureToken", true)
         val j = post("https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=$KEY", "application/json", body.toString())
         forget()
-        prefs(context).edit().putString("uid", j.getString("localId")).putString("refresh", j.getString("refreshToken")).apply()
+        prefs(context).edit().putString("uid", j.getString("localId")).putString("refresh", j.getString("refreshToken"))
+            .putString("email", j.optString("email")).apply()
         ""
     } catch (e: Exception) { "Google sign-in failed" }
 

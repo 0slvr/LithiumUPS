@@ -187,6 +187,18 @@ class MainActivity : Activity() {
         }
         btBox.addView(languages, gap())
         val cloudBox = section("Remote access")
+        val account = label(14f, Color.WHITE)
+        fun showAccount() {
+            val signed = !prefs.getString("uid", "").isNullOrEmpty()
+            val name = prefs.getString("email", "") ?: ""
+            account.text = Tr.t(if (signed) "Signed in" else "Not signed in") + (if (signed && name.isNotEmpty()) "\n$name" else "")
+            // Only what applies to the current state is shown.
+            for (i in 0 until cloudBox.childCount) {
+                val v = cloudBox.getChildAt(i)
+                if (i > 0 && v !== account) v.visibility = if ((v.tag == "out") == signed) View.VISIBLE else View.GONE
+            }
+        }
+        cloudBox.addView(account, gap())
         val email = field(cloudBox, "Email", "email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val password = field(cloudBox, "Password", "password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         button(cloudBox, "Sign in", accent) {
@@ -194,7 +206,7 @@ class MainActivity : Activity() {
             val p = password.text.toString()
             password.setText("")
             prefs.edit().putString("email", e).remove("password").apply()
-            thread { toast(Cloud.signIn(this, e, p).ifEmpty { "Done" }) }
+            thread { toast(Cloud.signIn(this, e, p).ifEmpty { "Done" }); runOnUiThread { showAccount() } }
         }
         button(cloudBox, "Sign in with Google", accent) {
             val option = GetSignInWithGoogleOption.Builder(Cloud.WEB_CLIENT_ID).build()
@@ -207,12 +219,14 @@ class MainActivity : Activity() {
                             val error = try { Cloud.signInGoogle(this@MainActivity, GoogleIdTokenCredential.createFrom(data).idToken) }
                                 catch (e: Exception) { "Google sign-in failed" }
                             toast(error.ifEmpty { "Done" })
+                            runOnUiThread { showAccount() }
                         }
                     }
                     override fun onError(e: GetCredentialException) { toast("Google sign-in failed") }
                 })
         }
-        button(cloudBox, "Sign out", Color.rgb(55, 65, 81)) { Cloud.signOut(this); toast("Done") }
+        button(cloudBox, "Sign out", Color.rgb(55, 65, 81)) { Cloud.signOut(this); showAccount(); toast("Done") }.tag = "out"
+        showAccount()
         val pinBox = section("UPS control")
         val pin = field(pinBox, "PIN", "pin", InputType.TYPE_CLASS_NUMBER)
 
@@ -356,25 +370,45 @@ class MainActivity : Activity() {
             }
         }
 
-        var toggle: Button? = null
-        toggle = button(ui, "Settings and control", panel) {
-            val open = settings.visibility == View.GONE
-            settings.visibility = if (open) View.VISIBLE else View.GONE
-            toggle?.text = Tr.t(if (open) "Close settings" else "Settings and control")
+        // One page per tab, so each screen holds one kind of thing.
+        fun page(vararg boxes: View) = column().apply {
+            setPadding(dp(16), dp(4), dp(16), dp(24))
+            boxes.forEach { settings.removeView(it); addView(it, gap()) }
+        }
+        val pages = listOf(ui, page(cloudBox), page(pinBox), page(pcBox, btBox))
+        val tabs = row()
+        val tabButtons = mutableListOf<Button>()
+        var current = 0
+        fun show(index: Int) {
+            current = index
+            pages.forEachIndexed { i, p -> p.visibility = if (i == index) View.VISIBLE else View.GONE }
+            tabButtons.forEachIndexed { i, b -> b.setTextColor(if (i == index) Color.rgb(96, 205, 255) else Color.LTGRAY) }
+        }
+        listOf("Home", "Account", "Control", "Settings").forEachIndexed { index, name ->
+            val b = button(tabs, name, panel, share()) { show(index) }
+            b.textSize = 12f
+            tabButtons.add(b)
         }
         closeSettings = {
-            val open = settings.visibility == View.VISIBLE
-            if (open) { toggle?.performClick(); toggle?.requestFocus() }
-            open
+            val away = current != 0
+            if (away) show(0)
+            away
         }
-        ui.addView(settings)
 
         // Keeps the column readable on tablets, desktop mode and external screens.
         val wrap = android.widget.FrameLayout(this)
         val width = minOf(resources.displayMetrics.widthPixels, dp(600))
         val wide = resources.displayMetrics.widthPixels > dp(600)
-        wrap.addView(ui, android.widget.FrameLayout.LayoutParams(if (wide) width else -1, -2, Gravity.CENTER_HORIZONTAL))
-        setContentView(ScrollView(this).apply { setBackgroundColor(bg); fitsSystemWindows = true; isSmoothScrollingEnabled = true; addView(wrap) })
+        val stack = column()
+        pages.forEach { stack.addView(it) }
+        wrap.addView(stack, android.widget.FrameLayout.LayoutParams(if (wide) width else -1, -2, Gravity.CENTER_HORIZONTAL))
+        val scroll = ScrollView(this).apply { isSmoothScrollingEnabled = true; addView(wrap) }
+        setContentView(column().apply {
+            setBackgroundColor(bg); fitsSystemWindows = true
+            addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(tabs, LinearLayout.LayoutParams(-1, -2))
+        })
+        show(0)
         poll = {
             val mine = ++generation
             thread {

@@ -48,8 +48,14 @@ static class CloudSync
     static DateTime at, tried, expires;
     static bool busy;
 
+    public static volatile string Error = "";
+    public static DateTime? LastSent { get; private set; }
+
     public static void Reload()
     {
+        Error = "";
+        LastSent = null;
+        tried = default;
         Config = CloudConfig.Load();
         at = default;
     }
@@ -173,8 +179,18 @@ static class CloudSync
             reply.EnsureSuccessStatusCode();
             sent = sign;
             at = now;
+            LastSent = now;
+            Error = "";
         }
-        catch (Exception e) { Program.Log("cloud: " + e.Message); } // the message never holds the URL or token
+        catch (Exception e)
+        {
+            Program.Log("cloud: " + e.Message); // the message never holds the URL or token
+            Error = e is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }
+                ? "Firebase refused. Publish the database rules."
+                : e is HttpRequestException { StatusCode: HttpStatusCode.BadRequest }
+                ? "Sign-in expired. Sign in again."
+                : "Could not send. Check the internet.";
+        }
         finally { busy = false; }
     }
 

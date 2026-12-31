@@ -1,5 +1,12 @@
 # Changelog
 
+## v59 (not built or tested)
+- Phone: tabs (Home, Account, Control, Settings); the account tab shows only what fits the sign-in state.
+
+## v58 (not built or tested)
+- PC: new Account page with sign-in and sync status (last sent, or why it failed).
+- Phone: the account box is on the main screen and shows whether you are signed in.
+
 ## v57 (not built or tested)
 - The PC Google client ID and secret come from GitHub secrets at build time.
 
