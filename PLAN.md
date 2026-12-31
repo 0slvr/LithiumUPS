@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v30 (not built or tested): owner ran v29 on the PC; it showed Bypass in amber on mains. Now shows charging. PC Bluetooth showed no data in that photo (cause unknown).
 - v29 (not built or tested): auto Bluetooth discovery, charging = mains present (owner request), unified battery states, touch (PC) and mouse/keyboard (Android). Test: empty MAC with JK app closed on both devices; mains on/off at 100%.
 - v26 (not built or tested): new Windows 11 style tray battery. Test: light/dark taskbar, percentage on/off; with and without BMS: mains, charging, on battery, low, fault, bypass, UPS unplugged. Bypass flag bit not verified on the device.
 - v25 (not built or tested): tray merged into one icon, plus the fixes listed in CHANGELOG. Test: icon in light/dark taskbar, start with Windows after reboot, opening a second copy, phone after reboot, PC-read BMS shown on phone.

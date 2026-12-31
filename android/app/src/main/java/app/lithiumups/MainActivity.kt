@@ -286,16 +286,14 @@ class MainActivity : Activity() {
                         val low = (hasUps && f[1] == '1') || ((b?.soc ?: pcSoc.takeWhile { it.isDigit() }.toIntOrNull()) ?: 100) <= 20
                         state.text = when {
                             fault -> "Fault"
-                            bypass -> "Bypass"
-                            charging -> if (hasUps) "Charging (mains on)" else "Charging"
+                            charging -> if (bypass) "Charging (ECO / bypass)" else if (hasUps) "Charging (mains on)" else "Charging"
                             !hasUps -> "UPS not connected"
                             low -> "On battery, low"
                             else -> "On battery"
                         }
-                        battery.show(percent, if (fault || bypass) '!' else if (charging) 'c' else if (!hasUps) '?' else ' ',
+                        battery.show(percent, if (fault) '!' else if (charging) 'c' else if (!hasUps) '?' else ' ',
                             when {
                                 fault -> Color.rgb(232, 72, 72)
-                                bypass -> Color.rgb(252, 185, 0)
                                 charging -> Color.rgb(108, 203, 95)
                                 low -> Color.rgb(232, 72, 72)
                                 onBattery -> Color.rgb(252, 185, 0)

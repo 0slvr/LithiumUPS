@@ -56,9 +56,9 @@ record Power(bool Ups, bool Charging, bool Low, bool Fault, bool Bypass, bool On
     }
 
     static readonly Color Red = Color.FromArgb(232, 72, 72), Green = Color.FromArgb(108, 203, 95), Amber = Color.FromArgb(252, 185, 0);
-    public Color Fill(Color ink) => Fault ? Red : Bypass ? Amber : Charging ? Green : Low ? Red : OnBattery ? Amber : ink;
-    public char Mark => Fault || Bypass ? '!' : Charging ? 'c' : !Ups ? '?' : ' ';
-    public string Title => Fault ? "Fault" : Bypass ? "Bypass" : Charging ? "Charging (mains on)"
+    public Color Fill(Color ink) => Fault ? Red : Charging ? Green : Low ? Red : OnBattery ? Amber : ink;
+    public char Mark => Fault ? '!' : Charging ? 'c' : !Ups ? '?' : ' ';
+    public string Title => Fault ? "Fault" : Charging ? (Bypass ? "Charging (ECO / bypass)" : "Charging (mains on)")
         : !Ups ? "UPS not connected" : Low ? "On battery, low" : "On battery";
 }
 
