@@ -38,6 +38,10 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v56 (not built or tested): native Google sign-in. release.yml needs the keystore step (added by the owner by hand). Test on both devices.
+- v55 (not built or tested): Google sign-in. Owner sets the OAuth client ID and secret. Test on PC and phone with the same Google account.
+- v54 (not built or tested): Firebase accounts. Owner must set the Web API key in CloudSync.cs and Cloud.kt, enable Email/Password and publish the new rules. Test: create account on PC, sign in on phone, mobile data.
+- v53 (not built or tested): phone re-copies cloud settings and shows cloud problems. Test: enable remote access on PC (Save), open phone on home Wi-Fi with PIN for a few seconds, then use mobile data.
 - v52 (not built or tested): cloud access (CloudSync.cs, Cloud.kt, CLOUD.md). Test: save URLs on PC, open phone at home with PIN, then on mobile data; cut mains; block Firebase to check Supabase.
 - v46 (not built or tested): language choice on Windows and Android. Test switching both ways.
 - v45 (not built or tested): UI fixes from a code review. Test every page in both languages.
@@ -106,3 +110,8 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v43: live language switch, RTL fixes, more UPS readings (not built) | build, test, send Probe output |
 - UI refresh and smoothness changes made; not built yet (no .NET SDK here).
 | 2026-12-31 | v52: Firebase + Supabase remote viewing (not built) | build and test |
+| 2026-12-31 | v53: cloud pairing retry and status line (not built) | build and test |
+| 2026-12-31 | v54: account sign-in for remote viewing (not built) | set API key, build and test |
+| 2026-12-31 | v55: Google sign-in (not built) | set OAuth client, build and test |
+| 2026-12-31 | v56: native Google sign-in (not built) | edit workflow, build and test |
+| 2026-12-31 | v57: Google client values moved to secrets | edit release.yml, add secrets, build |

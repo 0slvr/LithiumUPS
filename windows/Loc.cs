@@ -9,6 +9,13 @@ static class Loc
 
     static readonly (string En, string Ar)[] Words =
     {
+        ("At least 6 characters.", "6 أحرف على الأقل."),
+        ("Email", "الإيميل"),
+        ("Password", "الباسورد"),
+        ("Sign in", "تسجيل الدخول"),
+        ("Create account", "إنشاء حساب"),
+        ("Sign in with Google", "الدخول بحساب كوكل"),
+        ("Sign out", "تسجيل الخروج"),
         ("Cell undervoltage cutoff", "قطع فولتية الخلية الواطئة"),
         ("Undervoltage recovery", "رجوع الفولتية الواطئة"),
         ("Cell overvoltage cutoff", "قطع فولتية الخلية العالية"),

@@ -1,5 +1,12 @@
 package app.lithiumups
 
+import androidx.credentials.CredentialManager
+import androidx.credentials.CredentialManagerCallback
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -179,6 +186,33 @@ class MainActivity : Activity() {
             })
         }
         btBox.addView(languages, gap())
+        val cloudBox = section("Remote access")
+        val email = field(cloudBox, "Email", "email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val password = field(cloudBox, "Password", "password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        button(cloudBox, "Sign in", accent) {
+            val e = email.text.toString().trim()
+            val p = password.text.toString()
+            password.setText("")
+            prefs.edit().putString("email", e).remove("password").apply()
+            thread { toast(Cloud.signIn(this, e, p).ifEmpty { "Done" }) }
+        }
+        button(cloudBox, "Sign in with Google", accent) {
+            val option = GetSignInWithGoogleOption.Builder(Cloud.WEB_CLIENT_ID).build()
+            CredentialManager.create(this).getCredentialAsync(this,
+                GetCredentialRequest.Builder().addCredentialOption(option).build(), null, mainExecutor,
+                object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
+                    override fun onResult(result: GetCredentialResponse) {
+                        val data = result.credential.data
+                        thread {
+                            val error = try { Cloud.signInGoogle(this@MainActivity, GoogleIdTokenCredential.createFrom(data).idToken) }
+                                catch (e: Exception) { "Google sign-in failed" }
+                            toast(error.ifEmpty { "Done" })
+                        }
+                    }
+                    override fun onError(e: GetCredentialException) { toast("Google sign-in failed") }
+                })
+        }
+        button(cloudBox, "Sign out", Color.rgb(55, 65, 81)) { Cloud.signOut(this); toast("Done") }
         val pinBox = section("UPS control")
         val pin = field(pinBox, "PIN", "pin", InputType.TYPE_CLASS_NUMBER)
 
@@ -345,20 +379,15 @@ class MainActivity : Activity() {
             val mine = ++generation
             thread {
                 var onMains = true
-                var learned = false
                 while (running && mine == generation) {
                     val home = try {
                         val c = URL("http://$ip:8765/").openConnection() as HttpURLConnection
                         c.connectTimeout = 2000; c.readTimeout = 2000
                         JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     } catch (e: Exception) { null }
-                    if (home != null && !learned) {
-                        val pinCode = getPreferences(MODE_PRIVATE).getString("pin", "") ?: ""
-                        if (pinCode.isNotEmpty()) { Cloud.learn(this, ip, pinCode); learned = true }
-                    }
                     // The cloud is used only when the PC is out of reach, once a minute at most.
                     val data = home ?: Cloud.get(this, 60)
-                    val cloudNote = if (home == null && data != null) Cloud.note(data) else ""
+                    val cloudNote = if (home != null) "" else if (data != null) Cloud.note(data) else Cloud.problem(this)
                     runOnUiThread {
                         for ((key, name) in fields) views[key]?.text = Tr.t("$name\n${data?.optString(key, "—") ?: "—"}")
                         val src = data?.optString("bsrc", "") ?: ""

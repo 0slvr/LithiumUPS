@@ -12,6 +12,14 @@ object Tr {
     }
 
     private val words = listOf(
+        "Cloud: no recent reading" to "السحابة: ماكو قراءة حديثة",
+        "Cloud: not signed in" to "السحابة: ما مسجل دخول",
+        "Remote access" to "الوصول من خارج البيت",
+        "Email" to "الإيميل",
+        "Password" to "الباسورد",
+        "Sign in" to "تسجيل الدخول",
+        "Sign in with Google" to "الدخول بحساب كوكل",
+        "Sign out" to "تسجيل الخروج",
         "min ago" to "دقيقة مضت",
         "Cloud" to "السحابة",
         "Power" to "القدرة",

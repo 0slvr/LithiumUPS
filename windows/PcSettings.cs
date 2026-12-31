@@ -156,10 +156,35 @@ class PcSettingsForm : Form
         Input("Run file on cancel", s.CancelFile, v => s.CancelFile = v, "Optional: full file path");
         var cloud = CloudConfig.Load();
         Title("Remote access");
-        Check("Watch from outside home", cloud.Enabled, v => cloud.Enabled = v, "Sends UPS readings to the cloud.");
-        Input("Firebase database URL", cloud.Firebase, v => cloud.Firebase = v, "https://...");
-        Input("Supabase URL", cloud.Supabase, v => cloud.Supabase = v, "https://...");
-        Input("Supabase public key", cloud.SupabaseKey, v => cloud.SupabaseKey = v);
+        var email = new TextBox { Text = cloud.Email, PlaceholderText = "name@example.com" };
+        var password = new TextBox { UseSystemPasswordChar = true };
+        Add("Email", new Field(email));
+        Add("Password", new Field(password), "At least 6 characters.");
+        void Account(string name, Func<Task<string>> run)
+        {
+            var b = new Btn { Text = name, Width = 160 };
+            b.Click += async (_, _) =>
+            {
+                b.Enabled = false;
+                var error = await run();
+                if (IsDisposed) return;
+                b.Enabled = true;
+                password.Text = "";
+                Loc.Show(error == "" ? "Done" : error);
+            };
+            list.Controls.Add(b);
+        }
+        Account("Sign in", () => CloudSync.SignIn(email.Text.Trim(), password.Text, false));
+        Account("Create account", () => CloudSync.SignIn(email.Text.Trim(), password.Text, true));
+        Account("Sign in with Google", async () =>
+        {
+            using var stop = new CancellationTokenSource();
+            FormClosed += (_, _) => { try { stop.Cancel(); } catch (ObjectDisposedException) { } };
+            var error = await CloudSync.SignInGoogle(stop.Token);
+            if (error == "" && !IsDisposed) email.Text = CloudConfig.Load().Email;
+            return error;
+        });
+        Account("Sign out", () => { CloudSync.SignOut(); email.Text = ""; return Task.FromResult(""); });
         Title("Purchase info");
         Input("UPS alias", s.Alias, v => s.Alias = v, "Example: Office UPS");
         Input("UPS P/N", s.PartNumber, v => s.PartNumber = v);
@@ -180,14 +205,7 @@ class PcSettingsForm : Form
                 Loc.Show("Enter the date like this: 2026-12-31");
                 return;
             }
-            if (new[] { cloud.Firebase, cloud.Supabase }.Any(u => u != "" && !u.StartsWith("https://")))
-            {
-                Loc.Show("The address must start with https://");
-                return;
-            }
             s.Save();
-            cloud.Save();
-            CloudSync.Reload();
             save.Text = "Saved";
             save.Invalidate();
             _ = Task.Delay(2000).ContinueWith(_ => { if (!save.IsDisposed) { save.Text = "Save"; save.Invalidate(); } },

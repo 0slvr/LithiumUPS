@@ -1,34 +1,31 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-// Sends a small read-only summary to Firebase (main) and Supabase (backup),
+// Sends a small read-only summary to the signed-in user's own Firebase record,
 // so the phone can see the UPS away from home. Commands never go through the cloud.
 class CloudConfig
 {
-    // The owner's shared project, used by every user who leaves the boxes empty. Public values only.
-    public const string DefaultFirebase = "https://lithiumups-3f674-default-rtdb.europe-west1.firebasedatabase.app";
-    public const string DefaultSupabase = "https://vkcmfvtcxswprcmmuuvl.supabase.co";
-    public const string DefaultSupabaseKey = "sb_publishable_chTpe8VEsWrHDypGOKGzCQ_f1-KB7hg"; // publishable or anon, never service_role
+    public const string Firebase = "https://lithiumups-3f674-default-rtdb.europe-west1.firebasedatabase.app";
+    public const string ApiKey = "AIzaSyBPt97Sl7ypiNQCH5IQKKZRrNl6hOiWFrw"; // the project's Web API key (public), see CLOUD.md
+
+    // OAuth "Desktop app" client. The values are filled in by the release workflow from GitHub secrets.
+    public const string GoogleId = "__GOOGLE_PC_ID__";
+    public const string GoogleSecret = "__GOOGLE_PC_SECRET__";
 
     public bool Enabled { get; set; } // each user chooses to send readings; off by default
-    public string Firebase { get; set; } = "";
-    public string Supabase { get; set; } = "";
-    public string SupabaseKey { get; set; } = "";
-    public string Key { get; set; } = ""; // random secret that names this home's record
+    public string Email { get; set; } = "";
+    public string Uid { get; set; } = "";
+    public string Refresh { get; set; } = ""; // sign-in token; the password is never stored
 
     static readonly string Store = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LithiumUPS", "cloud.json");
 
     public static CloudConfig Load()
     {
-        CloudConfig c;
-        try { c = JsonSerializer.Deserialize<CloudConfig>(File.ReadAllText(Store)) ?? new(); }
-        catch (Exception) { c = new(); }
-        if (c.Key == "")
-        {
-            c.Key = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
-            try { c.Save(); } catch (Exception e) { Program.Log(e); }
-        }
-        return c;
+        try { return JsonSerializer.Deserialize<CloudConfig>(File.ReadAllText(Store)) ?? new(); }
+        catch (Exception) { return new(); }
     }
 
     public void Save()
@@ -47,58 +44,139 @@ static class CloudSync
 
     public static volatile CloudConfig Config = CloudConfig.Load();
 
-    class Target { public string Sent = ""; public DateTime At, Tried; public bool Busy; }
-    static readonly Target fire = new(), supa = new();
+    static string sent = "", token = "", tokenFor = "";
+    static DateTime at, tried, expires;
+    static bool busy;
 
     public static void Reload()
     {
         Config = CloudConfig.Load();
-        fire.At = supa.At = default;
+        at = default;
     }
 
-    public static void Push(Dictionary<string, string> data)
+    // create = new account. Returns "" on success, otherwise Firebase's error code.
+    public static async Task<string> SignIn(string email, string password, bool create)
+    {
+        try
+        {
+            var action = create ? "signUp" : "signInWithPassword";
+            using var reply = await http.PostAsync($"https://identitytoolkit.googleapis.com/v1/accounts:{action}?key={CloudConfig.ApiKey}",
+                Json(JsonSerializer.Serialize(new { email, password, returnSecureToken = true })));
+            using var j = JsonDocument.Parse(await reply.Content.ReadAsStringAsync());
+            if (!reply.IsSuccessStatusCode) return j.RootElement.GetProperty("error").GetProperty("message").GetString() ?? "error";
+            var c = CloudConfig.Load();
+            c.Email = email;
+            c.Uid = j.RootElement.GetProperty("localId").GetString()!;
+            c.Refresh = j.RootElement.GetProperty("refreshToken").GetString()!;
+            c.Enabled = true;
+            c.Save();
+            Reload();
+            return "";
+        }
+        catch (Exception e) { Program.Log(e); return "Connection failed"; }
+    }
+
+    // Google sign-in in the browser; the answer comes back to a temporary local port (with PKCE).
+    public static async Task<string> SignInGoogle(CancellationToken stop)
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        try
+        {
+            static string Url64(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var verifier = Url64(RandomNumberGenerator.GetBytes(32));
+            var state = Url64(RandomNumberGenerator.GetBytes(16));
+            listener.Start();
+            var redirect = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
+            var url = "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&scope=openid%20email&prompt=select_account" +
+                $"&client_id={CloudConfig.GoogleId}&redirect_uri={Uri.EscapeDataString(redirect)}&state={state}" +
+                $"&code_challenge={Url64(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))}&code_challenge_method=S256";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            limit.CancelAfter(TimeSpan.FromMinutes(3));
+            var query = new Dictionary<string, string>();
+            while (!query.ContainsKey("state") || query["state"] != state)
+            {
+                using var client = await listener.AcceptTcpClientAsync(limit.Token);
+                using var stream = client.GetStream();
+                var first = await new StreamReader(stream).ReadLineAsync(limit.Token) ?? "";
+                var target = first.Split(' ').ElementAtOrDefault(1) ?? "";
+                query = target[(target.IndexOf('?') + 1)..].Split('&').Select(p => p.Split('=', 2)).Where(p => p.Length == 2)
+                    .GroupBy(p => p[0]).ToDictionary(g => g.Key, g => Uri.UnescapeDataString(g.First()[1]));
+                await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nYou can close this page and return to LithiumUPS."), limit.Token);
+            }
+            if (!query.TryGetValue("code", out var code)) return query.GetValueOrDefault("error", "error");
+            using var answer = await http.PostAsync("https://oauth2.googleapis.com/token", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["client_id"] = CloudConfig.GoogleId, ["client_secret"] = CloudConfig.GoogleSecret, ["code"] = code,
+                ["code_verifier"] = verifier, ["redirect_uri"] = redirect, ["grant_type"] = "authorization_code"
+            }), limit.Token);
+            answer.EnsureSuccessStatusCode();
+            using var t = JsonDocument.Parse(await answer.Content.ReadAsStringAsync(limit.Token));
+            var id = t.RootElement.GetProperty("id_token").GetString();
+            using var reply = await http.PostAsync($"https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key={CloudConfig.ApiKey}",
+                Json(JsonSerializer.Serialize(new { postBody = $"id_token={id}&providerId=google.com", requestUri = "http://localhost", returnSecureToken = true })), limit.Token);
+            reply.EnsureSuccessStatusCode();
+            using var j = JsonDocument.Parse(await reply.Content.ReadAsStringAsync(limit.Token));
+            var c = CloudConfig.Load();
+            c.Email = j.RootElement.GetProperty("email").GetString()!;
+            c.Uid = j.RootElement.GetProperty("localId").GetString()!;
+            c.Refresh = j.RootElement.GetProperty("refreshToken").GetString()!;
+            c.Enabled = true;
+            c.Save();
+            Reload();
+            return "";
+        }
+        catch (OperationCanceledException) { return "Cancelled"; }
+        catch (Exception e) { Program.Log("cloud: " + e.Message); return "Connection failed"; }
+        finally { listener.Stop(); }
+    }
+
+    public static void SignOut()
+    {
+        var c = CloudConfig.Load();
+        c.Email = c.Uid = c.Refresh = "";
+        c.Enabled = false;
+        c.Save();
+        Reload();
+    }
+
+    // ID tokens last one hour; a new one is made from the refresh token.
+    static async Task<string> Token(CloudConfig c)
+    {
+        if (tokenFor == c.Refresh && DateTime.UtcNow < expires) return token;
+        using var reply = await http.PostAsync($"https://securetoken.googleapis.com/v1/token?key={CloudConfig.ApiKey}",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = c.Refresh }));
+        reply.EnsureSuccessStatusCode();
+        using var j = JsonDocument.Parse(await reply.Content.ReadAsStringAsync());
+        token = j.RootElement.GetProperty("id_token").GetString()!;
+        tokenFor = c.Refresh;
+        expires = DateTime.UtcNow.AddMinutes(50);
+        return token;
+    }
+
+    public static async void Push(Dictionary<string, string> data)
     {
         var c = Config;
-        if (!c.Enabled) return;
-        var firebase = c.Firebase != "" ? c.Firebase : CloudConfig.DefaultFirebase;
-        var supabase = c.Supabase != "" ? c.Supabase : CloudConfig.DefaultSupabase;
-        var supabaseKey = c.Supabase != "" ? c.SupabaseKey : CloudConfig.DefaultSupabaseKey;
+        if (!c.Enabled || c.Refresh == "") return;
+        var now = DateTime.UtcNow;
         var sign = string.Join("|", Important.Select(k => data.GetValueOrDefault(k, "")));
-        var small = Keys.Where(data.ContainsKey).ToDictionary(k => k, k => data[k]);
-        small["t"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
-        var body = JsonSerializer.Serialize(small);
-        if (firebase != "")
-            Send(fire, sign, () => new HttpRequestMessage(HttpMethod.Put, $"{firebase.TrimEnd('/')}/ups/{c.Key}.json")
-            { Content = Json(JsonSerializer.Serialize(body)) }); // stored as one short string
-        if (supabase != "" && supabaseKey != "")
-            Send(supa, sign, () =>
-            {
-                var r = new HttpRequestMessage(HttpMethod.Post, $"{supabase.TrimEnd('/')}/rest/v1/rpc/set_ups")
-                { Content = Json(JsonSerializer.Serialize(new { p_k = c.Key, p_d = body })) };
-                r.Headers.Add("apikey", supabaseKey);
-                if (supabaseKey.StartsWith("eyJ")) r.Headers.Add("Authorization", "Bearer " + supabaseKey);
-                return r;
-            });
+        if (busy || now - tried < TimeSpan.FromSeconds(10)) return;
+        if (sign == sent && now - at < TimeSpan.FromMinutes(5)) return;
+        busy = true;
+        tried = now;
+        try
+        {
+            var small = Keys.Where(data.ContainsKey).ToDictionary(k => k, k => data[k]);
+            small["t"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+            var body = JsonSerializer.Serialize(JsonSerializer.Serialize(small)); // stored as one short string
+            using var reply = await http.PutAsync($"{CloudConfig.Firebase}/users/{c.Uid}.json?auth={await Token(c)}", Json(body));
+            reply.EnsureSuccessStatusCode();
+            sent = sign;
+            at = now;
+        }
+        catch (Exception e) { Program.Log("cloud: " + e.Message); } // the message never holds the URL or token
+        finally { busy = false; }
     }
 
     static StringContent Json(string text) => new(text, Encoding.UTF8, "application/json");
-
-    static async void Send(Target t, string sign, Func<HttpRequestMessage> make)
-    {
-        var now = DateTime.UtcNow;
-        if (t.Busy || now - t.Tried < TimeSpan.FromSeconds(10)) return;
-        if (sign == t.Sent && now - t.At < TimeSpan.FromMinutes(5)) return;
-        t.Busy = true;
-        t.Tried = now;
-        try
-        {
-            using var request = make();
-            using var reply = await http.SendAsync(request);
-            reply.EnsureSuccessStatusCode();
-            t.Sent = sign;
-            t.At = now;
-        }
-        catch (Exception e) { Program.Log("cloud: " + e.Message); }
-        finally { t.Busy = false; }
-    }
 }

@@ -833,20 +833,6 @@ partial class MainForm : Form
         var parts = request.Split(' ');
         if (parts.Length > 1 && parts[1].StartsWith("/bms?")) return ReceiveBms(parts[1][5..]);
         if (parts.Length > 1 && (parts[1].StartsWith("/opt?") || parts[1].StartsWith("/set?"))) return PhoneOptions(parts[1]);
-        if (parts.Length > 1 && parts[1].StartsWith("/cloud?"))
-        {
-            // Lets a phone that knows the PIN copy the cloud settings while it is at home.
-            if (!PinOk(Query(parts[1][7..]).GetValueOrDefault("pin"))) return "{}";
-            var cloud = CloudSync.Config;
-            bool own = cloud.Supabase != "";
-            return JsonSerializer.Serialize(new
-            {
-                firebase = !cloud.Enabled ? "" : cloud.Firebase != "" ? cloud.Firebase : CloudConfig.DefaultFirebase,
-                supabase = !cloud.Enabled ? "" : own ? cloud.Supabase : CloudConfig.DefaultSupabase,
-                supabaseKey = !cloud.Enabled ? "" : own ? cloud.SupabaseKey : CloudConfig.DefaultSupabaseKey,
-                key = cloud.Key
-            });
-        }
         if (parts.Length < 2 || !parts[1].StartsWith("/cmd?")) return json;
         var q = Query(parts[1][5..]);
         var c = q.GetValueOrDefault("c");

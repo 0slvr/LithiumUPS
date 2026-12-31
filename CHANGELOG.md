@@ -1,5 +1,21 @@
 # Changelog
 
+## v57 (not built or tested)
+- The PC Google client ID and secret come from GitHub secrets at build time.
+
+## v56 (not built or tested)
+- Google sign-in is now the normal button: browser on PC, account picker on Android (replaces the typed code). The APK is signed with a fixed key from GitHub secrets; uninstall the old app once.
+
+## v55 (not built or tested)
+- Sign in with Google on PC and phone (code typed at google.com/device).
+
+## v54 (not built or tested)
+- Remote viewing now needs an account (Firebase email and password); each user reads and writes only their own record. Supabase backup, custom cloud URLs and the /cloud pairing by PIN are removed. Setup in CLOUD.md.
+
+## v53 (not built or tested)
+- Phone: cloud settings are copied from the PC every minute while at home (before: once per app run, so enabling remote access later was missed).
+- Phone: away from home, shows why there is no cloud reading.
+
 ## v52 (not built or tested)
 - Away from home the phone reads a small read-only summary from Firebase (main) or Supabase (backup). Setup in CLOUD.md. Opt-in switch; optional shared project for all users (Default constants in CloudSync.cs, set).
 
