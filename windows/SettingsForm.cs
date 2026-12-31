@@ -41,6 +41,7 @@ class SettingsForm : Form
         RightToLeft = Loc.Direction;
         Font = new Font(Loc.Face, 10);
         Controls.Add(list);
+        list.Controls.Add(new Label { AutoSize = true, Text = Loc.T("Reading from the UPS…") });
         Load += async (_, _) => await Reload();
     }
 
@@ -59,7 +60,7 @@ class SettingsForm : Form
         list.Enabled = false;
         var replies = await Task.Run(() => new[] { "QFLAG", "QBV" }.Concat(Limits.Select(l => l.Query)).ToDictionary(q => q, q => Ups.Query(q)));
         if (IsDisposed) return;
-        list.Controls.Clear();
+        foreach (var old in list.Controls.Cast<Control>().ToArray()) old.Dispose();
         list.Heading("Options");
 
         var flags = replies["QFLAG"];
@@ -72,7 +73,7 @@ class SettingsForm : Form
                 char letter = char.ToLowerInvariant(code);
                 bool on = flags[2..split].Contains(letter);
                 bool listed = on || flags[(split + 1)..].Contains(letter);
-                var toggle = new Toggle { On = on };
+                var toggle = new Toggle { On = on, Visible = listed };
                 toggle.Click += async (_, _) => await Apply(name, warning, (on ? "PD" : "PE") + code);
                 list.Controls.Add(new Row(name, toggle, listed ? warning : "Not reported by the UPS"));
             }
@@ -83,7 +84,6 @@ class SettingsForm : Form
             var p = replies[limit.Query].TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var c = CultureInfo.InvariantCulture;
             if (p.Length != 2 || !decimal.TryParse(p[0], NumberStyles.Number, c, out var max) || !decimal.TryParse(p[1], NumberStyles.Number, c, out var min)) continue;
-            var parts = new List<Control>();
             void Edit(string title, decimal value, string command)
             {
                 var box = new Num { Width = 90, Minimum = 0, Maximum = 999, DecimalPlaces = limit.Format.Contains('.') ? 1 : 0, Value = Math.Clamp(value, 0, 999) };
@@ -98,14 +98,12 @@ class SettingsForm : Form
                     }
                     await Apply($"{limit.Name}: {box.Value}", "Check the value; it affects equipment protection.", command + box.Value.ToString(limit.Format, c));
                 };
-                parts.Add(new Label { Text = Loc.T(title), AutoSize = true, Margin = new Padding(8, 10, 3, 3) });
-                parts.Add(box);
-                parts.Add(save);
                 box.Margin = new Padding(3, 7, 3, 3);
+                // One row per value: two on one row covered the setting's name in narrow windows.
+                list.Controls.Add(new Row(Loc.T(limit.Name) + " - " + Loc.T(title), Inline(box, save)));
             }
             Edit("Min", min, limit.Min);
             Edit("Max", max, limit.Max);
-            list.Controls.Add(new Row(limit.Name, Inline(parts.ToArray())));
         }
         // QBV reply: "(voltage count groups percent minutes".
         var qbv = replies["QBV"].TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);

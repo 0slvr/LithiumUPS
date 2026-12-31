@@ -7,6 +7,9 @@ class AdvancedForm : Form
     readonly Dictionary<string, Label> values = new();
     readonly Func<Dictionary<string, string>> data;
     readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
+    readonly Dictionary<string, Chart> charts = new();
+    static readonly HashSet<string> Graphed = new() { "in", "out", "g_infreq", "g_outfreq", "g_current", "load", "temp", "batt",
+        "g_pbus", "g_nbus", "g_pbat", "g_nbat", "g_temp", "bsoc", "bvolt", "bcur", "x_power", "btemp" };
     Dictionary<string, string> replies = new();
     DateTime asked;
     bool asking;
@@ -52,6 +55,13 @@ class AdvancedForm : Form
         list.Heading(title);
         foreach (var (key, name) in rows)
         {
+            if (Graphed.Contains(key))
+            {
+                var chart = new Chart(key, name);
+                charts[key] = chart;
+                list.Controls.Add(chart);
+                continue;
+            }
             var value = new Label { Size = new Size(330, 36), Text = "—" };
             Show(value, "—");
             values[key] = value;
@@ -73,6 +83,8 @@ class AdvancedForm : Form
         var live = new Dictionary<string, string>(data());
         Decode(replies, live);
         Estimate(live);
+        foreach (var (key, chart) in charts)
+            chart.Add(live.GetValueOrDefault(key) ?? "—");
         foreach (var (key, label) in values)
         {
             var text = live.GetValueOrDefault(key) ?? Clean(replies.GetValueOrDefault(key));

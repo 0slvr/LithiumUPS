@@ -32,7 +32,7 @@ static class Theme
             b.FlatAppearance.BorderSize = b.Tag as string == "nav" ? 0 : 1;
         }
         else if (c is TextBoxBase or ComboBox or NumericUpDown or ListControl) c.BackColor = Card;
-        else if (c is FlowLayoutPanel && c.Parent is Row) c.BackColor = Card;
+        else if (c is FlowLayoutPanel && (c.Parent is Row || c.Parent?.Parent is Row)) c.BackColor = Card;
         else if (c is Form or Panel or TabPage) c.BackColor = Window;
         c.ControlAdded += (_, e) => Apply(e.Control!);
         foreach (Control child in c.Controls) Apply(child);

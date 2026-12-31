@@ -167,6 +167,7 @@ static class Loc
         ("Alarm on battery", "تنبيه عند العمل على البطارية"),
         ("Bypass frequency", "تردد التجاوز"),
         ("Restore defaults", "استعادة الافتراضي"),
+        ("Reading from the UPS…", "جاري القراءة من الـUPS…"),
         ("PC will sleep in", "ستدخل الحاسبة بالسكون خلال"),
         ("Start monitoring", "بدء المراقبة"),
         ("Generator saved", "تم حفظ المولدة"),

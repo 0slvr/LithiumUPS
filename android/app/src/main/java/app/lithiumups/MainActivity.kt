@@ -165,10 +165,20 @@ class MainActivity : Activity() {
         }
         btBox.addView(phoneBt, gap())
         val mac = field(btBox, "BMS MAC (found automatically)", "mac")
-        button(btBox, if (Tr.arabic) "English" else "العربية", accent) {
-            prefs.edit().putBoolean("arabic", !Tr.arabic).apply()
-            recreate()
+        btBox.addView(TextView(this).apply { text = "Language / اللغة"; setTextColor(Color.WHITE) }, gap())
+        val languages = android.widget.RadioGroup(this)
+        listOf("English", "العربية").forEachIndexed { index, name ->
+            languages.addView(android.widget.RadioButton(this).apply {
+                id = View.generateViewId(); text = name; setTextColor(Color.WHITE); minHeight = dp(48)
+                isChecked = Tr.arabic == (index == 1)
+                setOnClickListener {
+                    if (Tr.arabic == (index == 1)) return@setOnClickListener
+                    prefs.edit().putBoolean("arabic", index == 1).apply()
+                    recreate()
+                }
+            })
         }
+        btBox.addView(languages, gap())
         val pinBox = section("UPS control")
         val pin = field(pinBox, "PIN", "pin", InputType.TYPE_CLASS_NUMBER)
 

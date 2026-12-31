@@ -133,16 +133,18 @@ partial class MainForm : Form
         };
         options.Heading("General");
         options.Controls.Add(new Row("Start with Windows", auto));
-        var arabic = new Toggle { On = Loc.Arabic };
-        arabic.Click += (_, _) =>
+        var language = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = 180 };
+        language.Items.AddRange(new object[] { "English", "العربية" });
+        language.SelectedIndex = Loc.Arabic ? 1 : 0;
+        language.SelectedIndexChanged += (_, _) =>
         {
-            arabic.On = !arabic.On;
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
-            k.SetValue("Arabic", arabic.On ? 1 : 0);
-            Loc.Arabic = arabic.On;
+            k.SetValue("Arabic", language.SelectedIndex);
+            Loc.Arabic = language.SelectedIndex == 1;
             ApplyLanguage();
         };
-        options.Controls.Add(new Row("Arabic", arabic));
+        // Both names stay visible in either language, so the choice can always be found.
+        options.Controls.Add(new Row("Language / اللغة", language));
         options.Controls.Add(new Row("Show percentage inside tray icon", number));
         Section("Battery Bluetooth (found automatically)", new Field(mac, 260), Action("Search again", (_, _) => mac.Text = ""));
         Section("UPS", UpsButton("Toggle beeper", "Q"), UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"), probe);
@@ -432,7 +434,7 @@ partial class MainForm : Form
         startHidden = hidden;
         Text = Title();
         ClientSize = new Size(920, 720);
-        MinimumSize = new Size(640, 420);
+        MinimumSize = new Size(800, 480);
         // Never taller or wider than the screen, so nothing hides behind the taskbar.
         Load += (_, _) =>
         {
@@ -589,6 +591,9 @@ partial class MainForm : Form
     Button Teach(string name) => Action("This is " + name.ToLowerInvariant(), (_, _) =>
         Loc.Show(line.Learn(name) ? name + " saved" : "Wait for one minute of steady input, then try again", "LithiumUPS"));
 
+    string ip = "";
+    DateTime ipAt;
+
     async Task Poll()
     {
         while (!IsDisposed)
@@ -624,8 +629,18 @@ partial class MainForm : Form
             UpdateTray(battery.Concat(sources).ToDictionary(x => x.Key, x => x.Value), data);
             TrackBattery(battery);
             json = JsonSerializer.Serialize((data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value));
-            var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
-            footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\n\u202APC IP: " + string.Join(" , ", ip) + "\u202C";
+            // Looked up off the UI thread and not on every poll, so a slow network cannot freeze the window.
+            if (DateTime.UtcNow - ipAt > TimeSpan.FromSeconds(30))
+            {
+                ipAt = DateTime.UtcNow;
+                try
+                {
+                    ip = await Task.Run(() => string.Join(" , ", Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork)));
+                }
+                catch (SocketException) { }
+                if (IsDisposed) return;
+            }
+            footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\n\u202APC IP: " + ip + "\u202C";
             await Task.Delay(500);
         }
     }

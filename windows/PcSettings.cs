@@ -143,7 +143,7 @@ class PcSettingsForm : Form
         }
 
         Title("PC shutdown on power cut");
-        list.Controls.Add(new Label { AutoSize = true, Margin = new Padding(0, 0, 0, 8), Text = Loc.T("Choose when to shut down, then press Save at the bottom.") });
+        list.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8), Text = Loc.T("Choose when to shut down, then press Save at the bottom.") });
         Check("Shut down after a time", s.AfterOn, v => s.AfterOn = v, "Counts from the moment mains is lost.");
         Number("Minutes", s.AfterMinutes, 999, v => s.AfterMinutes = v, "Default: 10");
         Check("Shut down at charge level (BMS)", s.SocOn, v => s.SocOn = v, "Needs the battery Bluetooth.");
@@ -176,6 +176,9 @@ class PcSettingsForm : Form
             }
             s.Save();
             save.Text = "Saved";
+            save.Invalidate();
+            _ = Task.Delay(2000).ContinueWith(_ => { if (!save.IsDisposed) { save.Text = "Save"; save.Invalidate(); } },
+                TaskScheduler.FromCurrentSynchronizationContext());
             Saved?.Invoke();
         };
         list.Controls.Add(save);

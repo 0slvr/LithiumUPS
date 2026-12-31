@@ -1,5 +1,15 @@
 # Changelog
 
+## v46 (not built or tested)
+- Language is chosen from a list (Windows) or two options (Android), instead of a switch or button.
+
+## v45 (not built or tested)
+- UI review: dark boxes in limit rows, UI stalls from IP lookup, switches for unreported options, loading text on the UPS page, wider minimum window, "Saved" resets.
+
+## v44 (not built or tested)
+- Advanced page: changing readings are drawn as 2-minute line charts.
+- UPS page: each limit has its own named row (names were hidden).
+
 ## [Unreleased]
 - v43 (PC): language switches without restart; right-to-left layout fixed; more UPS readings (QGS, QMD, QBV, QWS, QFS, QID). Not built or tested.
 - v42: more Advanced readings, also on the phone. Not built or tested.
