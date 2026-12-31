@@ -493,11 +493,11 @@ partial class MainForm : Form
     {
         const int WM_SETREDRAW = 0x000B;
         if (!Visible) { ApplyLanguage(); return; }
-        SendMessage(Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+        SendMessage(base.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
         try { ApplyLanguage(); }
         finally
         {
-            SendMessage(Handle, WM_SETREDRAW, (IntPtr)1, IntPtr.Zero);
+            SendMessage(base.Handle, WM_SETREDRAW, (IntPtr)1, IntPtr.Zero);
             Refresh();
         }
     }

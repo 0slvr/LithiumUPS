@@ -77,7 +77,6 @@ class Board : Panel
     static readonly Dictionary<(string, float), Font> fonts = new();
     static Font Cached(string face, float px) => fonts.TryGetValue((face, px), out var f) ? f : fonts[(face, px)] = new Font(face, px, GraphicsUnit.Pixel);
 
-    protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); Invalidate(); }
 
     protected override void OnMouseClick(MouseEventArgs e)
     {
