@@ -60,3 +60,5 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v11: fixed Android compile error | build, report BMS status text |
 | 2026-12-31 | v11 tested by owner: PC and phone show BMS data. v12: UI fixes (not built) | owner to list remaining UI issues |
 | 2026-12-31 | v13: tray battery icon (not built) | build and test |
+| 2026-12-31 | v14: JK BMS over PC Bluetooth (not built) | build, test with phone monitoring OFF |
+| 2026-12-31 | v15: Windows battery alerts and history (not built) | build and test v12-v15 |

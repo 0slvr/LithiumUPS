@@ -15,3 +15,5 @@
 - v11: fixed broken line breaks inside strings in Android code (build failed). Not built locally.
 - v12: UI fixes (Windows footer and chart, Android labels and buttons). Not built.
 - v13: battery tray icon (percentage, charging bolt). Not built.
+- v14: PC Bluetooth BMS reading (phone has priority). Not built or tested.
+- v15: battery alerts and battery CSV history on Windows. Not built.

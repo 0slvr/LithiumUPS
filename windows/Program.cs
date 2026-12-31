@@ -123,6 +123,13 @@ class MainForm : Form
             else k.DeleteValue("LithiumUPS", false);
         };
         buttons.Controls.Add(auto);
+        var mac = new TextBox { Width = 190, PlaceholderText = "BMS MAC", Text = LoadMac(), Margin = new Padding(5) };
+        mac.TextChanged += (_, _) =>
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
+            k.SetValue("Mac", mac.Text.Trim());
+        };
+        buttons.Controls.Add(mac);
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open | فتح", null, (_, _) => Restore());
         menu.Items.Add("Exit | خروج", null, (_, _) => { exiting = true; Close(); });
@@ -191,6 +198,37 @@ class MainForm : Form
         if (old != IntPtr.Zero) DestroyIcon(old);
     }
 
+    readonly HashSet<string> warned = new();
+    DateTime lastBatteryLog;
+
+    // Battery alerts (once per event) and a CSV row per minute.
+    void TrackBattery(Dictionary<string, string> b)
+    {
+        if (b.Count == 0) return;
+        var c = CultureInfo.InvariantCulture;
+        float? Num(string k) => b.TryGetValue(k, out var v) && float.TryParse(v.Split(' ')[0], NumberStyles.Float, c, out var x) ? x : null;
+        void Check(bool on, string text)
+        {
+            if (!on) warned.Remove(text);
+            else if (warned.Add(text)) Alert(text);
+        }
+        Check(Num("bsoc") <= 20, "شحن البطارية واطي");
+        Check(Num("bdiff") > 0.05f, "فرق الخلايا عالي");
+        Check(Num("btemp") >= 45, "حرارة البطارية عالية");
+        if (DateTime.Now - lastBatteryLog < TimeSpan.FromMinutes(1)) return;
+        lastBatteryLog = DateTime.Now;
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LithiumUPS");
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, $"battery-{DateTime.Now:yyyy-MM}.csv");
+            if (!File.Exists(file)) File.WriteAllText(file, "time,soc,volt,amp,cell_diff,temp,remaining_ah\n");
+            var values = new[] { "bsoc", "bvolt", "bcur", "bdiff", "btemp", "brem" }.Select(k => Num(k)?.ToString(c) ?? "");
+            File.AppendAllText(file, $"{DateTime.Now.ToString("s", c)},{string.Join(",", values)}\n");
+        }
+        catch (IOException) { }
+    }
+
     void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
 
     void Alert(string text) => tray.ShowBalloonTip(5000, "LithiumUPS", text, ToolTipIcon.Warning);
@@ -245,6 +283,7 @@ class MainForm : Form
             _ = Task.Run(Serve);
             _ = Task.Run(Discover);
             _ = Poll();
+            _ = PollBms();
         };
     }
 
@@ -260,10 +299,37 @@ class MainForm : Form
             board.Invalidate();
             Track(data);
             UpdateTray(battery);
+            TrackBattery(battery);
             json = JsonSerializer.Serialize((data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value));
             var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
             footer.Text = (data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\nPC IP: " + string.Join(" , ", ip);
             await Task.Delay(2000);
+        }
+    }
+
+    static string LoadMac()
+    {
+        using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
+        return k.GetValue("Mac") as string ?? "";
+    }
+
+    // Reads the BMS from this PC when the phone is not sending data.
+    async Task PollBms()
+    {
+        while (!IsDisposed)
+        {
+            var text = LoadMac().Replace(":", "").Replace("-", "");
+            bool phone = (DateTime.UtcNow - phoneAt).TotalSeconds < 30;
+            if (!phone && text.Length == 12 && ulong.TryParse(text, NumberStyles.HexNumber, null, out var address))
+            {
+                try
+                {
+                    var data = await Task.Run(() => BmsBle.ReadOnce(address));
+                    if (data != null) { bms = data; bmsAt = DateTime.UtcNow; }
+                }
+                catch (Exception) { }
+            }
+            await Task.Delay(3000);
         }
     }
 
@@ -297,7 +363,7 @@ class MainForm : Form
     }
 
     volatile Dictionary<string, string> bms = new();
-    DateTime bmsAt;
+    DateTime bmsAt, phoneAt;
 
     string ReceiveBms(string query)
     {
@@ -307,7 +373,7 @@ class MainForm : Form
         foreach (var (from, to, unit) in new[] { ("soc", "bsoc", " %"), ("v", "bvolt", " V"), ("a", "bcur", " A"),
             ("d", "bdiff", " V"), ("t", "btemp", " °C"), ("r", "brem", " Ah") })
             if (q.TryGetValue(from, out var value)) next[to] = value + unit;
-        bmsAt = DateTime.UtcNow;
+        bmsAt = phoneAt = DateTime.UtcNow;
         bms = next;
         return "{}";
     }

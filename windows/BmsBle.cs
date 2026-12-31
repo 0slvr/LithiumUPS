@@ -1,0 +1,69 @@
+using System.Globalization;
+using System.Runtime.InteropServices.WindowsRuntime;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
+
+// JK02_32S over PC Bluetooth. Sends ONLY the two read requests (0x97, 0x96).
+static class BmsBle
+{
+    static Guid Id(string s) => Guid.Parse($"0000{s}-0000-1000-8000-00805f9b34fb");
+
+    // Connects, waits for one cell frame, disconnects. Returns null if nothing valid arrived.
+    public static async Task<Dictionary<string, string>?> ReadOnce(ulong address)
+    {
+        using var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+        if (device == null) return null;
+        var services = await device.GetGattServicesForUuidAsync(Id("ffe0"), BluetoothCacheMode.Uncached);
+        if (services.Services.Count == 0) return null;
+        using var service = services.Services[0];
+        var found = await service.GetCharacteristicsForUuidAsync(Id("ffe1"));
+        var notify = found.Characteristics.FirstOrDefault(x => x.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify));
+        var write = found.Characteristics.FirstOrDefault(x =>
+            (x.CharacteristicProperties & (GattCharacteristicProperties.Write | GattCharacteristicProperties.WriteWithoutResponse)) != 0);
+        if (notify == null || write == null) return null;
+
+        var buffer = new List<byte>();
+        var done = new TaskCompletionSource<Dictionary<string, string>>();
+        notify.ValueChanged += (_, e) =>
+        {
+            lock (buffer)
+            {
+                buffer.AddRange(e.CharacteristicValue.ToArray());
+                while (buffer.Count >= 4)
+                {
+                    if (buffer[0] != 0x55 || buffer[1] != 0xAA || buffer[2] != 0xEB || buffer[3] != 0x90) { buffer.RemoveAt(0); continue; }
+                    if (buffer.Count < 300) break;
+                    var f = buffer.GetRange(0, 300).ToArray();
+                    buffer.RemoveRange(0, 300);
+                    if (f[4] == 2 && (byte)f.Take(299).Sum(x => x) == f[299]) done.TrySetResult(Parse(f));
+                }
+            }
+        };
+        await notify.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
+        foreach (byte command in new byte[] { 0x97, 0x96 })
+        {
+            var b = new byte[20];
+            new byte[] { 0xAA, 0x55, 0x90, 0xEB, command }.CopyTo(b, 0);
+            b[19] = (byte)b.Take(19).Sum(x => x);
+            var option = write.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse)
+                ? GattWriteOption.WriteWithoutResponse : GattWriteOption.WriteWithResponse;
+            await write.WriteValueAsync(b.AsBuffer(), option);
+            await Task.Delay(1000);
+        }
+        return await Task.WhenAny(done.Task, Task.Delay(8000)) == done.Task ? done.Task.Result : null;
+    }
+
+    static Dictionary<string, string> Parse(byte[] f)
+    {
+        var c = CultureInfo.InvariantCulture;
+        return new()
+        {
+            ["bsoc"] = f[173] + " %",
+            ["bvolt"] = (BitConverter.ToInt32(f, 150) / 1000.0).ToString("0.00", c) + " V",
+            ["bcur"] = (BitConverter.ToInt32(f, 158) / 1000.0).ToString("0.00", c) + " A",
+            ["bdiff"] = (BitConverter.ToUInt16(f, 76) / 1000.0).ToString("0.000", c) + " V",
+            ["btemp"] = (Math.Max(BitConverter.ToInt16(f, 162), BitConverter.ToInt16(f, 164)) / 10.0).ToString("0.0", c) + " °C",
+            ["brem"] = (BitConverter.ToInt32(f, 174) / 1000.0).ToString("0.0", c) + " Ah"
+        };
+    }
+}
