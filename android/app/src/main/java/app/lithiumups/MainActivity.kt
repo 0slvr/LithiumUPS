@@ -251,10 +251,6 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("monitor", true)
         }
         btBox.addView(alerts, gap())
-        button(btBox, if (Tr.arabic) "البحث عن البطارية من جديد" else "Search for the battery again", Color.rgb(44, 46, 54)) {
-            mac.setText("")
-            startMonitoring()
-        }
         alerts.setOnCheckedChangeListener { _, on ->
             if (on) startMonitoring()
             else {
@@ -262,11 +258,70 @@ class MainActivity : Activity() {
                 stopService(Intent(this, AlertService::class.java))
             }
         }
+        fun monitor() { if (alerts.isChecked) startMonitoring() else alerts.isChecked = true }
+        // Lists nearby Bluetooth devices; likely batteries are coloured and listed first.
+        @android.annotation.SuppressLint("MissingPermission")
+        fun pickDevice() {
+            val needed = if (Build.VERSION.SDK_INT >= 31) listOf("android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN")
+                else listOf("android.permission.ACCESS_FINE_LOCATION")
+            val missing = needed.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (missing.isNotEmpty()) {
+                afterPermission = { pickDevice() }
+                requestPermissions(missing.toTypedArray(), 2)
+                return
+            }
+            val scanner = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter?.bluetoothLeScanner
+            if (scanner == null) { toast("Turn Bluetooth on"); return }
+            stopService(Intent(this, AlertService::class.java)) // a connected battery does not advertise
+            val found = mutableListOf<Triple<String, String, Boolean>>() // address, name, likely BMS
+            val list = object : android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1) {
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                    val v = super.getView(position, convertView, parent) as TextView
+                    v.setTextColor(if (found[position].third) Color.rgb(125, 255, 195) else Color.WHITE)
+                    return v
+                }
+            }
+            val callback = object : android.bluetooth.le.ScanCallback() {
+                override fun onScanResult(type: Int, result: android.bluetooth.le.ScanResult) {
+                    val address = result.device.address
+                    val name = result.scanRecord?.deviceName ?: ""
+                    val likely = name.startsWith("JK", true) || result.scanRecord?.serviceUuids?.any { it.uuid.toString().startsWith("0000ffe0") } == true
+                    if ((name.isEmpty() && !likely) || found.any { it.first == address }) return
+                    val at = if (likely) 0 else found.size
+                    found.add(at, Triple(address, name.ifEmpty { address }, likely))
+                    list.setNotifyOnChange(false); list.clear()
+                    list.addAll(found.map { it.second + if (it.third) (if (Tr.arabic) "  ● مرشح BMS" else "  ● likely BMS") else "" })
+                    list.notifyDataSetChanged()
+                }
+            }
+            var chosen = false
+            val dialog = AlertDialog.Builder(this).setTitle(if (Tr.arabic) "اختر البطارية" else "Choose the battery")
+                .setAdapter(list) { _, at ->
+                    chosen = true
+                    mac.setText(found[at].first)
+                    monitor()
+                }
+                .setNegativeButton(Tr.t("Close"), null).create()
+            dialog.setOnDismissListener {
+                try { scanner.stopScan(callback) } catch (e: Exception) {}
+                if (!chosen) monitor()
+            }
+            dialog.show()
+            scanner.startScan(callback)
+            dialog.listView.postDelayed({ try { scanner.stopScan(callback) } catch (e: Exception) {} }, 15000)
+        }
+        val change = label(13f, Color.rgb(125, 255, 195)).apply {
+            text = if (Tr.arabic) "تغيير الجهاز" else "Change device"
+            minHeight = dp(40); isClickable = true; isFocusable = true
+            visibility = if (phoneBt.isChecked) View.VISIBLE else View.GONE
+            setOnClickListener { pickDevice() }
+        }
+        btCard.addView(change)
         phoneBt.setOnCheckedChangeListener { _, on ->
             prefs.edit().putBoolean("phoneBt", on).apply()
-            val monitoring = prefs.getBoolean("monitor", true)
-            if (on && !alerts.isChecked) alerts.isChecked = true // its listener starts monitoring
-            else if (on || monitoring) startMonitoring()
+            change.visibility = if (on) View.VISIBLE else View.GONE
+            if (on) pickDevice()
+            else if (prefs.getBoolean("monitor", true)) startMonitoring()
         }
 
         // The control key comes from the account, so there is nothing to type.
