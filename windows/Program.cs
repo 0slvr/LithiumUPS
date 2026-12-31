@@ -276,90 +276,130 @@ class MainForm : Form
     {
         var c = CultureInfo.InvariantCulture;
         float? Num(string k) => b.TryGetValue(k, out var v) && float.TryParse(v.Split(' ')[0], NumberStyles.Float, c, out var x) ? x : null;
-        var soc = Num("bsoc");
-        string? status = null;
+        var soc = Num("bsoc"); // only a BMS gives a percentage; the UPS alone never does
+        string? status = null, flags = null;
         ups?.TryGetValue("status", out status);
+        ups?.TryGetValue("flags", out flags);
         bool onBattery = status?.StartsWith("On battery") == true;
         // The UPS reports a mains cut before the BMS current catches up.
         bool charging = !onBattery && Num("bcur") > 0.05f;
-        var tip = "البطارية: " + (soc == null ? "—" : $"{soc:0}%") + (charging ? " - تشحن" : "");
-        tip += "\n" + (ups == null ? "UPS —" : onBattery ? "على البطارية" : "على الكهرباء");
+        bool low = status?.Contains("LOW BATTERY") == true || soc <= 20;
+        bool fault = status?.Contains("UPS FAULT") == true || Num("berr") > 0;
+        bool bypass = !onBattery && flags?[2] == '1';
+        bool test = flags?[5] == '1';
+
+        var tip = b.Count == 0
+            ? "بطارية UPS" + (ups == null ? " —" : ": " + ups["batt"])
+            : "بطارية خارجية: " + (soc == null ? "—" : $"{soc:0}%") + (charging ? " - تشحن" : "");
+        tip += "\n" + (ups == null ? "UPS غير متصل" : onBattery ? "على البطارية" : "على الكهرباء");
+        if (low) tip += " | البطارية ضعيفة";
+        if (fault) tip += " | خطأ";
+        if (bypass) tip += " | Bypass";
+        if (test) tip += " | فحص";
         if (ups != null) tip += $"\nIn {ups["in"]} | Load {ups["load"]}";
         if (b.TryGetValue("bcur", out var current)) tip += "\nCurrent " + current;
         if (b.TryGetValue("brem", out var left)) tip += " | " + left;
         tray.Text = tip.Length > 127 ? tip[..127] : tip;
+
         using var theme = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         bool lightBar = theme?.GetValue("SystemUsesLightTheme") is 1;
-        var state = $"{soc:0}|{charging}|{onBattery}|{lightBar}|{showPercent}";
+        var ink = lightBar ? Color.FromArgb(17, 24, 39) : Color.White;
+        var fill = fault ? Color.FromArgb(232, 72, 72)
+            : charging ? Color.FromArgb(108, 203, 95)
+            : low ? Color.FromArgb(232, 72, 72)
+            : onBattery || bypass ? Color.FromArgb(252, 185, 0)
+            : ink;
+        // '!' problem, '?' no UPS, 'c' charging, 'p' on mains and not charging, ' ' on battery.
+        char mark = fault ? '!' : ups == null ? '?' : bypass ? '!' : charging ? 'c'
+            : low && soc == null ? '!' : onBattery ? ' ' : 'p';
+
+        var state = $"{soc:0}|{fill.ToArgb()}|{mark}|{lightBar}|{showPercent}";
         if (state == trayState) return;
         trayState = state;
-        var ink = lightBar ? Color.FromArgb(17, 24, 39) : Color.White;
-        var fill = soc <= 20 ? Color.FromArgb(232, 72, 72)
-            : charging ? Color.FromArgb(108, 203, 95)
-            : onBattery ? Color.FromArgb(252, 185, 0)
-            : ink;
 
         // One icon only: a battery, with the percentage inside it when the user asks for it.
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            DrawBattery(g, soc, charging, fill, ink, lightBar, showPercent);
+            DrawBattery(g, soc, mark, fill, ink, lightBar, showPercent);
         }
         SetIcon(tray, bmp, ref trayHandle);
     }
 
-    // Horizontal Fluent-style battery; the fill follows the charge.
-    // The same shape with or without the number.
-    static void DrawBattery(Graphics g, float? soc, bool charging, Color fill, Color ink, bool lightBar, bool number)
+    // Windows 11 (2025) style battery: solid pill, coloured level, symbol over the middle.
+    // Without a BMS there is no level, so the body is only tinted with the state colour.
+    static void DrawBattery(Graphics g, float? soc, char mark, Color fill, Color ink, bool lightBar, bool number)
     {
-        using var outline = new Pen(ink, 2);
-        using var body = Rounded(1, 8, 27, 16, 5);
-        g.DrawPath(outline, body);
-        using var cap = new SolidBrush(ink);
-        g.FillRectangle(cap, 29.5f, 13, 2.5f, 6);
-        if (number)
+        using var body = Rounded(0, 7, 29, 18, 5.5f);
+        bool tinted = soc == null && fill != ink;
+        using (var track = new SolidBrush(Color.FromArgb(tinted ? 150 : lightBar ? 70 : 95, tinted ? fill : ink)))
+            g.FillPath(track, body);
+        using (var cap = new SolidBrush(Color.FromArgb(150, ink)))
+        using (var nub = Rounded(30, 12, 2, 8, 1))
+            g.FillPath(cap, nub);
+        var level = new RectangleF(0, 7, soc > 0 ? Math.Max(4, 29 * Math.Min(soc.Value, 100) / 100) : 0, 18);
+        if (level.Width > 0)
         {
-            DrawNumber(g, soc, fill, ink);
-            return; // green fill already shows charging; a bolt would hide the digits
+            var saved = g.Save();
+            g.SetClip(level);
+            using (var brush = new SolidBrush(fill)) g.FillPath(brush, body);
+            g.Restore(saved);
         }
-        if (soc > 0)
+        if (number && soc != null)
         {
-            using var level = new SolidBrush(fill);
-            using var bar = Rounded(4, 11, Math.Max(4, 21 * Math.Min(soc.Value, 100) / 100), 10, 2);
-            g.FillPath(level, bar);
+            DrawNumber(g, soc, fill, ink, level);
+            if (mark is not ('!' or '?')) return; // the colour already shows the rest
+            using var ring = new SolidBrush(lightBar ? Color.White : Color.Black);
+            using var dot = new SolidBrush(mark == '?' ? Color.Gray : Color.FromArgb(232, 72, 72));
+            g.FillEllipse(ring, 21, 20, 11, 11);
+            g.FillEllipse(dot, 22.5f, 21.5f, 8, 8);
+            return;
         }
-        if (!charging) return;
-        PointF[] bolt = { new(18, 3), new(8, 18), new(14, 18), new(12, 29), new(23, 13), new(16, 13) };
-        using var edge = new Pen(lightBar ? Color.White : Color.Black, 3);
-        g.DrawPolygon(edge, bolt);
-        g.FillPolygon(cap, bolt);
+        if (mark != ' ') DrawMark(g, mark, ink, lightBar);
+    }
+
+    static void DrawMark(Graphics g, char mark, Color ink, bool lightBar)
+    {
+        using var shape = new System.Drawing.Drawing2D.GraphicsPath(System.Drawing.Drawing2D.FillMode.Winding);
+        if (mark == 'c')
+            shape.AddPolygon(new PointF[] { new(17, 3), new(7, 18), new(13.5f, 18), new(11.5f, 29), new(22, 13.5f), new(15.5f, 13.5f) });
+        else if (mark == 'p')
+            shape.AddPolygon(new PointF[] { new(10, 9), new(12, 9), new(12, 4), new(15, 4), new(15, 9), new(17, 9), new(17, 4), new(20, 4),
+                new(20, 9), new(22, 9), new(22, 17), new(18, 22), new(18, 28), new(14, 28), new(14, 22), new(10, 17) });
+        else
+        {
+            using var family = new FontFamily("Segoe UI");
+            shape.AddString(mark.ToString(), family, (int)FontStyle.Bold, 30, new PointF(15, 16),
+                new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+        }
+        using var edge = new Pen(lightBar ? Color.White : Color.Black, 3) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
+        g.DrawPath(edge, shape);
+        using var brush = new SolidBrush(ink);
+        g.FillPath(brush, shape);
     }
 
     // Percentage inside the body: the digits change colour where the fill passes under them.
-    static void DrawNumber(Graphics g, float? soc, Color fill, Color ink)
+    static void DrawNumber(Graphics g, float? soc, Color fill, Color ink, RectangleF level)
     {
         using var digits = new System.Drawing.Drawing2D.GraphicsPath();
         using var family = new FontFamily("Segoe UI");
         digits.AddString(soc == null ? "–" : $"{soc:0}", family, (int)FontStyle.Bold, 24, PointF.Empty, StringFormat.GenericTypographic);
         var box = digits.GetBounds();
-        float scale = Math.Min(22 / box.Width, 12 / box.Height);
+        float scale = Math.Min(25 / box.Width, 13 / box.Height);
         using var move = new System.Drawing.Drawing2D.Matrix();
         move.Translate(14.5f, 16);
         move.Scale(scale, scale);
         move.Translate(-(box.X + box.Width / 2), -(box.Y + box.Height / 2));
         digits.Transform(move);
 
-        var level = new RectangleF(2.5f, 9.5f, 24 * Math.Clamp(soc ?? 0, 0, 100) / 100, 13);
         var saved = g.Save();
         g.ExcludeClip(new Region(level));
         using (var brush = new SolidBrush(ink)) g.FillPath(brush, digits);
         g.Restore(saved);
         if (level.Width <= 0) return;
         saved = g.Save();
-        using (var inside = Rounded(2.5f, 9.5f, 24, 13, 3.5f)) g.SetClip(inside);
-        g.IntersectClip(level);
-        using (var brush = new SolidBrush(fill)) g.FillRectangle(brush, level);
+        g.SetClip(level);
         using (var brush = new SolidBrush(fill.GetBrightness() > 0.45f ? Color.Black : Color.White)) g.FillPath(brush, digits);
         g.Restore(saved);
     }

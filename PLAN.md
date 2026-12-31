@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v26 (not built or tested): new Windows 11 style tray battery. Test: light/dark taskbar, percentage on/off; with and without BMS: mains, charging, on battery, low, fault, bypass, UPS unplugged. Bypass flag bit not verified on the device.
 - v25 (not built or tested): tray merged into one icon, plus the fixes listed in CHANGELOG. Test: icon in light/dark taskbar, start with Windows after reboot, opening a second copy, phone after reboot, PC-read BMS shown on phone.
 - 2026-12-31: owner tested v16 and reports it works. Older "untested" notes below are history.
 - Added, **not yet built or tested**: tray, start with Windows, alerts, 1 h chart, CSV history (Documents\\LithiumUPS), beeper and 10 s test buttons (Windows only, confirmed by user), red status on phone.
@@ -75,3 +76,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | owner asked for ViewPower settings. v23: SettingsForm.cs (QFLAG options, ECO/bypass limits), from the NUT Voltronic protocol; not built, no command verified on the device | build; test buzzer first; shutdown, deep test and battery settings need owner approval |
 | 2026-12-31 | owner sent ViewPower screens and asked for all of it. v24: more options, battery count, defaults, PC shutdown rules, purchase info (not built) | build; test shutdown with 'sleep' first and UPS-off last |
 | 2026-12-31 | v25: merged tray icon and fixes (not built) | build and test; verify UPS setting commands |
+| 2026-12-31 | v26: Windows 11 style tray battery (not built) | build and test |
