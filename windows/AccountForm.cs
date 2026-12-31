@@ -11,9 +11,14 @@ class AccountForm : Form
         list.Heading("Sync");
         var status = new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8), Font = new Font(Loc.Face, 11, FontStyle.Bold) };
         list.Controls.Add(status);
+        // Each control is shown only when signed out, except "Sign out".
+        var signedOut = new List<Control>();
+        Btn? signOut = null;
         void Refresh()
         {
             var c = CloudSync.Config;
+            foreach (var control in signedOut) control.Visible = c.Refresh == "";
+            if (signOut != null) signOut.Visible = c.Refresh != "";
             status.Text = c.Refresh == "" ? Loc.T("Not signed in. Sign in to watch from outside home.")
                 : Loc.T("Signed in:") + " " + c.Email + "\n" + (CloudSync.Error != "" ? Loc.T(CloudSync.Error)
                 : CloudSync.LastSent is DateTime at ? Loc.T("Last sent:") + " " + at.ToLocalTime().ToString("HH:mm:ss")
@@ -29,7 +34,9 @@ class AccountForm : Form
         var email = new TextBox { Text = cloud.Email, PlaceholderText = "name@example.com" };
         var password = new TextBox { UseSystemPasswordChar = true };
         Add("Email", new Field(email));
+        signedOut.Add(list.Controls[^1]);
         Add("Password", new Field(password), "At least 6 characters.");
+        signedOut.Add(list.Controls[^1]);
         void Account(string name, Func<Task<string>> run)
         {
             var b = new Btn { Text = name, Width = 160 };
@@ -44,6 +51,8 @@ class AccountForm : Form
                 Refresh();
             };
             list.Controls.Add(b);
+            if (name == "Sign out") signOut = b;
+            else signedOut.Add(b);
         }
         Account("Sign in", () => CloudSync.SignIn(email.Text.Trim(), password.Text, false));
         Account("Create account", () => CloudSync.SignIn(email.Text.Trim(), password.Text, true));
@@ -58,6 +67,7 @@ class AccountForm : Form
         Account("Sign out", () => { CloudSync.SignOut(); email.Text = ""; return Task.FromResult(""); });
         list.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 12, 0, 0),
             Text = Loc.T("On the phone, sign in with the same account.") });
+        Refresh();
         Controls.Add(list);
     }
 }

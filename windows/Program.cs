@@ -111,16 +111,6 @@ partial class MainForm : Form
 
     void Setup()
     {
-        var probe = Action("Probe support", async (sender, _) =>
-        {
-            var button = (Button)sender!;
-            button.Enabled = false;
-            var report = await Task.Run(() => string.Join("\n",
-                new[] { "QPI", "QFLAG", "QMOD", "QRI", "QMD", "QBV", "F", "I", "Q1", "QGS", "QWS", "QFS", "QID", "QVFW", "QTPR", "QV", "QBCO" }.Select(c => c + ": " + Ups.Query(c))));
-            button.Enabled = true;
-            Clipboard.SetText(report);
-            Loc.Show(report + "\n\nCopied to clipboard", "LithiumUPS");
-        });
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
         var auto = new Toggle { On = key.GetValue("LithiumUPS") != null };
         auto.Click += (_, _) =>
@@ -164,7 +154,7 @@ partial class MainForm : Form
         options.Controls.Add(new Row("Language / اللغة", language));
         options.Controls.Add(new Row("Show percentage inside tray icon", number));
         Section("Battery Bluetooth (found automatically)", new Field(mac, 260), Action("Search again", (_, _) => mac.Text = ""));
-        Section("UPS", UpsButton("Toggle beeper", "Q"), UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"), probe);
+        Section("UPS", UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"));
         Section("Input source (teach while it is running)", Teach("Grid"), Teach("Generator"),
             Action("Forget", (_, _) => SourceDetector.Forget()));
         Section("Phone connection", footer);
@@ -632,8 +622,6 @@ partial class MainForm : Form
     Button Teach(string name) => Action("This is " + name.ToLowerInvariant(), (_, _) =>
         Loc.Show(line.Learn(name) ? name + " saved" : "Wait for one minute of steady input, then try again", "LithiumUPS"));
 
-    string ip = "";
-    DateTime ipAt;
 
     async Task Poll()
     {
@@ -673,18 +661,7 @@ partial class MainForm : Form
                 TrackBattery(battery);
                 json = JsonSerializer.Serialize((data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value));
                 CloudSync.Push(board.Data);
-                // Looked up off the UI thread and not on every poll, so a slow network cannot freeze the window.
-                if (DateTime.UtcNow - ipAt > TimeSpan.FromSeconds(30))
-                {
-                    ipAt = DateTime.UtcNow;
-                    try
-                    {
-                        ip = await Task.Run(() => string.Join(" , ", Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork)));
-                    }
-                    catch (SocketException) { }
-                    if (IsDisposed) return;
-                }
-                footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\n\u202APC IP: " + ip + "\u202C";
+                footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin;
             }
             catch (Exception e) { Program.Log(e); } // skip this round, keep updating
             await Task.Delay(500);

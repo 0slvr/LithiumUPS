@@ -38,7 +38,7 @@ class CloudConfig
 static class CloudSync
 {
     static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(8) };
-    static readonly string[] Keys = { "flags", "status", "line", "in", "load", "temp", "batt", "usoc", "bsoc", "bvolt", "bcur", "bdiff", "btemp", "brem", "berr", "bsrc" };
+    static readonly string[] Keys = { "flags", "status", "line", "in", "load", "temp", "batt", "usoc", "bsoc", "bvolt", "bcur", "bdiff", "btemp", "brem", "berr", "bsrc", "out", "freq", "psoc", "msoc" };
     // A change in one of these is sent at once; everything else waits for the 5 minute heartbeat.
     static readonly string[] Important = { "flags", "line", "bsoc", "berr" };
 
@@ -173,6 +173,14 @@ static class CloudSync
         try
         {
             var small = Keys.Where(data.ContainsKey).ToDictionary(k => k, k => data[k]);
+            // The PC's home address, so the phone never has to be told it.
+            try
+            {
+                using var udp = new UdpClient();
+                udp.Connect("8.8.8.8", 53); // sends nothing, only picks the active network
+                small["ip"] = ((IPEndPoint)udp.Client.LocalEndPoint!).Address.ToString();
+            }
+            catch (SocketException) { }
             small["t"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
             var body = JsonSerializer.Serialize(JsonSerializer.Serialize(small)); // stored as one short string
             using var reply = await http.PutAsync($"{CloudConfig.Firebase}/users/{c.Uid}.json?auth={await Token(c)}", Json(body));

@@ -163,7 +163,7 @@ class MainActivity : Activity() {
             }
         }
 
-        val btBox = section("Battery Bluetooth (backup)")
+        val btBox = section("Settings")
         val phoneBt = CheckBox(this).apply {
             text = Tr.t("Use this phone's Bluetooth"); setTextColor(Color.WHITE); minHeight = dp(52)
             isChecked = prefs.getBoolean("phoneBt", false)
@@ -228,6 +228,7 @@ class MainActivity : Activity() {
         button(cloudBox, "Sign out", Color.rgb(55, 65, 81)) { Cloud.signOut(this); showAccount(); toast("Done") }.tag = "out"
         showAccount()
         val pinBox = section("UPS control")
+        pinBox.addView(label(13f, Color.LTGRAY).apply { text = Tr.t("Control works on home Wi-Fi only") }, gap())
         val pin = field(pinBox, "PIN", "pin", InputType.TYPE_CLASS_NUMBER)
 
         fun startMonitoring() {
@@ -261,7 +262,7 @@ class MainActivity : Activity() {
             stopService(Intent(this, AlertService::class.java))
         }
 
-        for ((name, cmd) in listOf("Beeper" to "Q", "10-second test" to "T", "Cancel test" to "CT")) {
+        for ((name, cmd) in listOf("10-second test" to "T", "Cancel test" to "CT")) {
             button(pinBox, name, accent) {
                 val code = pin.text.toString().trim()
                 prefs.edit().putString("pin", code).apply()
@@ -370,6 +371,19 @@ class MainActivity : Activity() {
             }
         }
 
+        // Set once, then out of the way: manual settings stay hidden until asked for.
+        pcBox.visibility = View.GONE
+        val manual = listOf(phoneBt, mac) + (0 until btBox.childCount).map { btBox.getChildAt(it) }
+            .filter { it is Button }
+        manual.forEach { it.visibility = View.GONE }
+        button(btBox, "Advanced settings", Color.rgb(55, 65, 81)) {
+            val show = if (pcBox.visibility == View.GONE) View.VISIBLE else View.GONE
+            pcBox.visibility = show
+            manual.forEach { it.visibility = show }
+        }
+        // Alerts start by themselves the first time; "Stop monitoring" is remembered.
+        if (!prefs.contains("monitor")) startMonitoring()
+
         // One page per tab, so each screen holds one kind of thing.
         fun page(vararg boxes: View) = column().apply {
             setPadding(dp(16), dp(4), dp(16), dp(24))
@@ -423,6 +437,9 @@ class MainActivity : Activity() {
                     val data = home ?: Cloud.get(this, 60)
                     val cloudNote = if (home != null) "" else if (data != null) Cloud.note(data) else Cloud.problem(this)
                     runOnUiThread {
+                        // Learn the PC's address from the account.
+                        val cloudIp = if (home == null) data?.optString("ip", "") ?: "" else ""
+                        if (cloudIp.isNotEmpty() && cloudIp != ip && !input.hasFocus()) input.setText(cloudIp)
                         for ((key, name) in fields) views[key]?.text = Tr.t("$name\n${data?.optString(key, "—") ?: "—"}")
                         val src = data?.optString("bsrc", "") ?: ""
                         // The PC's own Bluetooth wins over this phone's.

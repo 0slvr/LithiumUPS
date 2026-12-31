@@ -91,8 +91,17 @@ class AdvancedForm : Form
             var text = live.GetValueOrDefault(key) ?? Clean(replies.GetValueOrDefault(key));
             if (key is "status" or "q_mode" or "w_list" or "f_last" or "x_charge" or "x_discharge") text = Loc.T(text);
             Show(label, text);
-            // Cells the pack does not have are hidden.
-            if (key.StartsWith("x_cell") && label.Parent is Row row) row.Visible = live.ContainsKey(key);
+        }
+        // Only what has a reading is listed, so the page is no longer than it needs to be.
+        bool any = false;
+        for (int i = list.Controls.Count - 1; i >= 0; i--)
+        {
+            var item = list.Controls[i];
+            if (item is Label heading) { heading.Visible = any; any = false; continue; }
+            bool has = item is Chart chart ? live.ContainsKey(charts.First(p => p.Value == chart).Key)
+                : values.Values.Any(v => v.Parent == item && v.Text != "—");
+            item.Visible = has;
+            any |= has;
         }
         list.ResumeLayout(true);
     }

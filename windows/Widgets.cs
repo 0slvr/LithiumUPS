@@ -185,6 +185,7 @@ class Page : FlowLayoutPanel
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        if (Controls.Count > 0) AutoScrollMinSize = new Size(0, Controls[^1].Bottom - AutoScrollPosition.Y + 32);
+        var last = Controls.Cast<Control>().LastOrDefault(c => c.Visible);
+        if (last != null) AutoScrollMinSize = new Size(0, last.Bottom - AutoScrollPosition.Y + 32);
     }
 }

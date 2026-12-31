@@ -13,6 +13,8 @@ object Tr {
 
     private val words = listOf(
         "Cloud: no recent reading" to "السحابة: ماكو قراءة حديثة",
+        "Advanced settings" to "إعدادات متقدمة",
+        "Control works on home Wi-Fi only" to "التحكم يشتغل بس على واي فاي البيت",
         "Account" to "الحساب",
         "Control" to "التحكم",
         "Not signed in" to "ما مسجل دخول",
