@@ -2,6 +2,7 @@ package app.lithiumups
 
 import android.content.Context
 import android.graphics.*
+import android.view.MotionEvent
 import android.view.View
 
 // Energy flow and three cards under the gauge. Missing readings show a dash.
@@ -9,6 +10,24 @@ class BentoView(context: Context) : View(context) {
     private var all: Map<String, String> = mapOf()
     private var mains = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    var onTap: (String) -> Unit = {}
+
+    // Same 340-unit grid as onDraw.
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.action == MotionEvent.ACTION_UP) {
+            val x = e.x * 340f / width
+            val y = e.y * 340f / width
+            val third = (x / (340f / 3)).toInt().coerceIn(0, 2)
+            onTap(when {
+                y < 96f -> listOf("mains", "ups", "load")[if (Tr.arabic) 2 - third else third]
+                x < 194f -> "cells"
+                y < 175f -> "temp"
+                else -> "remaining"
+            })
+            performClick()
+        }
+        return true
+    }
 
     fun show(values: Map<String, String>, onMains: Boolean) { all = values.toMap(); mains = onMains; invalidate() }
 

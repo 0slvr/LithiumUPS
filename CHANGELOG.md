@@ -1,5 +1,14 @@
 # Changelog
 
+## v70 (not built or tested)
+- Phone: tap a Home card (gauge, mains, UPS, load, cells, temperature, remaining, tiles) to see its readings.
+
+## v69 (not built or tested)
+- Phone: UPS settings update in place after a change (no flicker or jump).
+
+## v68 (not built or tested)
+- Phone: All details no longer reports BMS bits 4 (full) and 19 (password reminder) as unnamed errors.
+
 ## v62 (not built or tested)
 - Phone: turning Bluetooth on lists nearby devices, likely BMS highlighted; "Change device" picks another.
 - Phone: Bluetooth switch on Home is a small chip; battery search moved to Settings.

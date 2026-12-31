@@ -361,12 +361,16 @@ class MainActivity : Activity() {
         val optionsBox = column()
         controlBox.addView(optionsBox, gap())
         fun loadOptions() {
-            optionsBox.removeAllViews()
             request("opt?") { reply ->
                 val options = reply.optJSONObject("options")
                 if (options == null) toast(reply.optString("result"))
                 else {
-                    optionsBox.removeAllViews()
+                    // Update the buttons in place so the list never jumps.
+                    fun item(id: String, text: String, action: () -> Unit) {
+                        val old = optionsBox.findViewWithTag<Button>(id)
+                        if (old == null) button(optionsBox, text, Color.rgb(44, 46, 54), action = action).tag = id
+                        else { old.text = Tr.t(text); old.setOnClickListener { action() } }
+                    }
                     fun change(title: String, warning: String, command: String) {
                         AlertDialog.Builder(this).setTitle(title)
                             .setMessage((if (warning.isEmpty()) "" else Tr.t(warning) + "\n\n") + Tr.t("Change this setting?"))
@@ -379,7 +383,7 @@ class MainActivity : Activity() {
                         val on = options.getBoolean(code)
                         val name = names[code] ?: code
                         val text = Tr.t(name) + ": " + Tr.t(if (on) "On" else "Off")
-                        button(optionsBox, text, Color.rgb(44, 46, 54)) {
+                        item(code, text) {
                             change(text, warnings[code] ?: "", (if (on) "PD" else "PE") + code)
                         }
                     }
@@ -387,7 +391,7 @@ class MainActivity : Activity() {
                     for ((command, name) in values) {
                         if (limits?.has(command) != true) continue
                         val now = limits.optString(command)
-                        button(optionsBox, Tr.t(name) + ": " + now, Color.rgb(44, 46, 54)) {
+                        item(command, Tr.t(name) + ": " + now) {
                             val number = EditText(this).apply {
                                 setText(now)
                                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -410,7 +414,7 @@ class MainActivity : Activity() {
                                 }.show()
                         }
                     }
-                    button(optionsBox, "Restore defaults", Color.rgb(44, 46, 54)) {
+                    item("PF", "Restore defaults") {
                         change(Tr.t("Restore defaults"), "Restores all options and limits. Works only in Standby mode.", "PF")
                     }
                 }
@@ -558,6 +562,30 @@ class MainActivity : Activity() {
         val detailsView = DetailsView(this)
         detailsBox.addView(detailsView, gap())
 
+        // Tapping a Home card lists the readings behind it.
+        var latest: Map<String, String> = mapOf()
+        fun open(card: String) {
+            val (title, keys) = when (card) {
+                "battery" -> "Battery" to listOf("bsoc", "bvolt", "bcur", "x_power", "x_health", "x_cycles", "x_chgstate", "x_charge", "x_discharge")
+                "mains" -> "Mains" to listOf("status", "in", "freq")
+                "ups" -> "UPS" to listOf("status", "in", "out", "freq", "temp", "load")
+                "load" -> "Load" to listOf("load", "out")
+                "cells" -> "Cells" to listOf("bdiff", "x_avg", "x_high", "x_low", "x_balaction") + (1..32).map { "x_cell$it" }
+                "temp" -> "Temperature" to listOf("btemp", "x_t1", "x_t2", "x_mos", "temp")
+                else -> "Remaining" to listOf("brem", "x_capacity", "bsoc", "x_cycled")
+            }
+            val names = details.toMap()
+            val rows = keys.mapNotNull { key -> latest[key]?.let { Tr.t(names[key] ?: key) + ":  \u2068" + Tr.t(it) + "\u2069" } }
+            AlertDialog.Builder(this).setTitle(Tr.t(title))
+                .setMessage(if (rows.isEmpty()) "—" else rows.joinToString("\n\n"))
+                .setPositiveButton(Tr.t("Close"), null).show()
+        }
+        bento.onTap = { open(it) }
+        hero.setOnClickListener { open("battery") }
+        for ((key, view) in views) view.setOnClickListener {
+            open(when (key) { "bdiff" -> "cells"; "btemp" -> "temp"; "brem" -> "remaining"; "load" -> "load"; else -> "ups" })
+        }
+
         // UPS options live in Settings, closed until asked for.
         button(btBox, if (Tr.arabic) "إعدادات UPS" else "UPS settings", Color.rgb(44, 46, 54)) {
             val show = controlBox.visibility == View.GONE
@@ -652,6 +680,7 @@ class MainActivity : Activity() {
                         for ((key, _) in details) if (data?.has(key) == true) all[key] = data.optString(key)
                         if (b != null) { all.putAll(BmsState.cells); all.putAll(BmsState.settings); all.putAll(BmsState.info) }
                         detailsView.show(details, all)
+                        latest = all
                         bento.show(all, data?.optString("flags", "")?.startsWith("0") == true)
                         val count = detailsView.notes
                         review.visibility = if (count > 0) View.VISIBLE else View.GONE

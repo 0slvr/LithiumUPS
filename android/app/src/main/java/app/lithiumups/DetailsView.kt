@@ -50,7 +50,8 @@ class DetailsView(context: Context) : LinearLayout(context) {
         val out = mutableListOf<Issue>()
         fun add(bad: Boolean, key: String, group: String, en: String, ar: String) { out.add(Issue(bad, s(en, ar), group, key)) }
         all["x_alarms"]?.takeIf { it != "None" }?.let { add(true, "x_alarms", "#Live status", "BMS alarm: $it", "إنذار من الـBMS: $it") }
-        all["x_errors"]?.takeIf { e -> e.any { it in "123456789ABCDEF" } && all["x_alarms"] == "None" }?.let {
+        // bit 4 = full, bit 19 = password reminder: not faults (same as BmsReader.fault)
+        all["x_errors"]?.takeIf { e -> (e.removePrefix("0x").toLongOrNull(16) ?: 0L) and ((1L shl 4) or (1L shl 19)).inv() != 0L && all["x_alarms"] == "None" }?.let {
             add(false, "x_errors", "#Battery", "Unnamed BMS error bit $it: check the JK app", "بت خطأ غير معرّف $it: تأكد منه بتطبيق JK")
         }
         if (all["x_charge"] == "Off") add(true, "x_charge", "#Battery", "Charge switch is off", "مفتاح الشحن مطفي")

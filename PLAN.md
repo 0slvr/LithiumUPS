@@ -38,6 +38,9 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v70 (not built or tested): Home cards open details. Test: tap each card, both languages, and scroll over them.
+- v69 (not built or tested): UPS settings update in place. Test: change one setting.
+- v68 (not built or tested): false "Unnamed BMS error bit 0x00080000" warning removed. Test: All details with the BMS connected.
 - v62 (not built or tested): new All details view. Test both languages, tap problems, cells and groups.
 - v60 (not built or tested): PIN replaced by account sync. Test: sign in on both, open the phone at home, open UPS options and All details.
 - v56 (not built or tested): native Google sign-in. release.yml needs the keystore step (added by the owner by hand). Test on both devices.
@@ -123,3 +126,6 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2027-01-01 | v60: owner asked for all UPS settings on the phone (not built) | verify one setting at a time on the device |
 | 2027-01-01 | v61: more BMS readings and settings, read only (not built) | compare with the JK app |
 | 2027-01-01 | v62: interactive All details view (not built or tested) | build and test |
+| 2027-01-01 | v68: All details ignores BMS bits 4 and 19 (not built or tested) | build, check the warning is gone |
+| 2027-01-01 | v69: UPS settings update in place (not built or tested) | build and change one setting |
+| 2027-01-01 | v70: tappable Home cards (not built or tested) | build, tap each card |
