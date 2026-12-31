@@ -1,67 +1,48 @@
-# LithiumUPS: Project Plan
+# LithiumUPS: Project Plan and Handoff
 
-**ملخص:** تطبيق خفيف وسريع (ويندوز + أندرويد) على شبكة البيت فقط. يعرض معلومات الـUPS والبطارية لحظياً، ويغير إعدادات الـUPS المدعومة. البطارية قراءة فقط.
+Lightweight Windows + Android app for people who add external lithium batteries to a UPS. Home LAN only.
 
-## Rules for any AI or developer
-1. Read this whole file before changing anything.
-2. **The BMS is read-only.** Never send a write or control command to it.
-3. Never invent readings. Data older than 10 s is shown as stale, never as current.
-4. Send a UPS command only if it is verified on this UPS; confirm in the UI first.
-5. Home LAN only. No cloud, no port forwarding (owner uses remote desktop when away).
-6. Keep it light: few dependencies, low idle CPU and RAM.
-7. After each stage or work session, update **Status** and **Log** below, and `CHANGELOG.md`.
-8. Mark a task done only after it is tested; say how.
+## Resume here (any AI or new session)
+1. Read this file, then `CHANGELOG.md`, then the code.
+2. Owner (Slvr) writes Iraqi Arabic; reply in it, briefly.
+3. Owner uploads a zip to the repo root; `.github/workflows/release.yml` unpacks, builds and releases. The zip cannot change workflows.
+4. Hand back a zip (files at its root), and update Status, Log and CHANGELOG every time.
 
-## Facts
-- UPS: Falcon 1kVA online, USB HID `0665:5161`, wired to the Windows PC.
-- Protocol: Megatec/Q1 assumed (used by `nut_falcon.py`); verify on the device.
-- `prototype/nut_falcon.py`: Python prototype, reads `Q1`, serves NUT on port 3493, read-only. Use as reference.
-- Battery: LiFePO4 with JK BMS (Bluetooth). The prototype assumes 24V 15Ah (unconfirmed).
-- Now the BMS connects to the Android phone; later directly to the PC by Bluetooth.
+## Rules
+- BMS is read-only. Never write to it.
+- Never show invented or stale readings; show `—`.
+- UPS commands only after verification on the real device, with confirmation and a pairing token.
+- No shutdown, deep discharge test or voltage/charger setting without owner approval.
+- Few dependencies, low CPU and RAM. Mark tasks done only after testing.
 
-## Architecture
-- **PC core** (C# / .NET 8): tray app, reads the UPS, receives battery data, serves a local API.
-- **Android app** (Kotlin): shows data, sends UPS commands, temporarily reads the BMS over BLE and forwards it to the PC.
-- **Battery source** is an interface with two implementations: `PhoneGateway` (now), `PcBluetooth` (later).
-- **API:** WebSocket with JSON, updates every 1-2 s, pairing token required.
+## Hardware
+- Falcon 1kVA online UPS, USB HID `0665:5161`, on the Windows PC. Megatec/Q1 assumed.
+- LiFePO4 + JK BMS (Bluetooth), on the phone for now, PC Bluetooth later. 24 V bank assumed, unconfirmed.
 
-## Stages
-### 1. Verify the UPS
-- [ ] Run `nut_falcon.py`; compare readings with the UPS itself
-- [ ] Save raw `Q1` replies on mains and on battery
-- [ ] Check which commands work: beeper (`Q`), 10 s test (`T`), cancel test (`CT`)
-- [ ] Check ratings queries (`F`, `I`)
+## Code
+- `windows/Program.cs`: .NET 8 WinForms, HidSharp; polls `Q1` every 2 s; serves JSON on port 8765.
+- JSON keys: `in out load freq temp batt status` (strings with units); `{}` means no data.
+- `android/`: Kotlin, no libraries; user types the PC IP; polls every 2 s.
+- `prototype/nut_falcon.py`: reference reader.
 
-### 2. Windows app
-- [ ] UPS reader with reconnect and stale detection
-- [ ] Live screen and tray icon
-- [ ] Verified commands only, with confirmation
-- [ ] History log, low-battery and fault alerts, start with Windows
-
-### 3. Android app
-- [ ] Pairing with the PC
-- [ ] Live UPS screen and commands
-
-### 4. Battery through the phone (read-only)
-- [ ] Confirm JK model, hardware and firmware version
-- [ ] Read cells, pack voltage, current, SOC, temperatures, alarms
-- [ ] Forward to the PC; compare with the official JK app (not connected at the same time)
-
-### 5. Battery direct to PC Bluetooth
-- [ ] Implement `PcBluetooth`, keep the phone as fallback
-
-### 6. Optional
-- [ ] Show the battery in Windows as a laptop battery (evaluate `elupus/nut_hid`; needs the NUT interface and a driver)
-
-## Do not do without the owner's approval
-UPS shutdown commands, deep discharge test (`TL`), any charger or voltage setting.
+## Full feature list
+- [ ] Live UPS readings on Windows and Android (coded, untested)
+- [ ] Tray icon, start with Windows, auto-discovery of the PC
+- [ ] Alerts: mains lost, low battery, fault, high temperature
+- [ ] History and charts
+- [ ] Verified UPS settings: beeper, 10 s battery test, cancel test
+- [ ] Pairing token
+- [ ] JK BMS over phone BLE: cells, voltage, current, SOC, temperatures, alarms
+- [ ] JK BMS over PC Bluetooth, phone as fallback
+- [ ] Support other UPS and BMS models
+- [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
-- **Current stage:** 1 (not verified on the device yet)
-- **Next step:** check the first release builds; UI skeleton (no data yet) is in `windows/` and `android/`
-- **Blockers:** none known
+- Stage: live UPS readings. Code written, **not built or tested**.
+- Next: check the release build, compare readings with the UPS, then tray and alerts, then JK BMS (needs JK model and firmware).
 
 ## Log
-| Date | Done | Left | Notes |
-|---|---|---|---|
-| 2026-12-31 | Plan written; prototype patched for stale data and fault flag (tested with simulated input only) | Stages 1-6 | |
+| Date | Done | Left |
+|---|---|---|
+| 2026-12-31 | Plan, repo structure, release workflow, UI | build and test |
+| 2026-12-31 | UPS reader, LAN server, Android viewer | build, test, rest of list |

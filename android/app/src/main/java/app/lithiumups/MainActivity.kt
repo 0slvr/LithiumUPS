@@ -3,28 +3,62 @@ package app.lithiumups
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    @Volatile private var running = false
+    @Volatile private var ip = ""
+    private val fields = listOf(
+        "in" to "الدخول", "out" to "الخروج", "load" to "الحمل", "freq" to "التردد",
+        "temp" to "الحرارة", "batt" to "فولتية البطارية", "status" to "الحالة")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 48, 48, 48) }
+        val prefs = getPreferences(MODE_PRIVATE)
+        ip = prefs.getString("ip", "") ?: ""
+        val input = EditText(this).apply {
+            hint = "PC IP (192.168.x.x)"; setText(ip); setSingleLine()
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
         }
-        fun text(s: String, size: Float, color: Int) = box.addView(TextView(this).apply {
-            text = s; textSize = size; setTextColor(color); setPadding(0, 16, 0, 16)
+        box.addView(input)
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable) {
+                ip = s.toString().trim(); prefs.edit().putString("ip", ip).apply()
+            }
+            override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
         })
-        text("LithiumUPS", 28f, Color.WHITE)
-        text("غير متصل | Not connected", 16f, Color.rgb(255, 165, 0))
-        text("UPS", 22f, Color.CYAN)
-        listOf("فولتية الدخول", "فولتية الخروج", "الحمل", "التردد", "الحرارة", "الحالة")
-            .forEach { text("$it: —", 18f, Color.WHITE) }
-        text("البطارية | Battery", 22f, Color.CYAN)
-        listOf("النسبة", "الفولتية", "التيار", "فرق الخلايا", "الحرارة")
-            .forEach { text("$it: —", 18f, Color.WHITE) }
+        val views = fields.associate { (key, name) ->
+            val v = TextView(this).apply { textSize = 20f; setTextColor(Color.WHITE); setPadding(0, 24, 0, 24); text = "$name: —" }
+            box.addView(v); key to v
+        }
         setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(box) })
+        poll = {
+            thread {
+                while (running) {
+                    val data = try {
+                        val c = URL("http://$ip:8765/").openConnection() as HttpURLConnection
+                        c.connectTimeout = 2000; c.readTimeout = 2000
+                        JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    } catch (e: Exception) { null }
+                    runOnUiThread {
+                        for ((key, name) in fields) views[key]?.text = "$name: ${data?.optString(key, "—") ?: "—"}"
+                    }
+                    Thread.sleep(2000)
+                }
+            }
+        }
     }
+
+    private var poll: () -> Unit = {}
+    override fun onStart() { super.onStart(); running = true; poll() }
+    override fun onStop() { running = false; super.onStop() }
 }
