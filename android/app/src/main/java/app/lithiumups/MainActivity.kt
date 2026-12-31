@@ -345,12 +345,20 @@ class MainActivity : Activity() {
             val mine = ++generation
             thread {
                 var onMains = true
+                var learned = false
                 while (running && mine == generation) {
-                    val data = try {
+                    val home = try {
                         val c = URL("http://$ip:8765/").openConnection() as HttpURLConnection
                         c.connectTimeout = 2000; c.readTimeout = 2000
                         JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     } catch (e: Exception) { null }
+                    if (home != null && !learned) {
+                        val pinCode = getPreferences(MODE_PRIVATE).getString("pin", "") ?: ""
+                        if (pinCode.isNotEmpty()) { Cloud.learn(this, ip, pinCode); learned = true }
+                    }
+                    // The cloud is used only when the PC is out of reach, once a minute at most.
+                    val data = home ?: Cloud.get(this, 60)
+                    val cloudNote = if (home == null && data != null) Cloud.note(data) else ""
                     runOnUiThread {
                         for ((key, name) in fields) views[key]?.text = Tr.t("$name\n${data?.optString(key, "—") ?: "—"}")
                         val src = data?.optString("bsrc", "") ?: ""
@@ -375,7 +383,7 @@ class MainActivity : Activity() {
                         })
                         val sources = listOf("psoc" to "PC Bluetooth", "msoc" to "Phone", "usoc" to "UPS estimate")
                             .joinToString("   |   ") { (k, n) -> "$n: ${data?.optString(k, "—") ?: "—"}" }
-                        info.text = Tr.t(listOf(sources, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n"))
+                        info.text = Tr.t(listOf(cloudNote, sources, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n"))
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'
@@ -407,7 +415,8 @@ class MainActivity : Activity() {
                                 else -> Color.WHITE
                             })
                     }
-                    Thread.sleep(2000)
+                    // Away from home, look for the PC less often.
+                    Thread.sleep(if (home == null) 10000 else 2000)
                 }
             }
         }

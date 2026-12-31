@@ -1,5 +1,8 @@
 # Changelog
 
+## v52 (not built or tested)
+- Away from home the phone reads a small read-only summary from Firebase (main) or Supabase (backup). Setup in CLOUD.md. Opt-in switch; optional shared project for all users (Default constants in CloudSync.cs, set).
+
 ## v46 (not built or tested)
 - Language is chosen from a list (Windows) or two options (Android), instead of a switch or button.
 

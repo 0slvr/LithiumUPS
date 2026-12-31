@@ -12,6 +12,8 @@ object Tr {
     }
 
     private val words = listOf(
+        "min ago" to "دقيقة مضت",
+        "Cloud" to "السحابة",
         "Power" to "القدرة",
         "Rated capacity" to "السعة الاسمية",
         "Battery health" to "صحة البطارية",

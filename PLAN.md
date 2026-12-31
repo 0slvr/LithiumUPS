@@ -1,6 +1,6 @@
 # LithiumUPS: Project Plan and Handoff
 
-Lightweight Windows + Android app for people who add external lithium batteries to a UPS. Home LAN only.
+Lightweight Windows + Android app for people who add external lithium batteries to a UPS. Home LAN, plus read-only cloud viewing away from home.
 
 ## Resume here (any AI or new session)
 1. Read this file, then `CHANGELOG.md`, then the code.
@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v52 (not built or tested): cloud access (CloudSync.cs, Cloud.kt, CLOUD.md). Test: save URLs on PC, open phone at home with PIN, then on mobile data; cut mains; block Firebase to check Supabase.
 - v46 (not built or tested): language choice on Windows and Android. Test switching both ways.
 - v45 (not built or tested): UI fixes from a code review. Test every page in both languages.
 - v44 (not built or tested): live charts on the Advanced page (Chart.cs), limit rows split. Test: both pages in Arabic and English, narrow window.
@@ -104,3 +105,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v31: grid/generator detection (not built) | build, teach and test |
 | 2026-12-31 | v43: live language switch, RTL fixes, more UPS readings (not built) | build, test, send Probe output |
 - UI refresh and smoothness changes made; not built yet (no .NET SDK here).
+| 2026-12-31 | v52: Firebase + Supabase remote viewing (not built) | build and test |

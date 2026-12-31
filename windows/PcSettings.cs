@@ -154,6 +154,12 @@ class PcSettingsForm : Form
         Number("Warning seconds", s.WarnSeconds, 600, v => s.WarnSeconds = v, "Time to cancel. Default: 30");
         Input("Run file before shutdown", s.RunFile, v => s.RunFile = v, "Optional: full file path");
         Input("Run file on cancel", s.CancelFile, v => s.CancelFile = v, "Optional: full file path");
+        var cloud = CloudConfig.Load();
+        Title("Remote access");
+        Check("Watch from outside home", cloud.Enabled, v => cloud.Enabled = v, "Sends UPS readings to the cloud.");
+        Input("Firebase database URL", cloud.Firebase, v => cloud.Firebase = v, "https://...");
+        Input("Supabase URL", cloud.Supabase, v => cloud.Supabase = v, "https://...");
+        Input("Supabase public key", cloud.SupabaseKey, v => cloud.SupabaseKey = v);
         Title("Purchase info");
         Input("UPS alias", s.Alias, v => s.Alias = v, "Example: Office UPS");
         Input("UPS P/N", s.PartNumber, v => s.PartNumber = v);
@@ -174,7 +180,14 @@ class PcSettingsForm : Form
                 Loc.Show("Enter the date like this: 2026-12-31");
                 return;
             }
+            if (new[] { cloud.Firebase, cloud.Supabase }.Any(u => u != "" && !u.StartsWith("https://")))
+            {
+                Loc.Show("The address must start with https://");
+                return;
+            }
             s.Save();
+            cloud.Save();
+            CloudSync.Reload();
             save.Text = "Saved";
             save.Invalidate();
             _ = Task.Delay(2000).ContinueWith(_ => { if (!save.IsDisposed) { save.Text = "Save"; save.Invalidate(); } },

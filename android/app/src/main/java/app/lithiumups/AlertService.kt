@@ -95,13 +95,15 @@ class AlertService : Service() {
             var misses = 0
             while (running) {
                 val ip = getSharedPreferences("MainActivity", MODE_PRIVATE).getString("ip", "")
-                val f = try {
+                val home = try {
                     val c = URL("http://$ip:8765/").openConnection() as HttpURLConnection
                     c.connectTimeout = 3000; c.readTimeout = 3000
-                    val json = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-                    checkPc(nm, json)
-                    json.optString("flags", "")
-                } catch (e: Exception) { "" }
+                    JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                } catch (e: Exception) { null }
+                // In the background the cloud is read every 5 minutes at most.
+                val json = home ?: Cloud.get(this, 300)
+                if (json != null) checkPc(nm, json)
+                val f = json?.optString("flags", "") ?: ""
                 if (f.length >= 8) {
                     misses = 0
                     fun turned(i: Int) = f[i] == '1' && (last.isEmpty() || last[i] != '1')
@@ -113,7 +115,7 @@ class AlertService : Service() {
                 } else if (++misses == 6) {
                     nm.notify(5, note("alert", "Lost connection to the PC or UPS"))
                 }
-                Thread.sleep(5000)
+                Thread.sleep(if (home == null) 60000 else 5000)
             }
         }
         return START_STICKY
