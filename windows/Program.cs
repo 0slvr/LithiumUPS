@@ -98,7 +98,7 @@ static class Ups
         if (p.Length < 8 || p[7].Length < 8) return null;
         var c = CultureInfo.InvariantCulture;
         if (!double.TryParse(p[5], NumberStyles.Float, c, out var bv)) return null;
-        if (bv < 5) bv *= 12; // per-cell value, assumes 24 V bank: verify
+        if (bv < 5) bv *= 12; // per-cell value; 24 V bank (QRI reports 024.0)
         var b = p[7];
         var status = b[0] == '1' ? "On battery" : "On mains";
         if (b[1] == '1') status += ", LOW BATTERY";
@@ -152,7 +152,8 @@ class MainForm : Form
         Button("Beeper | الصافرة", "Q");
         Button("Test 10s | فحص", "T");
         Button("Cancel test | إلغاء", "CT");
-        var probe = new Button { Text = "Probe | فحص الدعم", AutoSize = true, Padding = new Padding(6), Margin = new Padding(5) };
+        var probe = new Button { Text = "Probe | فحص الدعم", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(28, 36, 52), Padding = new Padding(6), Margin = new Padding(5) };
+        probe.FlatAppearance.BorderSize = 0;
         probe.Click += async (_, _) =>
         {
             probe.Enabled = false;
@@ -172,7 +173,17 @@ class MainForm : Form
             else k.DeleteValue("LithiumUPS", false);
         };
         buttons.Controls.Add(auto);
-        var mac = new TextBox { Width = 190, PlaceholderText = "BMS MAC", Text = LoadMac(), Margin = new Padding(5) };
+        var number = new CheckBox { Text = "Show percentage | إظهار الرقم", AutoSize = true, Checked = showPercent };
+        number.CheckedChanged += (_, _) =>
+        {
+            showPercent = number.Checked;
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
+            k.SetValue("ShowPercent", showPercent ? 1 : 0);
+            percent.Visible = showPercent && percent.Icon != null;
+            trayState = ""; // redraw on the next poll
+        };
+        buttons.Controls.Add(number);
+        var mac = new TextBox { Width = 190, PlaceholderText = "BMS MAC", Text = LoadMac(), BorderStyle = BorderStyle.FixedSingle, BackColor = Color.FromArgb(28, 36, 52), ForeColor = Color.White, Margin = new Padding(5) };
         mac.TextChanged += (_, _) =>
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
@@ -184,10 +195,12 @@ class MainForm : Form
         menu.Items.Add("Exit | خروج", null, (_, _) => { exiting = true; Close(); });
         tray.ContextMenuStrip = menu;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Restore(); };
+        percent.ContextMenuStrip = menu;
+        percent.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Restore(); };
         FormClosing += (_, e) =>
         {
             if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
-            else tray.Visible = false;
+            else tray.Visible = percent.Visible = false;
         };
         chart.Paint += (_, e) =>
         {
@@ -211,7 +224,35 @@ class MainForm : Form
     static extern bool DestroyIcon(IntPtr handle);
 
     string trayState = "";
-    IntPtr trayHandle;
+    IntPtr trayHandle, percentHandle;
+    // Optional second icon with the number; the user turns it on in the window.
+    readonly NotifyIcon percent = new() { Text = "LithiumUPS" };
+    bool showPercent = LoadShowPercent();
+
+    static bool LoadShowPercent()
+    {
+        using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
+        return k.GetValue("ShowPercent") is 1;
+    }
+
+    static void SetIcon(NotifyIcon icon, Bitmap bmp, ref IntPtr handle)
+    {
+        var old = handle;
+        handle = bmp.GetHicon();
+        icon.Icon = Icon.FromHandle(handle);
+        if (old != IntPtr.Zero) DestroyIcon(old);
+    }
+
+    static System.Drawing.Drawing2D.GraphicsPath Rounded(float x, float y, float w, float h, float r)
+    {
+        var path = new System.Drawing.Drawing2D.GraphicsPath();
+        path.AddArc(x, y, 2 * r, 2 * r, 180, 90);
+        path.AddArc(x + w - 2 * r, y, 2 * r, 2 * r, 270, 90);
+        path.AddArc(x + w - 2 * r, y + h - 2 * r, 2 * r, 2 * r, 0, 90);
+        path.AddArc(x, y + h - 2 * r, 2 * r, 2 * r, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
 
     // Battery icon next to the clock: percentage and state colour.
     void UpdateTray(Dictionary<string, string> b, Dictionary<string, string>? ups)
@@ -229,42 +270,57 @@ class MainForm : Form
         if (ups != null) tip += $"\nIn {ups["in"]} | Load {ups["load"]}";
         if (b.TryGetValue("bcur", out var current)) tip += "\nCurrent " + current;
         if (b.TryGetValue("brem", out var left)) tip += " | " + left;
-        tray.Text = tip.Length > 127 ? tip[..127] : tip;
-        var state = $"{soc:0}|{charging}|{onBattery}";
+        tray.Text = percent.Text = tip.Length > 127 ? tip[..127] : tip;
+        using var theme = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        bool lightBar = theme?.GetValue("SystemUsesLightTheme") is 1;
+        var state = $"{soc:0}|{charging}|{onBattery}|{lightBar}|{showPercent}";
         if (state == trayState) return;
         trayState = state;
+        var ink = lightBar ? Color.FromArgb(17, 24, 39) : Color.White;
+        var fill = soc <= 20 ? Color.FromArgb(232, 72, 72)
+            : charging ? Color.FromArgb(108, 203, 95)
+            : onBattery ? Color.FromArgb(252, 185, 0)
+            : ink;
+
+        // Horizontal Fluent-style battery; the fill follows the charge.
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
-            // Filled battery with the percentage inside; the colour shows the state.
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using var light = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            bool lightBar = light?.GetValue("SystemUsesLightTheme") is 1;
-            var fill = soc == null ? Color.Gray
-                : soc < 20 ? Color.FromArgb(220, 38, 38)
-                : charging ? Color.FromArgb(34, 197, 94)
-                : onBattery ? Color.FromArgb(245, 158, 11)
-                : lightBar ? Color.FromArgb(31, 41, 55) : Color.White;
-            using var brush = new SolidBrush(fill);
-            using var body = new System.Drawing.Drawing2D.GraphicsPath();
-            body.AddArc(0, 5, 8, 8, 180, 90);
-            body.AddArc(21, 5, 8, 8, 270, 90);
-            body.AddArc(21, 19, 8, 8, 0, 90);
-            body.AddArc(0, 19, 8, 8, 90, 90);
-            body.CloseFigure();
-            g.FillPath(brush, body);
-            g.FillRectangle(brush, 30, 12, 2, 8);
-            var text = soc == null ? "–" : $"{soc:0}";
-            using var font = new Font("Segoe UI", text.Length > 2 ? 14 : 20, FontStyle.Bold, GraphicsUnit.Pixel);
-            using var ink = new SolidBrush(fill.GetBrightness() > 0.45f ? Color.Black : Color.White);
-            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString(text, font, ink, new RectangleF(-3, 5, 35, 23), center);
+            using var outline = new Pen(ink, 2);
+            using var body = Rounded(1, 8, 27, 16, 5);
+            g.DrawPath(outline, body);
+            using var cap = new SolidBrush(ink);
+            g.FillRectangle(cap, 29.5f, 13, 2.5f, 6);
+            if (soc > 0)
+            {
+                using var level = new SolidBrush(fill);
+                using var bar = Rounded(4, 11, Math.Max(4, 21 * Math.Min(soc.Value, 100) / 100), 10, 2);
+                g.FillPath(level, bar);
+            }
+            if (charging)
+            {
+                PointF[] bolt = { new(18, 3), new(8, 18), new(14, 18), new(12, 29), new(23, 13), new(16, 13) };
+                using var edge = new Pen(lightBar ? Color.White : Color.Black, 3);
+                g.DrawPolygon(edge, bolt);
+                g.FillPolygon(cap, bolt);
+            }
         }
-        var old = trayHandle;
-        trayHandle = bmp.GetHicon();
-        tray.Icon = Icon.FromHandle(trayHandle);
-        if (old != IntPtr.Zero) DestroyIcon(old);
+        SetIcon(tray, bmp, ref trayHandle);
+
+        percent.Visible = showPercent;
+        if (!showPercent) return;
+        using var number = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(number))
+        {
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            var text = soc == null ? "–" : $"{soc:0}";
+            using var font = new Font("Segoe UI Semibold", text.Length > 2 ? 17 : 25, GraphicsUnit.Pixel);
+            using var brush = new SolidBrush(ink);
+            using var center = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(text, font, brush, new RectangleF(-4, 0, 40, 32), center);
+        }
+        SetIcon(percent, number, ref percentHandle);
     }
 
     readonly HashSet<string> warned = new();

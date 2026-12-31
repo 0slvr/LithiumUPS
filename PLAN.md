@@ -17,7 +17,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 
 ## Hardware
 - Falcon 1kVA online UPS, USB HID `0665:5161`, on the Windows PC. Megatec/Q1 assumed.
-- LiFePO4 + JK BMS (Bluetooth), on the phone for now, PC Bluetooth later. 24 V bank assumed, unconfirmed.
+- LiFePO4 + JK BMS (Bluetooth), on the phone for now, PC Bluetooth later. 24 V bank (confirmed by UPS probe).
 
 ## Code
 - `windows/Program.cs`: .NET 8 WinForms, HidSharp; polls `Q1` every 2 s; serves JSON on port 8765.
@@ -69,3 +69,5 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | owner: v17 Probe crashed (STA); v18 fixes it (not built) | owner sends probe output |
 | 2026-12-31 | v19: faster tray and richer tooltip (not built). Owner wants the native Windows battery (battery saver): needs nut_hid or similar driver | test v19; probe output |
 | 2026-12-31 | v20: numbered, coloured tray icon (not built) | build and test v18-v20 |
+| 2026-12-31 | owner sent probe: PI01, WPHVT1K0, 1000 VA, 24 V bank confirmed; QFLAG (ErsehczDpboavgfm. v21: new tray icon, darker Probe button and MAC box (not built) | build and test; owner picks which UPS settings to control |
+| 2026-12-31 | v22: Windows 11 style battery tray icon, optional second icon with the number (not built) | build and test in light and dark taskbar |

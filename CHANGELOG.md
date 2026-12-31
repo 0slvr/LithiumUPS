@@ -23,3 +23,5 @@
 - v18: fixed the Probe button crash (the app now starts in STA mode, needed for the clipboard). Not built.
 - v19: tray icon reacts faster (0.5 s poll, charging bolt clears on UPS mains loss); richer tooltip. Not built.
 - v20: tray icon shows the percentage, coloured by state (red under 20); one click opens the app. Not built.
+- v21: new tray icon (large number with level bar), darker Probe button and MAC box. Not built.
+- v22: Windows 11 style battery tray icon; "Show percentage" option adds a number icon. Not built.
