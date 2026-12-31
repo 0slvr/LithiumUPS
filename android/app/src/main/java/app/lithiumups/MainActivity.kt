@@ -269,6 +269,8 @@ class MainActivity : Activity() {
             "PLV" to "Bypass voltage - Min", "PHV" to "Bypass voltage - Max",
             "PSF" to "Bypass frequency - Min", "PGF" to "Bypass frequency - Max",
             "BATN" to "Batteries in series", "BATGN" to "Parallel groups")
+        val optionsBox = column()
+        controlBox.addView(optionsBox, gap())
         fun loadOptions() {
             optionsBox.removeAllViews()
             request("opt?") { reply ->
