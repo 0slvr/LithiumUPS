@@ -38,6 +38,9 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v73 (not built or tested): tab order Home, Details, Account, Settings. Test each tab and "Needs review".
+- v72 (not built or tested): animated card details. Test: open and close several cards, back button, long Cells list.
+- v71 (not built or tested): PC Home cards open details. Test: click each card in both languages, after scrolling too.
 - v70 (not built or tested): Home cards open details. Test: tap each card, both languages, and scroll over them.
 - v69 (not built or tested): UPS settings update in place. Test: change one setting.
 - v68 (not built or tested): false "Unnamed BMS error bit 0x00080000" warning removed. Test: All details with the BMS connected.
@@ -129,3 +132,6 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2027-01-01 | v68: All details ignores BMS bits 4 and 19 (not built or tested) | build, check the warning is gone |
 | 2027-01-01 | v69: UPS settings update in place (not built or tested) | build and change one setting |
 | 2027-01-01 | v70: tappable Home cards (not built or tested) | build, tap each card |
+| 2027-01-01 | v71: clickable PC Home cards (not built or tested) | build, click each card |
+| 2027-01-01 | v72: animated card details (not built or tested) | build and test |
+| 2027-01-01 | v73: Account tab next to Settings (not built or tested) | build and test |

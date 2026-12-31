@@ -37,6 +37,65 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    private var touchX = 0f
+    private var touchY = 0f
+
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        touchX = e.rawX; touchY = e.rawY
+        return super.dispatchTouchEvent(e)
+    }
+
+    // A card that grows out of the tapped point and shrinks back into it.
+    private fun grow(title: String, rows: List<String>) {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val fromX = touchX
+        val fromY = touchY
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; isClickable = true; alpha = 0f
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(28, 31, 46)); cornerRadius = 24 * d }
+            setPadding(dp(24), dp(20), dp(24), dp(20))
+        }
+        fun line(t: String, size: Float, color: Int) = card.addView(TextView(this).apply {
+            text = t; textSize = size; setTextColor(color); setPadding(0, dp(6), 0, dp(6))
+        })
+        line(title, 22f, Color.rgb(125, 255, 195))
+        for (row in rows.ifEmpty { listOf("—") }) line(row, 17f, Color.WHITE)
+        val scroll = android.widget.ScrollView(this).apply { addView(card); isVerticalScrollBarEnabled = false }
+        val root = android.widget.FrameLayout(this).apply {
+            setPadding(dp(16), dp(48), dp(16), dp(48))
+            addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER))
+        }
+        fun away(v: android.view.ViewPropertyAnimator) = v.alpha(0f).scaleX(0.3f).scaleY(0.3f)
+            .translationX(fromX - resources.displayMetrics.widthPixels / 2f)
+            .translationY(fromY - resources.displayMetrics.heightPixels / 2f)
+        val dialog = object : android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar) {
+            var closing = false
+            override fun cancel() {
+                if (closing) return
+                closing = true
+                away(card.animate()).setDuration(200).withEndAction { dismiss() }.start()
+            }
+        }
+        dialog.setContentView(root)
+        dialog.window?.apply {
+            setLayout(-1, -1)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.7f)
+            setWindowAnimations(0)
+        }
+        root.setOnClickListener { dialog.cancel() }
+        card.setOnClickListener { dialog.cancel() }
+        dialog.show()
+        card.post {
+            card.scaleX = 0.3f; card.scaleY = 0.3f
+            card.translationX = fromX - resources.displayMetrics.widthPixels / 2f
+            card.translationY = fromY - resources.displayMetrics.heightPixels / 2f
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
+                .setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+        }
+    }
+
     @Volatile private var running = false
     @Volatile private var generation = 0
     @Volatile private var ip = ""
@@ -576,9 +635,7 @@ class MainActivity : Activity() {
             }
             val names = details.toMap()
             val rows = keys.mapNotNull { key -> latest[key]?.let { Tr.t(names[key] ?: key) + ":  \u2068" + Tr.t(it) + "\u2069" } }
-            AlertDialog.Builder(this).setTitle(Tr.t(title))
-                .setMessage(if (rows.isEmpty()) "—" else rows.joinToString("\n\n"))
-                .setPositiveButton(Tr.t("Close"), null).show()
+            grow(Tr.t(title), rows)
         }
         bento.onTap = { open(it) }
         hero.setOnClickListener { open("battery") }
@@ -603,7 +660,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(4), dp(16), dp(24))
             boxes.forEach { settings.removeView(it); addView(it, gap()) }
         }
-        val pages = listOf(ui, page(cloudBox), page(detailsBox), page(btBox))
+        val pages = listOf(ui, page(detailsBox), page(cloudBox), page(btBox))
         val tabs = row()
         val tabButtons = mutableListOf<Button>()
         var current = 0
@@ -615,14 +672,14 @@ class MainActivity : Activity() {
                 b.setTextColor(if (i == index) Color.rgb(6, 43, 27) else Color.LTGRAY)
             }
         }
-        listOf("Home", "Account", "Details", "Settings").forEachIndexed { index, name ->
+        listOf("Home", "Details", "Account", "Settings").forEachIndexed { index, name ->
             val b = button(tabs, name, panel, share()) { show(index) }
             b.textSize = 12f
             b.minHeight = dp(48); b.minimumHeight = dp(48); b.minWidth = 0; b.minimumWidth = 0
             b.stateListAnimator = null; b.setPadding(0, 0, 0, 0); b.maxLines = 1
             tabButtons.add(b)
         }
-        review.setOnClickListener { show(2) }
+        review.setOnClickListener { show(1) }
         closeSettings = {
             val away = current != 0
             if (away) show(0)

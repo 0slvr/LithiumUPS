@@ -1,5 +1,14 @@
 # Changelog
 
+## v73 (not built or tested)
+- Phone: Account tab moved next to Settings.
+
+## v72 (not built or tested)
+- Phone: card details grow smoothly from the tapped spot; tap anywhere to close.
+
+## v71 (not built or tested)
+- PC: click a Home card to see its readings, like the phone.
+
 ## v70 (not built or tested)
 - Phone: tap a Home card (gauge, mains, UPS, load, cells, temperature, remaining, tiles) to see its readings.
 

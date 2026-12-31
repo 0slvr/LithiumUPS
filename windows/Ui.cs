@@ -74,6 +74,32 @@ class Board : Panel
     readonly List<(RectangleF Area, string Mode)> modes = new();
     readonly List<(RectangleF Area, int Index)> tabs = new();
     int tab;
+    // Home cards that open their readings.
+    readonly List<(RectangleF Area, string Card)> cardAreas = new();
+
+    void Open(string card)
+    {
+        string L(string en, string ar) => Loc.Arabic ? ar : en;
+        var (title, items) = card switch
+        {
+            "battery" => (L("Battery", "البطارية"), new[] { ("bsoc", "Charge", "الشحن"), ("bvolt", "Voltage", "الفولتية"), ("bcur", "Current", "التيار"), ("x_power", "Power", "القدرة"), ("x_health", "Health", "الصحة"), ("x_cycles", "Cycles", "الدورات") }),
+            "mains" => (L("Mains", "الوطنية"), new[] { ("in", "Input", "الدخل"), ("freq", "Frequency", "التردد"), ("line", "Input source (estimate)", "مصدر الدخل (تقدير)"), ("linestat", "Last minute", "آخر دقيقة") }),
+            "ups" => ("UPS", new[] { ("status", "Status", "الحالة"), ("mode", "Operating mode", "وضع التشغيل"), ("in", "Input", "الدخل"), ("out", "Output", "الخرج"), ("freq", "Frequency", "التردد"), ("temp", "UPS temperature", "حرارة UPS"), ("batt", "UPS battery", "بطارية UPS") }),
+            "load" => (L("Load", "الحمل"), new[] { ("load", "Load", "الحمل"), ("out", "Output", "الخرج") }),
+            "cells" => (L("Cells", "الخلايا"), Enumerable.Range(1, 32).Select(n => ("x_cell" + n, "Cell " + n, "خلية " + n)).Prepend(("bdiff", "Difference", "الفرق")).ToArray()),
+            "temp" => (L("Temperature", "الحرارة"), new[] { ("btemp", "Battery temperature", "حرارة البطارية"), ("x_t1", "Sensor 1", "حساس 1"), ("x_t2", "Sensor 2", "حساس 2"), ("x_mos", "MOSFET temperature", "حرارة MOSFET"), ("temp", "UPS temperature", "حرارة UPS") }),
+            _ => (L("Remaining", "المتبقي"), new[] { ("brem", "Remaining capacity", "السعة المتبقية"), ("x_capacity", "Capacity", "السعة"), ("bsoc", "Charge", "الشحن") })
+        };
+        var rows = items.Where(r => Data.ContainsKey(r.Item1)).Select(r => L(r.Item2, r.Item3) + ":  \u2068" + Loc.T(Data[r.Item1]) + "\u2069").ToArray();
+        MessageBox.Show(FindForm(), rows.Length == 0 ? "—" : string.Join("\n", rows), title, MessageBoxButtons.OK, MessageBoxIcon.None,
+            MessageBoxDefaultButton.Button1, Loc.Arabic ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        Cursor = cardAreas.Any(c => c.Area.Contains(e.Location)) || tabs.Any(t => t.Area.Contains(e.Location)) || modes.Any(m => m.Area.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
+    }
 
     // Fonts are reused between repaints: creating dozens on every frame made scrolling heavy.
     static readonly Dictionary<(string, float), Font> fonts = new();
@@ -87,6 +113,9 @@ class Board : Panel
             if (area.Contains(e.Location)) { tab = index; Invalidate(); return; }
         foreach (var (area, mode) in modes.ToArray())
             if (area.Contains(e.Location)) { ModeClicked?.Invoke(mode); return; }
+        if (e.Button == MouseButtons.Left)
+            foreach (var (area, card) in cardAreas.ToArray())
+                if (area.Contains(e.Location)) { Open(card); return; }
     }
 
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, (Data.ContainsKey("x_cell9") ? 1900 : 1300) * DeviceDpi / 96); }
@@ -129,6 +158,9 @@ class Board : Panel
         var look = Power.Look(Data, Data.ContainsKey("status") ? Data : null);
         void Mid(string t, float px, Color c, float cx, float cy, float w) => TextRenderer.DrawText(g, Loc.T(t), Cached(Loc.Face, px),
             new Rectangle((int)(cx - w / 2), (int)(cy - px), (int)w, (int)(px * 2)), c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        cardAreas.Clear();
+        void Tap(string card, float x, float top, float w, float h) => cardAreas.Add((new RectangleF(X(x, w), top, w, h), card));
+        Tap("battery", x0, y, width, 210 * s);
         Card(new RectangleF(x0, y, width, 210 * s));
         float mid = x0 + width / 2, base0 = y + 160 * s;
         int lit = (int)Math.Round((look.Soc ?? 0) * 0.4f);
@@ -147,6 +179,7 @@ class Board : Panel
         for (int i = 0; i < 3; i++)
         {
             float cx = x0 + width * (Loc.Arabic ? 5 - 2 * i : 2 * i + 1) / 6;
+            cardAreas.Add((new RectangleF(cx - width / 6, y, width / 3, 76 * s), new[] { "mains", "ups", "load" }[i])); // cx is already mirrored
             Mid(nodes[i].Item1, 12 * s, Theme.Muted, cx, y + 22 * s, width / 4);
             Mid(nodes[i].Item2, 18 * s, Theme.Ink, cx, y + 52 * s, width / 4);
         }
@@ -164,6 +197,7 @@ class Board : Panel
         {
             float x = X(x0 + i * (third + gap), third);
             var fill = cards[i].Item3;
+            cardAreas.Add((new RectangleF(x, y, third, 90 * s), new[] { "cells", "temp", "remaining" }[i]));
             global::Ui.Box(g, new RectangleF(x, y, third, 90 * s), fill, fill, 18 * s);
             var ink = i == 1 ? Theme.Ink : Color.Black;
             Mid(cards[i].Item1, 12 * s, ink, x + third / 2, y + 24 * s, third);
@@ -196,6 +230,7 @@ class Board : Panel
         {
             var (id, field, name) = list[i];
             float x = x0 + i * (sw + gap);
+            cardAreas.Add((new RectangleF(X(x, sw), y, sw, 82 * s), id == "ups" ? "ups" : "battery"));
             Card(new RectangleF(x, y, sw, 82 * s));
             bool used = src == id;
             if (used) { using var mark = new Pen(Theme.Accent, 2 * s); using var ring = global::Ui.Round(new RectangleF(X(x, sw) + s, y + s, sw - 2 * s, 80 * s), 18 * s); g.DrawPath(mark, ring); }
