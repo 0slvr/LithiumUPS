@@ -39,6 +39,11 @@ jobs:
         with: { ref: "${{ needs.unpack.outputs.sha }}" }
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 8.0.x }
+      - run: sed -i "s|__GOOGLE_PC_ID__|$ID|; s|__GOOGLE_PC_SECRET__|$SECRET|" windows/CloudSync.cs
+        shell: bash
+        env:
+          ID: ${{ secrets.GOOGLE_PC_ID }}
+          SECRET: ${{ secrets.GOOGLE_PC_SECRET }}
       - run: dotnet publish windows/LithiumUPS.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: out/LithiumUPS.exe }
