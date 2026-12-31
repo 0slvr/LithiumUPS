@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- 2026-12-31: owner tested v16 and reports it works. Older "untested" notes below are history.
 - Added, **not yet built or tested**: tray, start with Windows, alerts, 1 h chart, CSV history (Documents\\LithiumUPS), beeper and 10 s test buttons (Windows only, confirmed by user), red status on phone.
 - Next: test those; then pairing token, phone commands and notifications, PC discovery, JK BMS (needs model and firmware).
 
@@ -62,3 +63,6 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v13: tray battery icon (not built) | build and test |
 | 2026-12-31 | v14: JK BMS over PC Bluetooth (not built) | build, test with phone monitoring OFF |
 | 2026-12-31 | v15: Windows battery alerts and history (not built) | build and test v12-v15 |
+| 2026-12-31 | owner: tray icon works; v16 restyled it (not built) | build and test |
+| 2026-12-31 | owner built and tested v16: all OK | optional items: other UPS/BMS models, laptop battery |
+| 2026-12-31 | v17: read-only probe button (not built). ViewPower shows many settings; ECO mode on, capacity reads 0% | owner sends probe output, then map setting commands |

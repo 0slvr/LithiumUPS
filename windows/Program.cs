@@ -27,6 +27,37 @@ static class Ups
         }
     }
 
+    // Read-only queries (Voltronic/Megatec). None of them changes a setting.
+    public static string Query(string command)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                var dev = DeviceList.Local.GetHidDeviceOrNull(0x0665, 0x5161);
+                if (dev == null) return "UPS not found";
+                using var s = dev.Open();
+                s.ReadTimeout = s.WriteTimeout = 1500;
+                var cmd = new byte[dev.GetMaxOutputReportLength()];
+                Encoding.ASCII.GetBytes(command + "\r").CopyTo(cmd, 1);
+                s.Write(cmd);
+                var text = new StringBuilder();
+                var buf = new byte[dev.GetMaxInputReportLength()];
+                for (int i = 0; i < 40; i++)
+                {
+                    int n = s.Read(buf, 0, buf.Length);
+                    for (int j = 1; j < n; j++)
+                    {
+                        if (buf[j] == 13) return text.ToString();
+                        if (buf[j] >= 32 && buf[j] <= 126) text.Append((char)buf[j]);
+                    }
+                }
+                return text.ToString();
+            }
+            catch (Exception e) { return e.Message; }
+        }
+    }
+
     public static Dictionary<string, string>? Read() { lock (Gate) return ReadOnce(); }
 
     static Dictionary<string, string>? ReadOnce()
@@ -114,6 +145,17 @@ class MainForm : Form
         Button("Beeper | الصافرة", "Q");
         Button("Test 10s | فحص", "T");
         Button("Cancel test | إلغاء", "CT");
+        var probe = new Button { Text = "Probe | فحص الدعم", AutoSize = true, Padding = new Padding(6), Margin = new Padding(5) };
+        probe.Click += async (_, _) =>
+        {
+            probe.Enabled = false;
+            var report = await Task.Run(() => string.Join("\n",
+                new[] { "QPI", "QFLAG", "QMOD", "QRI", "QMD", "QBV", "F", "I", "Q1" }.Select(c => c + ": " + Ups.Query(c))));
+            probe.Enabled = true;
+            Clipboard.SetText(report);
+            MessageBox.Show(report + "\n\nCopied | تم النسخ", "LithiumUPS");
+        };
+        buttons.Controls.Add(probe);
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
         var auto = new CheckBox { Text = "Start with Windows | تشغيل ويا الويندوز", AutoSize = true, Checked = key.GetValue("LithiumUPS") != null };
         auto.CheckedChanged += (_, _) =>
@@ -142,7 +184,7 @@ class MainForm : Form
         };
         chart.Paint += (_, e) =>
         {
-            e.Graphics.DrawString("آخر ساعة: فولتية الدخول (أزرق)، الحمل (برتقالي)", Font, Brushes.Gray, 8, 4);
+            e.Graphics.DrawString("آخر ساعة: فولتية الدخول (أزرق)، الحمل (برتقالي)", Font, Brushes.Gray, new RectangleF(8, 4, chart.Width - 16, 26), new StringFormat(StringFormatFlags.DirectionRightToLeft));
             Line(e.Graphics, Pens.DeepSkyBlue, h => h.V / 260);
             Line(e.Graphics, Pens.Orange, h => h.Load / 100);
         };
@@ -179,18 +221,29 @@ class MainForm : Form
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
-            var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            using var font = new Font("Segoe UI", soc >= 100 ? 14 : 19, FontStyle.Bold, GraphicsUnit.Pixel);
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            g.FillRectangle(Brushes.Black, 0, 0, 32, 19);
-            g.DrawString(soc == null ? "—" : $"{soc:0}", font, Brushes.White, new RectangleF(-4, -1, 40, 21), center);
-            g.FillRectangle(Brushes.White, 0, 19, 29, 13);
-            g.FillRectangle(Brushes.White, 29, 23, 3, 5);
-            g.FillRectangle(Brushes.Black, 2, 21, 25, 9);
-            var level = soc <= 20 ? Brushes.OrangeRed : Brushes.LimeGreen;
-            g.FillRectangle(level, 2, 21, 25 * Math.Clamp(soc ?? 0, 0, 100) / 100, 9);
+            // Windows 11 style: thin monochrome outline, level fill, bolt while charging.
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var light = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            var ink = light?.GetValue("SystemUsesLightTheme") is 1 ? Color.Black : Color.White;
+            using var pen = new Pen(ink, 2);
+            using var brush = new SolidBrush(soc <= 20 ? Color.OrangeRed : ink);
+            using var body = new System.Drawing.Drawing2D.GraphicsPath();
+            body.AddArc(1, 8, 6, 6, 180, 90);
+            body.AddArc(21, 8, 6, 6, 270, 90);
+            body.AddArc(21, 18, 6, 6, 0, 90);
+            body.AddArc(1, 18, 6, 6, 90, 90);
+            body.CloseFigure();
+            g.DrawPath(pen, body);
+            g.FillRectangle(brush, 29, 13, 2, 6);
+            g.FillRectangle(brush, 4, 11, 20 * Math.Clamp(soc ?? 0, 0, 100) / 100, 10);
             if (charging)
-                g.FillPolygon(Brushes.Gold, new PointF[] { new(17, 18), new(9, 27), new(14, 27), new(12, 32), new(21, 23), new(16, 23) });
+            {
+                var bolt = new PointF[] { new(18, 3), new(7, 18), new(13, 18), new(10, 29), new(22, 13), new(16, 13) };
+                using var edge = new Pen(ink == Color.White ? Color.Black : Color.White, 3);
+                g.DrawPolygon(edge, bolt);
+                using var solid = new SolidBrush(ink);
+                g.FillPolygon(solid, bolt);
+            }
         }
         var old = trayHandle;
         trayHandle = bmp.GetHicon();

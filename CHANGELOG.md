@@ -17,3 +17,6 @@
 - v13: battery tray icon (percentage, charging bolt). Not built.
 - v14: PC Bluetooth BMS reading (phone has priority). Not built or tested.
 - v15: battery alerts and battery CSV history on Windows. Not built.
+- v16: Windows 11 style tray battery icon, right-to-left chart title. Not built.
+- v16 tested by the owner: works.
+- v17: Windows "Probe" button: read-only UPS queries, copied to the clipboard. Not built.
