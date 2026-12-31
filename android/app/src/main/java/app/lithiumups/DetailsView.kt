@@ -16,13 +16,15 @@ class DetailsView(context: Context) : LinearLayout(context) {
     private val red = Color.rgb(240, 90, 90)
     private val amber = Color.rgb(252, 185, 0)
     private val green = Color.rgb(108, 203, 95)
-    private val card = Color.rgb(37, 39, 46)
+    private val card = Color.rgb(17, 19, 28)
     private var items: List<Pair<String, String>> = listOf()
     private var all: Map<String, String> = mapOf()
-    private val teal = Color.rgb(20, 200, 168)
+    private val teal = Color.rgb(125, 255, 195)
     private var tab = ""
     private var cell: String? = null
     private var marked: String? = null
+
+    val notes get() = if (all.isEmpty()) 0 else issues().size
 
     init { orientation = VERTICAL; show(listOf(), mapOf()) }
 

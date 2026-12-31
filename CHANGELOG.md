@@ -1,6 +1,7 @@
 # Changelog
 
 ## v62 (not built or tested)
+- Phone and PC home: segmented gauge, energy flow and cards.
 - PC: same dark/teal colours as the phone; Home has section chips and one list.
 - Phone: dark/teal theme on all pages; All details uses section chips; values keep direction in Arabic.
 - Phone: "All details" redesigned (DetailsView.kt): problems summary, key tiles, cell grid, folding groups.

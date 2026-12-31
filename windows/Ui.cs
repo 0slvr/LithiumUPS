@@ -7,12 +7,12 @@ static class Theme
     static int Setting(string name) => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", name, 1) is int v ? v : 1;
     public static readonly bool Dark = true; // same look as the phone
     static Color Pick(int dark, int light) => Color.FromArgb(unchecked((int)0xFF000000) | (Dark ? dark : light));
-    public static Color Window => Pick(0x101012, 0xF5F6F8);
-    public static Color Card => Pick(0x25272E, 0xFFFFFF);
-    public static Color Stroke => Pick(0x373942, 0xE6E8EC);
+    public static Color Window => Pick(0x07080D, 0xF5F6F8);
+    public static Color Card => Pick(0x11131C, 0xFFFFFF);
+    public static Color Stroke => Pick(0x1C1F2E, 0xE6E8EC);
     public static Color Ink => Pick(0xFFFFFF, 0x1A1A1A);
     public static Color Muted => Pick(0xC5C5C5, 0x5D5D5D);
-    public static Color Accent => Pick(0x14C8A8, 0x0067C0);
+    public static Color Accent => Pick(0x7DFFC3, 0x0067C0);
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
 
@@ -89,7 +89,7 @@ class Board : Panel
             if (area.Contains(e.Location)) { ModeClicked?.Invoke(mode); return; }
     }
 
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, (Data.ContainsKey("x_cell9") ? 1600 : 1000) * DeviceDpi / 96); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, (Data.ContainsKey("x_cell9") ? 1900 : 1300) * DeviceDpi / 96); }
     protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(); }
     protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); }
 
@@ -124,19 +124,52 @@ class Board : Panel
         Text("Home", 26 * s, Theme.Ink, x0, y, width, true);
         y += 48 * s;
 
-        Card(new RectangleF(x0, y, width, 128 * s));
+        // Same as the phone: segmented gauge, energy flow, three cards.
         var src = V("bsrc");
         var look = Power.Look(Data, Data.ContainsKey("status") ? Data : null);
-        var saved = g.Save();
-        g.TranslateTransform(X(x0 + 16 * s, 96 * s), y + 16 * s);
-        g.ScaleTransform(3 * s, 3 * s);
-        MainForm.DrawBattery(g, look.Soc, look.Mark, look.Fill(Theme.Ink), Theme.Ink, !Theme.Dark, false);
-        g.Restore(saved);
-        float tx = x0 + 132 * s, tw = width - 148 * s;
-        Text(look.Title, 15 * s, Theme.Muted, tx, y + 16 * s, tw);
-        Text(src == "ups" ? "≈ " + V("usoc") : V("bsoc"), 38 * s, Theme.Ink, tx, y + 40 * s, tw, true);
-        Text(V("bvolt") + "    " + V("bcur"), 14 * s, Theme.Muted, tx, y + 96 * s, tw);
-        y += 128 * s + gap;
+        void Mid(string t, float px, Color c, float cx, float cy, float w) => TextRenderer.DrawText(g, Loc.T(t), Cached(Loc.Face, px),
+            new Rectangle((int)(cx - w / 2), (int)(cy - px), (int)w, (int)(px * 2)), c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        Card(new RectangleF(x0, y, width, 210 * s));
+        float mid = x0 + width / 2, base0 = y + 160 * s;
+        int lit = (int)Math.Round((look.Soc ?? 0) * 0.4f);
+        for (int i = 0; i < 40; i++)
+        {
+            double a = Math.PI * (1 - i / 39.0); float c = (float)Math.Cos(a), n = (float)Math.Sin(a);
+            using var pen = new Pen(i < lit ? look.Fill(Theme.Accent) : Theme.Stroke, 5 * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLine(pen, mid + 112 * s * c, base0 - 112 * s * n, mid + 136 * s * c, base0 - 136 * s * n);
+        }
+        Mid(src == "ups" ? "≈ " + V("usoc") : V("bsoc"), 46 * s, Theme.Ink, mid, y + 120 * s, 200 * s);
+        Mid(look.Title, 14 * s, Theme.Muted, mid, y + 186 * s, width);
+        y += 210 * s + gap;
+
+        Card(new RectangleF(x0, y, width, 76 * s));
+        var nodes = new[] { (Loc.Arabic ? "الوطنية" : "Mains", V("in")), ("UPS", V("temp")), (Loc.Arabic ? "الحمل" : "Load", V("load")) };
+        for (int i = 0; i < 3; i++)
+        {
+            float cx = x0 + width * (Loc.Arabic ? 5 - 2 * i : 2 * i + 1) / 6;
+            Mid(nodes[i].Item1, 12 * s, Theme.Muted, cx, y + 22 * s, width / 4);
+            Mid(nodes[i].Item2, 18 * s, Theme.Ink, cx, y + 52 * s, width / 4);
+        }
+        if (look.Ups && !look.OnBattery)
+        {
+            using var flow = new Pen(Theme.Accent, 3 * s) { DashStyle = DashStyle.Dot };
+            g.DrawLine(flow, x0 + width * 0.28f, y + 38 * s, x0 + width * 0.39f, y + 38 * s);
+            g.DrawLine(flow, x0 + width * 0.61f, y + 38 * s, x0 + width * 0.72f, y + 38 * s);
+        }
+        y += 76 * s + gap;
+
+        var cards = new[] { (Loc.Arabic ? "فرق الخلايا" : "Cell difference", V("bdiff"), Theme.Accent), (Loc.Arabic ? "حرارة البطارية" : "Battery temperature", V("btemp"), Theme.Card), (Loc.Arabic ? "المتبقي" : "Remaining", V("brem"), Color.FromArgb(143, 123, 255)) };
+        float third = (width - 2 * gap) / 3;
+        for (int i = 0; i < 3; i++)
+        {
+            float x = X(x0 + i * (third + gap), third);
+            var fill = cards[i].Item3;
+            global::Ui.Box(g, new RectangleF(x, y, third, 90 * s), fill, fill, 18 * s);
+            var ink = i == 1 ? Theme.Ink : Color.Black;
+            Mid(cards[i].Item1, 12 * s, ink, x + third / 2, y + 24 * s, third);
+            Mid(cards[i].Item2, 22 * s, ink, x + third / 2, y + 60 * s, third);
+        }
+        y += 90 * s + gap;
 
         // Operating mode, changed directly from here.
         Card(new RectangleF(x0, y, width, 84 * s));

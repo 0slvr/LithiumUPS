@@ -17,36 +17,22 @@ class BatteryView(context: Context) : View(context) {
         invalidate()
     }
 
+    // Segmented half-circle gauge with the percentage inside.
     override fun onDraw(canvas: Canvas) {
-        val u = minOf(width / 32f, height / 32f)
-        canvas.translate((width - 32 * u) / 2, (height - 32 * u) / 2)
+        val u = minOf(width / 300f, height / 180f)
+        canvas.translate((width - 300 * u) / 2, (height - 180 * u) / 2)
         canvas.scale(u, u)
-        val body = Path().apply { addRoundRect(0f, 7f, 29f, 25f, 5.5f, 5.5f, Path.Direction.CW) }
-        paint.style = Paint.Style.FILL
-        paint.color = color; paint.alpha = 80
-        canvas.drawPath(body, paint)
-        paint.color = Color.WHITE; paint.alpha = 150
-        canvas.drawRoundRect(30f, 12f, 32f, 20f, 1f, 1f, paint)
-        soc?.takeIf { it > 0 }?.let {
-            canvas.save()
-            canvas.clipRect(0f, 7f, maxOf(4f, 29f * minOf(it, 100) / 100), 25f)
-            paint.color = color
-            canvas.drawPath(body, paint)
-            canvas.restore()
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 5f; paint.strokeCap = Paint.Cap.ROUND
+        val lit = ((soc ?: 0) * 40 + 50) / 100
+        for (i in 0 until 40) {
+            val a = Math.PI * (1 - i / 39.0)
+            val x = Math.cos(a).toFloat(); val y = Math.sin(a).toFloat()
+            paint.color = if (i < lit) color else Color.rgb(28, 31, 46)
+            canvas.drawLine(150 + 112 * x, 145 - 112 * y, 150 + 136 * x, 145 - 136 * y, paint)
         }
-        if (mark == ' ') return
-        val shape = Path()
-        if (mark == 'c') {
-            shape.moveTo(17f, 3f); shape.lineTo(7f, 18f); shape.lineTo(13.5f, 18f); shape.lineTo(11.5f, 29f)
-            shape.lineTo(22f, 13.5f); shape.lineTo(15.5f, 13.5f); shape.close()
-        } else {
-            paint.textSize = 24f; paint.typeface = Typeface.DEFAULT_BOLD
-            paint.getTextPath(mark.toString(), 0, 1, 15f - paint.measureText(mark.toString()) / 2, 25f, shape)
-        }
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f; paint.strokeJoin = Paint.Join.ROUND
-        paint.color = Color.BLACK
-        canvas.drawPath(shape, paint)
         paint.style = Paint.Style.FILL; paint.color = Color.WHITE
-        canvas.drawPath(shape, paint)
+        paint.textAlign = Paint.Align.CENTER; paint.textSize = 60f; paint.typeface = Typeface.DEFAULT_BOLD
+        canvas.drawText(soc?.let { "$it%" } ?: "—", 150f, 138f, paint)
+        if (mark == '!' || mark == '?') { paint.textSize = 28f; paint.color = color; canvas.drawText(mark.toString(), 150f, 72f, paint) }
     }
 }

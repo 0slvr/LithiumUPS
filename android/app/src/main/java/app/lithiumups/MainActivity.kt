@@ -58,7 +58,7 @@ class MainActivity : Activity() {
     // Visible press (touch), hover (mouse) and focus (keyboard) states.
     private fun interactive(v: View, color: Int) {
         val states = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), shape(color, Color.rgb(20, 200, 168)))
+            addState(intArrayOf(android.R.attr.state_focused), shape(color, Color.rgb(125, 255, 195)))
             addState(intArrayOf(android.R.attr.state_hovered), shape(color, Color.rgb(120, 130, 150)))
             addState(intArrayOf(), shape(color))
         }
@@ -78,9 +78,9 @@ class MainActivity : Activity() {
         Tr.load(this)
         window.decorView.layoutDirection = if (Tr.arabic) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         ip = prefs.getString("ip", "") ?: ""
-        val bg = Color.rgb(16, 16, 18)
+        val bg = Color.rgb(7, 8, 13)
         window.statusBarColor = bg; window.navigationBarColor = bg
-        val panel = Color.rgb(28, 29, 34)
+        val panel = Color.rgb(17, 19, 28)
         val accent = Color.rgb(13, 122, 104)
 
         fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -117,9 +117,14 @@ class MainActivity : Activity() {
         val soc = label(52f, Color.WHITE)
         val line = label(17f, Color.WHITE)
         val info = label(12f, Color.GRAY)
-        hero.addView(battery, LinearLayout.LayoutParams(-1, dp(110)))
+        hero.addView(battery, LinearLayout.LayoutParams(-1, dp(190)))
         listOf(state, soc, line, info).forEach { hero.addView(it) }
         ui.addView(hero)
+        soc.visibility = View.GONE // the gauge shows it
+        val bento = BentoView(this)
+        ui.addView(bento, gap())
+        val review = label(15f, Color.rgb(255, 197, 107)).apply { background = shape(Color.rgb(42, 33, 16)); visibility = View.GONE; setPadding(dp(12), dp(14), dp(12), dp(14)) }
+        ui.addView(review, gap())
         val views = mutableMapOf<String, TextView>()
         fields.filter { it.first !in listOf("bsoc", "bvolt", "bcur", "status") }.chunked(2).forEach { pair ->
             val r = row()
@@ -135,7 +140,7 @@ class MainActivity : Activity() {
         val settings = column().apply { visibility = View.GONE }
         fun section(title: String): LinearLayout {
             val box = column().apply { background = shape(panel); setPadding(dp(16), dp(12), dp(16), dp(16)) }
-            box.addView(label(16f, Color.rgb(20, 200, 168)).apply { text = Tr.t(title); gravity = Gravity.START }, LinearLayout.LayoutParams(-1, -2))
+            box.addView(label(16f, Color.rgb(125, 255, 195)).apply { text = Tr.t(title); gravity = Gravity.START }, LinearLayout.LayoutParams(-1, -2))
             settings.addView(box, gap())
             return box
         }
@@ -494,13 +499,14 @@ class MainActivity : Activity() {
             current = index
             if (index == 2) loadOptions()
             pages.forEachIndexed { i, p -> p.visibility = if (i == index) View.VISIBLE else View.GONE }
-            tabButtons.forEachIndexed { i, b -> b.setTextColor(if (i == index) Color.rgb(20, 200, 168) else Color.LTGRAY) }
+            tabButtons.forEachIndexed { i, b -> b.setTextColor(if (i == index) Color.rgb(125, 255, 195) else Color.LTGRAY) }
         }
         listOf("Home", "Account", "Control", "Settings").forEachIndexed { index, name ->
             val b = button(tabs, name, panel, share()) { show(index) }
             b.textSize = 12f
             tabButtons.add(b)
         }
+        review.setOnClickListener { show(2) }
         closeSettings = {
             val away = current != 0
             if (away) show(0)
@@ -557,6 +563,10 @@ class MainActivity : Activity() {
                         for ((key, _) in details) if (data?.has(key) == true) all[key] = data.optString(key)
                         if (b != null) { all.putAll(BmsState.cells); all.putAll(BmsState.settings); all.putAll(BmsState.info) }
                         detailsView.show(details, all)
+                        bento.show(all, data?.optString("flags", "")?.startsWith("0") == true)
+                        val count = detailsView.notes
+                        review.visibility = if (count > 0) View.VISIBLE else View.GONE
+                        review.text = if (Tr.arabic) "تحتاج مراجعة: $count" else "Needs review: $count"
                         // No BMS on this phone: show what the PC reads.
                         val pcSoc = data?.optString("bsoc", "") ?: ""
                         val estimate = data?.optString("usoc", "")?.replace(" ", "") ?: ""
