@@ -109,46 +109,36 @@ class ShutdownGuard
 
 class PcSettingsForm : Form
 {
+    public event Action? Saved;
+
     public PcSettingsForm()
     {
         var s = PcSettings.Load();
         Text = "PC settings";
-        ClientSize = new Size(620, 680);
-        StartPosition = FormStartPosition.CenterParent;
-        BackColor = Color.FromArgb(18, 24, 38);
-        ForeColor = Color.White;
-        Font = new Font("Segoe UI", 10);
-        var list = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, Padding = new Padding(16) };
+        Font = new Font("Segoe UI Variable Text", 10);
+        var list = new Page();
         var apply = new List<Action>();
 
-        void Title(string t)
-        {
-            var label = new Label { Text = t, AutoSize = true, ForeColor = Color.FromArgb(56, 189, 248), Margin = new Padding(3, 14, 3, 6) };
-            list.Controls.Add(label);
-            list.SetColumnSpan(label, 2);
-        }
-        void Row(string name, Control c)
-        {
-            list.Controls.Add(new Label { Text = name, Width = 320, Height = 40, TextAlign = ContentAlignment.MiddleLeft });
-            list.Controls.Add(c);
-        }
+        void Title(string t) => list.Heading(t);
+        void Add(string name, Control c) => list.Controls.Add(new Row(name, c));
         void Check(string name, bool value, Action<bool> set)
         {
-            var c = new CheckBox { Checked = value, Size = new Size(48, 40) };
-            apply.Add(() => set(c.Checked));
-            Row(name, c);
+            var c = new Toggle { On = value };
+            c.Click += (_, _) => c.On = !c.On;
+            apply.Add(() => set(c.On));
+            Add(name, c);
         }
         void Number(string name, int value, int max, Action<int> set)
         {
             var c = new NumericUpDown { Maximum = max, Value = Math.Clamp(value, 0, max), Width = 100 };
             apply.Add(() => set((int)c.Value));
-            Row(name, c);
+            Add(name, c);
         }
         void Input(string name, string value, Action<string> set)
         {
             var c = new TextBox { Text = value, Width = 220 };
             apply.Add(() => set(c.Text.Trim()));
-            Row(name, c);
+            Add(name, c);
         }
 
         Title("PC shutdown on power cut");
@@ -171,8 +161,7 @@ class PcSettingsForm : Form
         Number("Battery warranty (years)", s.BatteryWarrantyYears, 50, v => s.BatteryWarrantyYears = v);
         Number("Battery lifecycle (months)", s.BatteryLifeMonths, 600, v => s.BatteryLifeMonths = v);
 
-        var save = new Button { Text = "Save", Dock = DockStyle.Bottom, Height = 44, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235) };
-        save.FlatAppearance.BorderSize = 0;
+        var save = new Btn { Text = "Save", Primary = true, Width = 160, Margin = new Padding(0, 16, 0, 0) };
         save.Click += (_, _) =>
         {
             apply.ForEach(a => a());
@@ -184,9 +173,10 @@ class PcSettingsForm : Form
                 return;
             }
             s.Save();
-            Close();
+            save.Text = "Saved";
+            Saved?.Invoke();
         };
+        list.Controls.Add(save);
         Controls.Add(list);
-        Controls.Add(save);
     }
 }

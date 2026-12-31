@@ -32,6 +32,7 @@ static class Theme
             b.FlatAppearance.BorderSize = b.Tag as string == "nav" ? 0 : 1;
         }
         else if (c is TextBoxBase or ComboBox or NumericUpDown or ListControl) c.BackColor = Card;
+        else if (c is FlowLayoutPanel && c.Parent is Row) c.BackColor = Card;
         else if (c is Form or Panel or TabPage) c.BackColor = Window;
         c.ControlAdded += (_, e) => Apply(e.Control!);
         foreach (Control child in c.Controls) Apply(child);
@@ -67,9 +68,19 @@ class Board : Panel
 {
     public Dictionary<string, string> Data = new();
     public readonly List<(float V, float Load)> History = new();
-    public Board() { DoubleBuffered = true; ResizeRedraw = true; AutoScroll = true; }
+    public Board() { DoubleBuffered = true; ResizeRedraw = true; AutoScroll = true; global::Ui.DarkScroll(this); }
 
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, 720 * DeviceDpi / 96); }
+    public event Action<string>? ModeClicked;
+    readonly List<(RectangleF Area, string Mode)> modes = new();
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        foreach (var (area, mode) in modes.ToArray())
+            if (area.Contains(e.Location)) { ModeClicked?.Invoke(mode); return; }
+    }
+
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, 864 * DeviceDpi / 96); }
     protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(); }
     protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); }
 
@@ -115,6 +126,24 @@ class Board : Panel
         Text(V("bvolt") + "    " + V("bcur"), 14 * s, Theme.Muted, tx, y + 96 * s, tw);
         y += 128 * s + gap;
 
+        // Operating mode, changed directly from here.
+        Card(new RectangleF(x0, y, width, 84 * s));
+        Text("Operating mode", 13 * s, Theme.Muted, x0 + 16 * s, y + 8 * s, width - 32 * s);
+        modes.Clear();
+        var names = new[] { "Normal", "ECO", "Converter" };
+        float mw = (width - 32 * s - 2 * gap) / 3;
+        for (int i = 0; i < 3; i++)
+        {
+            var area = new RectangleF(x0 + 16 * s + i * (mw + gap), y + 34 * s, mw, 38 * s);
+            bool active = V("mode") == names[i];
+            global::Ui.Box(g, area, active ? Theme.Accent : Theme.Window, active ? Theme.Accent : Theme.Stroke);
+            using var font = new Font("Segoe UI Variable Text", 14 * s, GraphicsUnit.Pixel);
+            TextRenderer.DrawText(g, names[i], font, Rectangle.Round(area), active ? global::Ui.OnAccent : Theme.Ink,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (Data.ContainsKey("status")) modes.Add((area, names[i]));
+        }
+        y += 84 * s + gap;
+
         // The three battery sources side by side; the one in use has the accent border.
         var list = new[] { ("pc", "psoc", "PC Bluetooth"), ("phone", "msoc", "Phone (backup)"), ("ups", "usoc", "UPS estimate") };
         float sw = (width - 2 * gap) / 3;
@@ -147,7 +176,7 @@ class Board : Panel
         }
         y += 76 * s + gap;
 
-        var rows = new[] { ("freq", "Frequency"), ("temp", "UPS temperature"), ("btemp", "Battery temperature"), ("bdiff", "Cell difference"), ("brem", "Remaining capacity") };
+        var rows = new[] { ("line", "Input source (estimate)"), ("linestat", "Last minute"), ("freq", "Frequency"), ("temp", "UPS temperature"), ("btemp", "Battery temperature"), ("bdiff", "Cell difference"), ("brem", "Remaining capacity") };
         Card(new RectangleF(x0, y, width, rows.Length * 26 * s + 16 * s));
         for (int i = 0; i < rows.Length; i++)
         {

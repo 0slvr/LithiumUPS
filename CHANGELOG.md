@@ -1,6 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+- v38: UPS options on the phone. Not built or tested.
+- v37: stricter safety and an event log. Not built or tested.
+- v36: UPS control locked for unidentified models; QS status fallback. Not built or tested.
+- v35: serial (COM) Megatec UPSes and other battery voltages. Not built or tested.
+- v34: the no-Bluetooth estimate learns from the BMS. Not built or tested.
+- v33: smarter battery percentage without Bluetooth. Not built or tested.
+- v32: redesigned Windows UI (same rows and switches everywhere, dark scroll bar, settings inside the window), mode buttons on Home. Not built or tested.
+- v31: input source estimate (grid or generator) from voltage and frequency, teachable. Not built or tested.
 - Project structure, plan and UPS prototype.
 - UI-only Windows and Android apps; automatic unzip and release workflow.
 - Live UPS readings on Windows, LAN viewer on Android (untested).

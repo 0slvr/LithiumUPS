@@ -20,81 +20,8 @@ static class Program
     }
 }
 
-static class Ups
+static partial class Ups
 {
-    // Megatec/Q1 over USB HID. Read-only.
-    static readonly object Gate = new();
-
-    // Only: "Q" beeper toggle, "T" 10 s battery test, "CT" cancel test.
-    public static void Send(string command)
-    {
-        lock (Gate)
-        {
-            var dev = DeviceList.Local.GetHidDeviceOrNull(0x0665, 0x5161) ?? throw new IOException("UPS not found");
-            using var s = dev.Open();
-            s.WriteTimeout = 1500;
-            var data = new byte[dev.GetMaxOutputReportLength()];
-            Encoding.ASCII.GetBytes(command + "\r").CopyTo(data, 1);
-            s.Write(data);
-        }
-    }
-
-    // Read-only queries (Voltronic/Megatec). None of them changes a setting.
-    public static string Query(string command)
-    {
-        lock (Gate)
-        {
-            try
-            {
-                var dev = DeviceList.Local.GetHidDeviceOrNull(0x0665, 0x5161);
-                if (dev == null) return "UPS not found";
-                using var s = dev.Open();
-                s.ReadTimeout = s.WriteTimeout = 1500;
-                var cmd = new byte[dev.GetMaxOutputReportLength()];
-                Encoding.ASCII.GetBytes(command + "\r").CopyTo(cmd, 1);
-                s.Write(cmd);
-                var text = new StringBuilder();
-                var buf = new byte[dev.GetMaxInputReportLength()];
-                for (int i = 0; i < 40; i++)
-                {
-                    int n = s.Read(buf, 0, buf.Length);
-                    for (int j = 1; j < n; j++)
-                    {
-                        if (buf[j] == 13) return text.ToString();
-                        if (buf[j] >= 32 && buf[j] <= 126) text.Append((char)buf[j]);
-                    }
-                }
-                return text.ToString();
-            }
-            catch (Exception e) { return e.Message; }
-        }
-    }
-
-    public static Dictionary<string, string>? Read() { lock (Gate) return ReadOnce(); }
-
-    static Dictionary<string, string>? ReadOnce()
-    {
-        var dev = DeviceList.Local.GetHidDeviceOrNull(0x0665, 0x5161);
-        if (dev == null) return null;
-        using var s = dev.Open();
-        s.ReadTimeout = s.WriteTimeout = 1500;
-        var cmd = new byte[dev.GetMaxOutputReportLength()];
-        Encoding.ASCII.GetBytes("Q1\r").CopyTo(cmd, 1);
-        s.Write(cmd);
-        var text = new StringBuilder();
-        var buf = new byte[dev.GetMaxInputReportLength()];
-        for (int i = 0; i < 20; i++)
-        {
-            int n = s.Read(buf, 0, buf.Length);
-            for (int j = 1; j < n; j++)
-            {
-                if (buf[j] == 13) return Parse(text.ToString());
-                if (buf[j] >= 32 && buf[j] <= 126) text.Append((char)buf[j]);
-            }
-        }
-        return null;
-    }
-
     static Dictionary<string, string>? Parse(string raw)
     {
         int at = raw.IndexOf('(');
@@ -103,7 +30,12 @@ static class Ups
         if (p.Length < 8 || p[7].Length < 8) return null;
         var c = CultureInfo.InvariantCulture;
         if (!double.TryParse(p[5], NumberStyles.Float, c, out var bv)) return null;
-        if (bv < 5) bv *= 12; // per-cell value; 24 V bank (QRI reports 024.0)
+        double bank = nominal > 0 ? nominal : 24; // 24 V when the UPS does not say
+        // A damaged reply must not show as a reading.
+        bool Within(string t, double max) => double.TryParse(t, NumberStyles.Float, c, out var x) && x >= 0 && x <= max;
+        if (!Within(p[0], 320) || !Within(p[2], 320) || !Within(p[3], 200) || !Within(p[4], 80)) return null;
+        if (p[7].Take(8).Any(x => x is not ('0' or '1'))) return null;
+        if (bv < 5) bv *= bank / 2; // per-cell value
         var b = p[7];
         var status = b[0] == '1' ? "On battery" : "On mains";
         if (b[1] == '1') status += ", LOW BATTERY";
@@ -112,6 +44,7 @@ static class Ups
         {
             ["in"] = p[0] + " V", ["out"] = p[2] + " V", ["load"] = p[3].TrimStart('0').PadLeft(1, '0') + " %",
             ["freq"] = p[4] + " Hz", ["temp"] = p[6] + " °C", ["status"] = status,
+            ["bnom"] = bank.ToString(c), ["watts"] = (watts > 0 ? watts : 800).ToString(c),
             ["flags"] = b, ["batt"] = bv.ToString("0.00", c) + " V"
         };
     }
@@ -123,7 +56,10 @@ partial class MainForm : Form
     readonly Label footer = new() { AutoSize = true };
     volatile string json = "{}";
     readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "LithiumUPS", Visible = true };
-    readonly FlowLayoutPanel options = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(20, 8, 20, 20), Visible = false };
+    readonly Page options = new() { Visible = false };
+    Form? page;
+    DateTime lastMode;
+    string mode = "";
     string flags = "";
     DateTime lastLog;
     bool exiting, startHidden, started;
@@ -135,7 +71,7 @@ partial class MainForm : Form
 
     Button Action(string text, EventHandler click)
     {
-        var b = new Button { Text = text, AutoSize = true, MinimumSize = new Size(160, 48), Margin = new Padding(0, 0, 8, 8) };
+        var b = new Btn { Text = text, Size = new Size(170, 42), Margin = new Padding(0, 0, 8, 8) };
         b.Click += click;
         return b;
     }
@@ -149,7 +85,7 @@ partial class MainForm : Form
 
     void Section(string title, params Control[] items)
     {
-        options.Controls.Add(new Label { Text = title, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 12, 0, 6) });
+        options.Heading(title);
         var row = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(640, 0) };
         row.Controls.AddRange(items);
         options.Controls.Add(row);
@@ -168,19 +104,20 @@ partial class MainForm : Form
             MessageBox.Show(report + "\n\nCopied to clipboard", "LithiumUPS");
         });
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-        var auto = new CheckBox { Text = "Start with Windows", AutoSize = true, MinimumSize = new Size(0, 44), Checked = key.GetValue("LithiumUPS") != null };
-        auto.CheckedChanged += (_, _) =>
+        var auto = new Toggle { On = key.GetValue("LithiumUPS") != null };
+        auto.Click += (_, _) =>
         {
+            auto.On = !auto.On;
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-            if (auto.Checked) k.SetValue("LithiumUPS", StartCommand);
+            if (auto.On) k.SetValue("LithiumUPS", StartCommand);
             else k.DeleteValue("LithiumUPS", false);
         };
         // Also updates an older entry (moved file, or one that opened the window at boot).
-        if (auto.Checked) key.SetValue("LithiumUPS", StartCommand);
-        var number = new CheckBox { Text = "Show percentage inside tray icon", AutoSize = true, MinimumSize = new Size(0, 44), Checked = showPercent };
-        number.CheckedChanged += (_, _) =>
+        if (auto.On) key.SetValue("LithiumUPS", StartCommand);
+        var number = new Toggle { On = showPercent };
+        number.Click += (_, _) =>
         {
-            showPercent = number.Checked;
+            showPercent = number.On = !number.On;
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
             k.SetValue("ShowPercent", showPercent ? 1 : 0);
             trayState = ""; // redraw on the next poll
@@ -192,12 +129,13 @@ partial class MainForm : Form
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
             k.SetValue("Mac", mac.Text.Trim());
         };
-        Section("General", auto, number);
+        options.Heading("General");
+        options.Controls.Add(new Row("Start with Windows", auto));
+        options.Controls.Add(new Row("Show percentage inside tray icon", number));
         Section("Battery Bluetooth (found automatically)", mac, Action("Search again", (_, _) => mac.Text = ""));
         Section("UPS", UpsButton("Toggle beeper", "Q"), UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"), probe);
-        Section("Settings",
-            Action("UPS settings", (_, _) => { using var form = new SettingsForm(); Theme.Apply(form); form.ShowDialog(this); }),
-            Action("PC settings", (_, _) => { using var form = new PcSettingsForm(); Theme.Apply(form); form.ShowDialog(this); Text = Title(); }));
+        Section("Input source (teach while it is running)", Teach("Grid"), Teach("Generator"),
+            Action("Forget", (_, _) => SourceDetector.Forget()));
         Section("Phone connection", footer);
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open", null, (_, _) => Restore());
@@ -269,6 +207,7 @@ partial class MainForm : Form
             ? "UPS estimate" + (soc == null ? " —" : $": about {soc:0}%")
             : "External battery: " + (soc == null ? "—" : $"{soc:0}%") + (charging ? " - charging" : "");
         tip += "\n" + (ups == null ? "UPS not connected" : onBattery ? "On battery" : "On mains");
+        if (ups != null && ups.TryGetValue("line", out var source)) tip += " | " + source;
         if (low) tip += " | Battery low";
         if (fault) tip += " | Fault";
         if (bypass) tip += " | Bypass";
@@ -428,7 +367,17 @@ partial class MainForm : Form
 
     void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
 
-    void Alert(string text) => tray.ShowBalloonTip(5000, "LithiumUPS", text, ToolTipIcon.Warning);
+    // Shows the alert and keeps it in events.csv.
+    void Alert(string text)
+    {
+        tray.ShowBalloonTip(5000, "LithiumUPS", text, ToolTipIcon.Warning);
+        try
+        {
+            Directory.CreateDirectory(DataFolder);
+            File.AppendAllText(Path.Combine(DataFolder, "events.csv"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss},{text}\n");
+        }
+        catch (Exception) { } // the log must never stop monitoring
+    }
 
     DateTime lastPoint, lastDraw;
 
@@ -474,19 +423,83 @@ partial class MainForm : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)!;
         tray.Icon = Icon;
         board = new Board { Dock = DockStyle.Fill };
-        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
-        foreach (var (name, home) in new[] { ("Home", true), ("Settings", false) })
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
+        var items = new List<Btn>();
+        foreach (var name in new[] { "Home", "UPS", "PC", "Settings" })
         {
-            var item = new Button { Text = name, Width = 164, Height = 52, TextAlign = ContentAlignment.MiddleLeft, Tag = "nav" };
-            item.Click += (_, _) => { board.Visible = home; options.Visible = !home; };
+            var item = new Btn { Text = name, Size = new Size(164, 40), Nav = true, Selected = name == "Home", Margin = new Padding(0, 0, 0, 4) };
+            item.Click += (_, _) =>
+            {
+                items.ForEach(i => { i.Selected = i == item; i.Invalidate(); });
+                Open(name);
+            };
+            items.Add(item);
             nav.Controls.Add(item);
         }
+        board.ModeClicked += async m => await SetMode(m);
         Controls.Add(board);
         Controls.Add(options);
         Controls.Add(nav);
         Setup();
         Theme.Apply(this);
         Shown += (_, _) => Start();
+    }
+
+    // UPS and PC settings open inside the window, not as separate dialogs.
+    void Open(string name)
+    {
+        page?.Dispose();
+        page = null;
+        board.Visible = name == "Home";
+        options.Visible = name == "Settings";
+        if (name == "PC")
+        {
+            var pc = new PcSettingsForm();
+            pc.Saved += () => Text = Title();
+            page = pc;
+        }
+        else if (name == "UPS") page = new SettingsForm();
+        if (page == null) return;
+        page.TopLevel = false;
+        page.FormBorderStyle = FormBorderStyle.None;
+        page.Dock = DockStyle.Fill;
+        Controls.Add(page);
+        Theme.Apply(page);
+        page.BringToFront();
+        page.Show();
+    }
+
+    // Reads which operating mode is enabled. "" means unknown.
+    static string ReadMode()
+    {
+        var f = Ups.Query("QFLAG");
+        int split = f.IndexOf('D');
+        if (!f.StartsWith("(E") || split < 2) return "";
+        var on = f[2..split];
+        return on.Contains('v') ? "Converter" : on.Contains('e') ? "ECO" : "Normal";
+    }
+
+    async Task SetMode(string wanted)
+    {
+        if (wanted == mode) return;
+        var warning = wanted switch
+        {
+            "ECO" => "Output comes straight from the input.",
+            "Converter" => "Output frequency is fixed. The UPS may accept this only in standby.",
+            _ => "The inverter feeds the output."
+        };
+        if (MessageBox.Show($"Switch to {wanted} mode?\n{warning}", "LithiumUPS", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        var commands = wanted == "ECO" ? new[] { "PDV", "PEE" } : wanted == "Converter" ? new[] { "PDE", "PEV" } : new[] { "PDE", "PDV" };
+        var (reply, now) = await Task.Run(() =>
+        {
+            var last = "";
+            foreach (var c in commands) last = Ups.Query(c);
+            return (last, ReadMode());
+        });
+        mode = now;
+        lastMode = DateTime.UtcNow;
+        if (now != wanted) MessageBox.Show("The UPS did not change mode. Reply: " + reply);
     }
 
     static string Title()
@@ -521,6 +534,10 @@ partial class MainForm : Form
     }
 
     readonly ShutdownGuard guard = new();
+    readonly SourceDetector line = new();
+
+    Button Teach(string name) => Action("This is " + name.ToLowerInvariant(), (_, _) =>
+        MessageBox.Show(line.Learn(name) ? name + " saved" : "Wait for one minute of steady input, then try again", "LithiumUPS"));
 
     async Task Poll()
     {
@@ -531,6 +548,19 @@ partial class MainForm : Form
             if (IsDisposed) return;
             var battery = FreshBms();
             var sources = Sources(data);
+            if (line.Add(data)) Alert("Now on " + line.Source.ToLowerInvariant());
+            if (data != null && line.Source != "")
+            {
+                data["line"] = line.Source;
+                if (line.Stats != "") data["linestat"] = line.Stats;
+            }
+            if (data != null && DateTime.UtcNow - lastMode > TimeSpan.FromSeconds(10))
+            {
+                mode = await Task.Run(ReadMode);
+                lastMode = DateTime.UtcNow;
+                if (IsDisposed) return;
+            }
+            if (data != null && mode != "") data["mode"] = mode;
             var previous = board.Data;
             board.Data = (data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value);
             Track(data);
@@ -669,6 +699,8 @@ partial class MainForm : Form
     // PC Bluetooth first, then the phone. Never mix the two.
     Dictionary<string, string> FreshBms() => PcFresh ? pcBms : PhoneFresh ? phoneBms : new();
 
+    SocEstimator? soc;
+
     // Each source's percentage, kept apart so the user can compare them.
     // The UPS estimate never goes into bsoc, so it cannot trigger alerts or PC shutdown.
     Dictionary<string, string> Sources(Dictionary<string, string>? ups)
@@ -676,21 +708,9 @@ partial class MainForm : Form
         var s = new Dictionary<string, string>();
         if (PcFresh && pcBms.TryGetValue("bsoc", out var pc)) s["psoc"] = pc;
         if (PhoneFresh && phoneBms.TryGetValue("bsoc", out var phone)) s["msoc"] = phone;
-        if (ups != null && Estimate(ups["batt"]) is int e) s["usoc"] = e + " %";
+        if (ups != null && (soc ??= new SocEstimator(DataFolder)).Update(ups, FreshBms()) is int e) s["usoc"] = e + " %";
         s["bsrc"] = s.ContainsKey("psoc") ? "pc" : s.ContainsKey("msoc") ? "phone" : s.ContainsKey("usoc") ? "ups" : "";
         return s;
-    }
-
-    // Rough LiFePO4 8S (24 V) curve. Reads high while charging.
-    static int? Estimate(string text)
-    {
-        if (!double.TryParse(text.Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || v < 18 || v > 31) return null;
-        var curve = new (double V, double P)[] { (24, 0), (25.6, 17), (26, 30), (26.4, 70), (26.8, 95), (27.2, 100) };
-        if (v <= curve[0].V) return 0;
-        for (int i = 1; i < curve.Length; i++)
-            if (v <= curve[i].V)
-                return (int)Math.Round(curve[i - 1].P + (v - curve[i - 1].V) / (curve[i].V - curve[i - 1].V) * (curve[i].P - curve[i - 1].P));
-        return 100;
     }
 
     // "/" returns readings; "/cmd?c=T&pin=123456" sends an allowed command.
@@ -698,6 +718,7 @@ partial class MainForm : Form
     {
         var parts = request.Split(' ');
         if (parts.Length > 1 && parts[1].StartsWith("/bms?")) return ReceiveBms(parts[1][5..]);
+        if (parts.Length > 1 && (parts[1].StartsWith("/opt?") || parts[1].StartsWith("/set?"))) return PhoneOptions(parts[1]);
         if (parts.Length < 2 || !parts[1].StartsWith("/cmd?")) return json;
         var q = Query(parts[1][5..]);
         var c = q.GetValueOrDefault("c");
@@ -705,6 +726,36 @@ partial class MainForm : Form
             return "{\"result\":\"rejected: check PIN\"}";
         try { Ups.Send(c); return "{\"result\":\"sent\"}"; }
         catch (Exception) { return "{\"result\":\"UPS error\"}"; }
+    }
+
+    // Options the phone may change: alarms and start behaviour. Output settings stay on the PC.
+    const string PhoneCodes = "ABPRCDL";
+
+    // "/opt?pin=" lists them with their state; "/set?c=PEA&pin=" turns one on (PE) or off (PD).
+    string PhoneOptions(string url)
+    {
+        var q = Query(url[5..]);
+        if (!PinOk(q.GetValueOrDefault("pin"))) return "{\"result\":\"rejected: check PIN\"}";
+        if (url.StartsWith("/set?"))
+        {
+            var c = q.GetValueOrDefault("c") ?? "";
+            if (c.Length != 3 || c[..2] is not ("PE" or "PD") || !PhoneCodes.Contains(c[2]))
+                return "{\"result\":\"not allowed from the phone\"}";
+            var reply = Ups.Query(c);
+            return JsonSerializer.Serialize(new { result = reply.Contains("ACK") ? "done" : "rejected: " + reply });
+        }
+        // QFLAG reply: "(E<enabled>D<disabled>".
+        var flags = Ups.Query("QFLAG");
+        int split = flags.IndexOf('D');
+        if (!flags.StartsWith("(E") || split < 0) return "{\"result\":\"UPS settings not available\"}";
+        var options = new Dictionary<string, bool>();
+        foreach (var code in PhoneCodes)
+        {
+            char letter = char.ToLowerInvariant(code);
+            if (flags[2..split].Contains(letter)) options[code.ToString()] = true;
+            else if (flags[(split + 1)..].Contains(letter)) options[code.ToString()] = false;
+        }
+        return JsonSerializer.Serialize(new { result = "ok", options });
     }
 
     async Task Serve()

@@ -33,26 +33,25 @@ class SettingsForm : Form
         ("QBYF", "Bypass frequency", "PSF", "PGF", "00.0", 40, 70),
     };
 
-    readonly FlowLayoutPanel list = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(16) };
+    readonly Page list = new();
 
     public SettingsForm()
     {
         Text = "UPS settings";
-        ClientSize = new Size(640, 640);
-        StartPosition = FormStartPosition.CenterParent;
-        BackColor = Color.FromArgb(18, 24, 38);
-        ForeColor = Color.White;
-        Font = new Font("Segoe UI", 10);
+        Font = new Font("Segoe UI Variable Text", 10);
         Controls.Add(list);
-        Shown += async (_, _) => await Reload();
+        Load += async (_, _) => await Reload();
     }
 
-    static Button Flat(string text)
+    static FlowLayoutPanel Inline(params Control[] items)
     {
-        var b = new Button { Text = text, AutoSize = true, MinimumSize = new Size(72, 44), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235), ForeColor = Color.White };
-        b.FlatAppearance.BorderSize = 0;
-        return b;
+        var p = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
+        p.Controls.AddRange(items);
+        p.Size = p.PreferredSize;
+        return p;
     }
+
+    static Btn Set() => new() { Text = "Set", Size = new Size(72, 36), MinimumSize = new Size(72, 36) };
 
     async Task Reload()
     {
@@ -60,6 +59,7 @@ class SettingsForm : Form
         var replies = await Task.Run(() => new[] { "QFLAG", "QBV" }.Concat(Limits.Select(l => l.Query)).ToDictionary(q => q, q => Ups.Query(q)));
         if (IsDisposed) return;
         list.Controls.Clear();
+        list.Heading("Options");
 
         var flags = replies["QFLAG"];
         int split = flags.IndexOf('D');
@@ -71,13 +71,9 @@ class SettingsForm : Form
                 char letter = char.ToLowerInvariant(code);
                 bool on = flags[2..split].Contains(letter);
                 bool listed = on || flags[(split + 1)..].Contains(letter);
-                var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-                row.Controls.Add(new Label { Text = listed ? name : name + " (not reported)", Width = 360, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
-                var button = Flat(on ? "On" : "Off");
-                if (!on) button.BackColor = Color.FromArgb(55, 65, 81);
-                button.Click += async (_, _) => await Apply(name, warning, (on ? "PD" : "PE") + code);
-                row.Controls.Add(button);
-                list.Controls.Add(row);
+                var toggle = new Toggle { On = on };
+                toggle.Click += async (_, _) => await Apply(name, warning, (on ? "PD" : "PE") + code);
+                list.Controls.Add(new Row(name, toggle, listed ? warning : "Not reported by the UPS"));
             }
 
         foreach (var limit in Limits)
@@ -86,12 +82,11 @@ class SettingsForm : Form
             var p = replies[limit.Query].TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var c = CultureInfo.InvariantCulture;
             if (p.Length != 2 || !decimal.TryParse(p[0], NumberStyles.Number, c, out var max) || !decimal.TryParse(p[1], NumberStyles.Number, c, out var min)) continue;
-            list.Controls.Add(new Label { AutoSize = true, Text = limit.Name, Margin = new Padding(3, 14, 3, 3) });
-            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            var parts = new List<Control>();
             void Edit(string title, decimal value, string command)
             {
                 var box = new NumericUpDown { Width = 90, Minimum = 0, Maximum = 999, DecimalPlaces = limit.Format.Contains('.') ? 1 : 0, Value = Math.Clamp(value, 0, 999) };
-                var save = Flat("Set");
+                var save = Set();
                 save.Click += async (_, _) =>
                 {
                     bool isMin = command == limit.Min;
@@ -102,13 +97,14 @@ class SettingsForm : Form
                     }
                     await Apply($"{limit.Name}: {box.Value}", "Check the value; it affects equipment protection.", command + box.Value.ToString(limit.Format, c));
                 };
-                row.Controls.Add(new Label { Text = title, AutoSize = true, Margin = new Padding(8, 8, 3, 3) });
-                row.Controls.Add(box);
-                row.Controls.Add(save);
+                parts.Add(new Label { Text = title, AutoSize = true, Margin = new Padding(8, 10, 3, 3) });
+                parts.Add(box);
+                parts.Add(save);
+                box.Margin = new Padding(3, 7, 3, 3);
             }
             Edit("Min", min, limit.Min);
             Edit("Max", max, limit.Max);
-            list.Controls.Add(row);
+            list.Controls.Add(new Row(limit.Name, Inline(parts.ToArray())));
         }
         // QBV reply: "(voltage count groups percent minutes".
         var qbv = replies["QBV"].TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -116,20 +112,17 @@ class SettingsForm : Form
         {
             void Battery(string name, int value, int max, Func<int, string> command)
             {
-                var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-                row.Controls.Add(new Label { Text = name, Width = 250, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
                 var box = new NumericUpDown { Width = 80, Minimum = 1, Maximum = max, Value = Math.Clamp(value, 1, max) };
-                var save = Flat("Set");
+                box.Margin = new Padding(3, 7, 3, 3);
+                var save = Set();
                 save.Click += async (_, _) => await Apply($"{name}: {box.Value}", "Changes charge and runtime estimates. Your 24 V unit = 2 batteries.", command((int)box.Value));
-                row.Controls.Add(box);
-                row.Controls.Add(save);
-                list.Controls.Add(row);
+                list.Controls.Add(new Row(name, Inline(box, save)));
             }
             Battery("Batteries in series", count, 9, n => "BATN" + n);
             Battery("Parallel groups", groups, 99, n => "BATGN" + n.ToString("00"));
         }
 
-        var defaults = Flat("Defaults");
+        var defaults = new Btn { Text = "Restore defaults", Width = 180, Margin = new Padding(0, 12, 0, 0) };
         defaults.Click += async (_, _) => await Apply("Defaults", "Restores all options and limits. Works only in Standby mode.", "PF");
         list.Controls.Add(defaults);
         list.Enabled = true;

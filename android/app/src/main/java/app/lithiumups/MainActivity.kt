@@ -35,7 +35,7 @@ class MainActivity : Activity() {
     @Volatile private var ip = ""
     private val fields = listOf(
         "in" to "Input", "out" to "Output", "load" to "Load", "freq" to "Frequency",
-        "temp" to "UPS temperature", "batt" to "UPS battery", "status" to "Status",
+        "temp" to "UPS temperature", "batt" to "UPS battery", "status" to "Status", "line" to "Input source (estimate)",
         "bsoc" to "Charge", "bvolt" to "BMS voltage", "bcur" to "Current", "bdiff" to "Cell difference",
         "btemp" to "Battery temperature", "brem" to "Remaining")
 
@@ -212,6 +212,40 @@ class MainActivity : Activity() {
                             } catch (e: Exception) { toast("Connection failed") }
                         }
                     }.show()
+            }
+        }
+
+        // UPS options; the PC decides what the phone may change.
+        fun request(path: String, done: (JSONObject) -> Unit) {
+            val code = pin.text.toString().trim()
+            prefs.edit().putString("pin", code).apply()
+            thread {
+                try {
+                    val c = URL("http://$ip:8765/$path&pin=$code").openConnection() as HttpURLConnection
+                    c.connectTimeout = 3000; c.readTimeout = 8000
+                    val reply = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    runOnUiThread { if (!isFinishing) done(reply) }
+                } catch (e: Exception) { toast("Connection failed") }
+            }
+        }
+        val names = mapOf("A" to "Buzzer", "B" to "Alarm on battery", "P" to "Alarm on bypass",
+            "R" to "Auto restart", "C" to "Cold start", "D" to "Battery check", "L" to "Site fault detection")
+        button(pinBox, "UPS options", accent) {
+            request("opt?") { reply ->
+                val options = reply.optJSONObject("options")
+                if (options == null) toast(reply.optString("result"))
+                else {
+                    val codes = options.keys().asSequence().toList()
+                    val rows = codes.map { "${names[it] ?: it}: ${if (options.getBoolean(it)) "On" else "Off"}" }.toTypedArray()
+                    AlertDialog.Builder(this).setTitle("UPS options").setItems(rows) { _, i ->
+                        val on = options.getBoolean(codes[i])
+                        AlertDialog.Builder(this).setMessage("Turn ${if (on) "off" else "on"} ${names[codes[i]]}?")
+                            .setNegativeButton("No", null)
+                            .setPositiveButton("Yes") { _, _ ->
+                                request("set?c=${if (on) "PD" else "PE"}${codes[i]}") { toast(it.optString("result")) }
+                            }.show()
+                    }.setNegativeButton("Close", null).show()
+                }
             }
         }
 

@@ -38,6 +38,14 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v38 (not built or tested): phone can change UPS alarm/start options (/opt, /set, PIN). Test one at a time and check in ViewPower.
+- v37 (not built or tested): command allowlist, control only for PI00/PI01, 10 s test refused on battery/low, damaged replies dropped, events.csv. Test beeper, 10 s test, a power cut.
+- v36 (not built or tested): control locked unless QPI replies (PI..; QS fallback for status. Test: beeper and 10 s test still work on the owner unit.
+- v35 (not built or tested): Ups.cs supports Megatec/Q1 over USB HID and COM ports, any battery bank (F command). Test the USB unit first, then a serial UPS.
+- v34 (not built or tested): the estimate follows the BMS when connected and learns capacity and charger power. Test: a 10+ % discharge and a charge with Bluetooth, then turn it off and compare.
+- v33 (not built or tested): SocEstimator.cs estimates percentage without Bluetooth (load counting + voltage, learns capacity). Test: stay on mains until 100%, then a cut; compare with JK app.
+- v32 (not built or tested): new Windows UI and Normal/ECO/Converter buttons. Test each page; mode commands not verified on the device.
+- v31 (not built or tested): SourceDetector.cs estimates grid/generator. Owner: teach both sources, then check across real changeovers. Never used for shutdown or commands.
 - v30 (not built or tested): owner ran v29 on the PC; it showed Bypass in amber on mains. Now shows charging. PC Bluetooth showed no data in that photo (cause unknown).
 - v29 (not built or tested): auto Bluetooth discovery, charging = mains present (owner request), unified battery states, touch (PC) and mouse/keyboard (Android). Test: empty MAC with JK app closed on both devices; mains on/off at 100%.
 - v26 (not built or tested): new Windows 11 style tray battery. Test: light/dark taskbar, percentage on/off; with and without BMS: mains, charging, on battery, low, fault, bypass, UPS unplugged. Bypass flag bit not verified on the device.
@@ -85,3 +93,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v27: English UI, Windows 11 layout, calmer cell alert (not built) | build and test |
 | 2026-12-31 | v28: battery source priority and comparison (not built) | build, test each source |
 | 2026-12-31 | v29: auto discovery, charging state, UI (not built) | build and test |
+| 2026-12-31 | v31: grid/generator detection (not built) | build, teach and test |
