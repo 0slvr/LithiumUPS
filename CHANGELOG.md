@@ -20,3 +20,6 @@
 - v16: Windows 11 style tray battery icon, right-to-left chart title. Not built.
 - v16 tested by the owner: works.
 - v17: Windows "Probe" button: read-only UPS queries, copied to the clipboard. Not built.
+- v18: fixed the Probe button crash (the app now starts in STA mode, needed for the clipboard). Not built.
+- v19: tray icon reacts faster (0.5 s poll, charging bolt clears on UPS mains loss); richer tooltip. Not built.
+- v20: tray icon shows the percentage, coloured by state (red under 20); one click opens the app. Not built.

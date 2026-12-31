@@ -5,8 +5,15 @@ using System.Text;
 using System.Text.Json;
 using HidSharp;
 
-ApplicationConfiguration.Initialize();
-Application.Run(new MainForm());
+static class Program
+{
+    [STAThread] // needed for the clipboard
+    static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+        Application.Run(new MainForm());
+    }
+}
 
 static class Ups
 {
@@ -176,7 +183,7 @@ class MainForm : Form
         menu.Items.Add("Open | فتح", null, (_, _) => Restore());
         menu.Items.Add("Exit | خروج", null, (_, _) => { exiting = true; Close(); });
         tray.ContextMenuStrip = menu;
-        tray.DoubleClick += (_, _) => Restore();
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Restore(); };
         FormClosing += (_, e) =>
         {
             if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
@@ -206,44 +213,53 @@ class MainForm : Form
     string trayState = "";
     IntPtr trayHandle;
 
-    // Battery icon next to the clock: percentage, level, and a bolt while charging.
-    void UpdateTray(Dictionary<string, string> b)
+    // Battery icon next to the clock: percentage and state colour.
+    void UpdateTray(Dictionary<string, string> b, Dictionary<string, string>? ups)
     {
         var c = CultureInfo.InvariantCulture;
         float? Num(string k) => b.TryGetValue(k, out var v) && float.TryParse(v.Split(' ')[0], NumberStyles.Float, c, out var x) ? x : null;
         var soc = Num("bsoc");
-        bool charging = Num("bcur") > 0.05f; // JK current is positive while charging
-        tray.Text = soc == null ? "LithiumUPS: لا توجد بيانات بطارية"
-            : $"LithiumUPS: {soc:0}%{(charging ? " - تشحن" : "")}";
-        var state = $"{soc:0}|{charging}";
+        string? status = null;
+        ups?.TryGetValue("status", out status);
+        bool onBattery = status?.StartsWith("On battery") == true;
+        // The UPS reports a mains cut before the BMS current catches up.
+        bool charging = !onBattery && Num("bcur") > 0.05f;
+        var tip = "البطارية: " + (soc == null ? "—" : $"{soc:0}%") + (charging ? " - تشحن" : "");
+        tip += "\n" + (ups == null ? "UPS —" : onBattery ? "على البطارية" : "على الكهرباء");
+        if (ups != null) tip += $"\nIn {ups["in"]} | Load {ups["load"]}";
+        if (b.TryGetValue("bcur", out var current)) tip += "\nCurrent " + current;
+        if (b.TryGetValue("brem", out var left)) tip += " | " + left;
+        tray.Text = tip.Length > 127 ? tip[..127] : tip;
+        var state = $"{soc:0}|{charging}|{onBattery}";
         if (state == trayState) return;
         trayState = state;
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
-            // Windows 11 style: thin monochrome outline, level fill, bolt while charging.
+            // Filled battery with the percentage inside; the colour shows the state.
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             using var light = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            var ink = light?.GetValue("SystemUsesLightTheme") is 1 ? Color.Black : Color.White;
-            using var pen = new Pen(ink, 2);
-            using var brush = new SolidBrush(soc <= 20 ? Color.OrangeRed : ink);
+            bool lightBar = light?.GetValue("SystemUsesLightTheme") is 1;
+            var fill = soc == null ? Color.Gray
+                : soc < 20 ? Color.FromArgb(220, 38, 38)
+                : charging ? Color.FromArgb(34, 197, 94)
+                : onBattery ? Color.FromArgb(245, 158, 11)
+                : lightBar ? Color.FromArgb(31, 41, 55) : Color.White;
+            using var brush = new SolidBrush(fill);
             using var body = new System.Drawing.Drawing2D.GraphicsPath();
-            body.AddArc(1, 8, 6, 6, 180, 90);
-            body.AddArc(21, 8, 6, 6, 270, 90);
-            body.AddArc(21, 18, 6, 6, 0, 90);
-            body.AddArc(1, 18, 6, 6, 90, 90);
+            body.AddArc(0, 5, 8, 8, 180, 90);
+            body.AddArc(21, 5, 8, 8, 270, 90);
+            body.AddArc(21, 19, 8, 8, 0, 90);
+            body.AddArc(0, 19, 8, 8, 90, 90);
             body.CloseFigure();
-            g.DrawPath(pen, body);
-            g.FillRectangle(brush, 29, 13, 2, 6);
-            g.FillRectangle(brush, 4, 11, 20 * Math.Clamp(soc ?? 0, 0, 100) / 100, 10);
-            if (charging)
-            {
-                var bolt = new PointF[] { new(18, 3), new(7, 18), new(13, 18), new(10, 29), new(22, 13), new(16, 13) };
-                using var edge = new Pen(ink == Color.White ? Color.Black : Color.White, 3);
-                g.DrawPolygon(edge, bolt);
-                using var solid = new SolidBrush(ink);
-                g.FillPolygon(solid, bolt);
-            }
+            g.FillPath(brush, body);
+            g.FillRectangle(brush, 30, 12, 2, 8);
+            var text = soc == null ? "–" : $"{soc:0}";
+            using var font = new Font("Segoe UI", text.Length > 2 ? 14 : 20, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var ink = new SolidBrush(fill.GetBrightness() > 0.45f ? Color.Black : Color.White);
+            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(text, font, ink, new RectangleF(-3, 5, 35, 23), center);
         }
         var old = trayHandle;
         trayHandle = bmp.GetHicon();
@@ -286,6 +302,8 @@ class MainForm : Form
 
     void Alert(string text) => tray.ShowBalloonTip(5000, "LithiumUPS", text, ToolTipIcon.Warning);
 
+    DateTime lastPoint;
+
     void Track(Dictionary<string, string>? d)
     {
         var now = d?["flags"] ?? "";
@@ -299,8 +317,12 @@ class MainForm : Form
         flags = now;
         var c = CultureInfo.InvariantCulture;
         float Num(string k) => float.TryParse(d[k].Split(' ')[0], NumberStyles.Float, c, out var x) ? x : 0;
-        history.Add((Num("in"), Num("load")));
-        if (history.Count > 1800) history.RemoveAt(0);
+        if (DateTime.UtcNow - lastPoint >= TimeSpan.FromSeconds(2)) // keeps the chart at 1 h
+        {
+            lastPoint = DateTime.UtcNow;
+            history.Add((Num("in"), Num("load")));
+            if (history.Count > 1800) history.RemoveAt(0);
+        }
         chart.Invalidate();
         if (DateTime.Now - lastLog < TimeSpan.FromMinutes(1)) return;
         lastLog = DateTime.Now;
@@ -351,12 +373,12 @@ class MainForm : Form
             board.Data = (data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value);
             board.Invalidate();
             Track(data);
-            UpdateTray(battery);
+            UpdateTray(battery, data);
             TrackBattery(battery);
             json = JsonSerializer.Serialize((data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value));
             var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
             footer.Text = (data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\nPC IP: " + string.Join(" , ", ip);
-            await Task.Delay(2000);
+            await Task.Delay(500);
         }
     }
 

@@ -66,3 +66,6 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | owner: tray icon works; v16 restyled it (not built) | build and test |
 | 2026-12-31 | owner built and tested v16: all OK | optional items: other UPS/BMS models, laptop battery |
 | 2026-12-31 | v17: read-only probe button (not built). ViewPower shows many settings; ECO mode on, capacity reads 0% | owner sends probe output, then map setting commands |
+| 2026-12-31 | owner: v17 Probe crashed (STA); v18 fixes it (not built) | owner sends probe output |
+| 2026-12-31 | v19: faster tray and richer tooltip (not built). Owner wants the native Windows battery (battery saver): needs nut_hid or similar driver | test v19; probe output |
+| 2026-12-31 | v20: numbered, coloured tray icon (not built) | build and test v18-v20 |
