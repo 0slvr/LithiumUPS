@@ -11,3 +11,5 @@
 - Android background alerts (foreground service), untested.
 - JK BMS (JK02_32S) read-only over BLE on the phone, forwarded to the PC; battery alerts. Untested.
 - v9: new dashboards; phone shows BMS directly with connection status. Untested.
+- v10: BMS frame header found anywhere in the stream; phone shows where the BMS connection stopped. Untested.
+- v11: fixed broken line breaks inside strings in Android code (build failed). Not built locally.

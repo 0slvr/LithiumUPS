@@ -56,3 +56,5 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 |---|---|---|
 | 2026-12-31 | Plan, repo structure, release workflow, UI | build and test |
 | 2026-12-31 | UPS reader, LAN server, Android viewer | build, test, rest of list |
+| 2026-12-31 | v10: BMS frame assembly fix, stage-by-step status on phone (not built or tested) | user reports the status text |
+| 2026-12-31 | v11: fixed Android compile error | build, report BMS status text |

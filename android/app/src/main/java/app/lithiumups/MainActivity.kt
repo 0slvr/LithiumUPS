@@ -140,21 +140,16 @@ class MainActivity : Activity() {
                         JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     } catch (e: Exception) { null }
                     runOnUiThread {
-                        for ((key, name) in fields) views[key]?.text = "$name
-${data?.optString(key, "—") ?: "—"}"
+                        for ((key, name) in fields) views[key]?.text = "$name\n${data?.optString(key, "—") ?: "—"}"
                         val b = BmsState.data?.takeIf { System.currentTimeMillis() - it.time < 15000 }
                         if (b != null) {
-                            views["bdiff"]?.text = "فرق الخلايا
-%.3f V".format(java.util.Locale.US, b.diff)
-                            views["btemp"]?.text = "حرارة البطارية
-${b.temp} °C"
-                            views["brem"]?.text = "المتبقي
-%.1f Ah".format(java.util.Locale.US, b.remaining)
+                            views["bdiff"]?.text = "فرق الخلايا\n%.3f V".format(java.util.Locale.US, b.diff)
+                            views["btemp"]?.text = "حرارة البطارية\n${b.temp} °C"
+                            views["brem"]?.text = "المتبقي\n%.1f Ah".format(java.util.Locale.US, b.remaining)
                         }
                         soc.text = if (b != null) "${b.soc}%" else "—"
                         line.text = if (b != null) "%.2f V   |   %.2f A".format(java.util.Locale.US, b.volt, b.amp) else "البطارية"
-                        state.text = listOf(BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("
-")
+                        state.text = listOf(BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n")
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'
