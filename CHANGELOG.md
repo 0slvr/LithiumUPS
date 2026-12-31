@@ -30,3 +30,4 @@
 - v25: one tray icon with the percentage inside it (optional); single instance; quiet start with Windows; LAN server survives bad requests and the PIN lockout expires; phone shows and alerts on PC-read BMS; BMS fault alert on PC; monitoring resumes after phone reboot; history folder menu; date check. Not built or tested.
 - v26: tray battery redrawn in the current Windows 11 style (solid pill, coloured level) with all states, with and without an external battery (BMS). Not built or tested.
 - v27: English only; Windows 11 style window (Home and Settings, follows light/dark); cell difference alert waits for above 0.10 V for 2 minutes. Not built or tested.
+- v28: battery source order PC Bluetooth, phone (off by default), UPS voltage estimate; sources compared on the Home page. Not built or tested.

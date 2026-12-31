@@ -250,20 +250,20 @@ class MainForm : Form
     {
         var c = CultureInfo.InvariantCulture;
         float? Num(string k) => b.TryGetValue(k, out var v) && float.TryParse(v.Split(' ')[0], NumberStyles.Float, c, out var x) ? x : null;
-        var soc = Num("bsoc"); // only a BMS gives a percentage; the UPS alone never does
+        var soc = Num("bsoc") ?? Num("usoc"); // BMS first, else the UPS voltage estimate
         string? status = null, flags = null;
         ups?.TryGetValue("status", out status);
         ups?.TryGetValue("flags", out flags);
         bool onBattery = status?.StartsWith("On battery") == true;
         // The UPS reports a mains cut before the BMS current catches up.
         bool charging = !onBattery && Num("bcur") > 0.05f;
-        bool low = status?.Contains("LOW BATTERY") == true || soc <= 20;
+        bool low = status?.Contains("LOW BATTERY") == true || Num("bsoc") <= 20;
         bool fault = status?.Contains("UPS FAULT") == true || Num("berr") > 0;
         bool bypass = !onBattery && flags?[2] == '1';
         bool test = flags?[5] == '1';
 
-        var tip = b.Count == 0
-            ? "UPS battery" + (ups == null ? " —" : ": " + ups["batt"])
+        var tip = !b.ContainsKey("bsoc")
+            ? "UPS estimate" + (soc == null ? " —" : $": about {soc:0}%")
             : "External battery: " + (soc == null ? "—" : $"{soc:0}%") + (charging ? " - charging" : "");
         tip += "\n" + (ups == null ? "UPS not connected" : onBattery ? "On battery" : "On mains");
         if (low) tip += " | Battery low";
@@ -471,8 +471,8 @@ class MainForm : Form
         showRequest = show;
         startHidden = hidden;
         Text = Title();
-        ClientSize = new Size(920, 640);
-        MinimumSize = new Size(760, 600);
+        ClientSize = new Size(920, 720);
+        MinimumSize = new Size(760, 660);
         Font = new Font("Segoe UI Variable Text", 10);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)!;
         tray.Icon = Icon;
@@ -533,13 +533,14 @@ class MainForm : Form
             try { data = await Task.Run(Ups.Read); } catch (Exception) { }
             if (IsDisposed) return;
             var battery = FreshBms();
-            board.Data = (data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value);
+            var sources = Sources(data);
+            board.Data = (data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value);
             board.Invalidate();
             Track(data);
             guard.Check(data, battery);
-            UpdateTray(battery, data);
+            UpdateTray(battery.Concat(sources).ToDictionary(x => x.Key, x => x.Value), data);
             TrackBattery(battery);
-            json = JsonSerializer.Serialize((data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value));
+            json = JsonSerializer.Serialize((data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value));
             var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
             footer.Text = (data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\nPC IP: " + string.Join(" , ", ip);
             await Task.Delay(500);
@@ -552,19 +553,18 @@ class MainForm : Form
         return k.GetValue("Mac") as string ?? "";
     }
 
-    // Reads the BMS from this PC when the phone is not sending data.
+    // The main battery source. The phone is only a backup.
     async Task PollBms()
     {
         while (!IsDisposed)
         {
             var text = LoadMac().Replace(":", "").Replace("-", "");
-            bool phone = (DateTime.UtcNow - phoneAt).TotalSeconds < 30;
-            if (!phone && text.Length == 12 && ulong.TryParse(text, NumberStyles.HexNumber, null, out var address))
+            if (text.Length == 12 && ulong.TryParse(text, NumberStyles.HexNumber, null, out var address))
             {
                 try
                 {
                     var data = await Task.Run(() => BmsBle.ReadOnce(address));
-                    if (data != null) { bms = data; bmsAt = DateTime.UtcNow; }
+                    if (data != null) { pcBms = data; pcAt = DateTime.UtcNow; }
                 }
                 catch (Exception) { }
             }
@@ -601,8 +601,8 @@ class MainForm : Form
         catch (SocketException) { }
     }
 
-    volatile Dictionary<string, string> bms = new();
-    DateTime bmsAt, phoneAt;
+    volatile Dictionary<string, string> pcBms = new(), phoneBms = new();
+    DateTime pcAt, phoneAt;
 
     static Dictionary<string, string> Query(string text)
     {
@@ -638,12 +638,40 @@ class MainForm : Form
             ("d", "bdiff", " V"), ("t", "btemp", " °C"), ("r", "brem", " Ah"), ("e", "berr", "") })
             if (q.TryGetValue(from, out var value) && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
                 next[to] = value + unit;
-        bmsAt = phoneAt = DateTime.UtcNow;
-        bms = next;
+        phoneAt = DateTime.UtcNow;
+        phoneBms = next;
         return "{}";
     }
 
-    Dictionary<string, string> FreshBms() => (DateTime.UtcNow - bmsAt).TotalSeconds < 15 ? bms : new();
+    bool PcFresh => (DateTime.UtcNow - pcAt).TotalSeconds < 30;
+    bool PhoneFresh => (DateTime.UtcNow - phoneAt).TotalSeconds < 15;
+
+    // PC Bluetooth first, then the phone. Never mix the two.
+    Dictionary<string, string> FreshBms() => PcFresh ? pcBms : PhoneFresh ? phoneBms : new();
+
+    // Each source's percentage, kept apart so the user can compare them.
+    // The UPS estimate never goes into bsoc, so it cannot trigger alerts or PC shutdown.
+    Dictionary<string, string> Sources(Dictionary<string, string>? ups)
+    {
+        var s = new Dictionary<string, string>();
+        if (PcFresh && pcBms.TryGetValue("bsoc", out var pc)) s["psoc"] = pc;
+        if (PhoneFresh && phoneBms.TryGetValue("bsoc", out var phone)) s["msoc"] = phone;
+        if (ups != null && Estimate(ups["batt"]) is int e) s["usoc"] = e + " %";
+        s["bsrc"] = s.ContainsKey("psoc") ? "pc" : s.ContainsKey("msoc") ? "phone" : s.ContainsKey("usoc") ? "ups" : "";
+        return s;
+    }
+
+    // Rough LiFePO4 8S (24 V) curve. Reads high while charging.
+    static int? Estimate(string text)
+    {
+        if (!double.TryParse(text.Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || v < 18 || v > 31) return null;
+        var curve = new (double V, double P)[] { (24, 0), (25.6, 17), (26, 30), (26.4, 70), (26.8, 95), (27.2, 100) };
+        if (v <= curve[0].V) return 0;
+        for (int i = 1; i < curve.Length; i++)
+            if (v <= curve[i].V)
+                return (int)Math.Round(curve[i - 1].P + (v - curve[i - 1].V) / (curve[i].V - curve[i - 1].V) * (curve[i].P - curve[i - 1].P));
+        return 100;
+    }
 
     // "/" returns readings; "/cmd?c=T&pin=123456" sends an allowed command.
     string Handle(string request)

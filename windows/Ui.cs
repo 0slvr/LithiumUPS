@@ -75,14 +75,37 @@ class Board : Panel
 
         Card(new RectangleF(x0, y, width, 104 * s));
         Text(V("status"), 14 * s, Theme.Muted, x0 + 16 * s, y + 12 * s, width - 32 * s);
-        Text(V("bsoc"), 34 * s, Theme.Ink, x0 + 16 * s, y + 34 * s, 160 * s, true);
+        var src = V("bsrc");
+        var main = src == "ups" ? "≈ " + V("usoc") : V("bsoc");
+        Text(main, 34 * s, Theme.Ink, x0 + 16 * s, y + 34 * s, 160 * s, true);
         Text(V("bvolt") + "    " + V("bcur"), 14 * s, Theme.Muted, x0 + 190 * s, y + 52 * s, width - 210 * s);
-        float.TryParse(V("bsoc").Split(' ')[0], out var soc);
+        float.TryParse(V(src == "ups" ? "usoc" : "bsoc").Split(' ')[0], out var soc);
         using var track = new SolidBrush(Theme.Stroke);
         using var level = new SolidBrush(soc <= 20 ? Color.OrangeRed : Theme.Accent);
         g.FillRectangle(track, x0 + 16 * s, y + 88 * s, width - 32 * s, 4 * s);
         g.FillRectangle(level, x0 + 16 * s, y + 88 * s, (width - 32 * s) * Math.Clamp(soc, 0, 100) / 100, 4 * s);
         y += 104 * s + gap;
+
+        // The three battery sources side by side; the one in use has the accent border.
+        var list = new[] { ("pc", "psoc", "PC Bluetooth"), ("phone", "msoc", "Phone (backup)"), ("ups", "usoc", "UPS estimate") };
+        float sw = (width - 2 * gap) / 3;
+        for (int i = 0; i < 3; i++)
+        {
+            var (id, field, name) = list[i];
+            float x = x0 + i * (sw + gap);
+            Card(new RectangleF(x, y, sw, 82 * s));
+            bool used = src == id;
+            if (used) { using var mark = new Pen(Theme.Accent, 2 * s); g.DrawRectangle(mark, x + 3 * s, y + 3 * s, sw - 6 * s, 76 * s); }
+            var note = used ? "In use" : "Not available";
+            if (!used && Percent(V(field)) is float other)
+                note = Percent(V(src == "ups" ? "usoc" : "bsoc")) is float now ? $"{other - now:+0;-0;0}% vs. in use" : "Available";
+            Text(name, 13 * s, Theme.Muted, x + 12 * s, y + 8 * s, sw - 16 * s);
+            Text((id == "ups" && V(field) != "—" ? "≈ " : "") + V(field), 22 * s, Theme.Ink, x + 12 * s, y + 30 * s, sw - 16 * s, true);
+            Text(note, 12 * s, used ? Theme.Accent : Theme.Muted, x + 12 * s, y + 58 * s, sw - 16 * s);
+        }
+        y += 82 * s + gap;
+
+        static float? Percent(string t) => float.TryParse(t.Split(' ')[0], out var p) ? p : null;
 
         float cw = (width - 3 * gap) / 4;
         var tiles = new[] { ("in", "Input"), ("out", "Output"), ("load", "Load"), ("batt", "UPS battery") };

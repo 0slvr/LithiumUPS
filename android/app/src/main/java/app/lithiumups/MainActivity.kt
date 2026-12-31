@@ -89,6 +89,12 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
         }
         box.addView(mac)
+        val phoneBt = android.widget.CheckBox(this).apply {
+            text = "Use this phone's Bluetooth (backup only)"; setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("phoneBt", false)
+            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("phoneBt", on).apply() }
+        }
+        box.addView(phoneBt)
         button("Start monitoring") {
             prefs.edit().putString("mac", mac.text.toString().trim().uppercase())
                 .putString("pin", pin.text.toString().trim()).apply()
@@ -151,7 +157,9 @@ class MainActivity : Activity() {
                     } catch (e: Exception) { null }
                     runOnUiThread {
                         for ((key, name) in fields) views[key]?.text = "$name\n${data?.optString(key, "—") ?: "—"}"
-                        val b = BmsState.data?.takeIf { System.currentTimeMillis() - it.time < 15000 }
+                        val src = data?.optString("bsrc", "") ?: ""
+                        // The PC's own Bluetooth wins over this phone's.
+                        val b = BmsState.data?.takeIf { src != "pc" && System.currentTimeMillis() - it.time < 15000 }
                         if (b != null) {
                             views["bdiff"]?.text = "Cell difference\n%.3f V".format(java.util.Locale.US, b.diff)
                             views["btemp"]?.text = "Battery temperature\n${b.temp} °C"
@@ -159,13 +167,18 @@ class MainActivity : Activity() {
                         }
                         // No BMS on this phone: show what the PC reads.
                         val pcSoc = data?.optString("bsoc", "") ?: ""
-                        soc.text = if (b != null) "${b.soc}%" else pcSoc.replace(" ", "").ifEmpty { "—" }
+                        val estimate = data?.optString("usoc", "")?.replace(" ", "") ?: ""
+                        soc.text = if (b != null) "${b.soc}%" else pcSoc.replace(" ", "")
+                            .ifEmpty { if (estimate.isEmpty()) "—" else "≈ $estimate" }
                         line.text = when {
                             b != null -> "%.2f V   |   %.2f A".format(java.util.Locale.US, b.volt, b.amp)
                             pcSoc.isNotEmpty() -> "${data?.optString("bvolt", "—")}   |   ${data?.optString("bcur", "—")}"
+                            estimate.isNotEmpty() -> "Estimated from UPS voltage"
                             else -> "Battery"
                         }
-                        state.text = listOf(BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n")
+                        val sources = listOf("psoc" to "PC Bluetooth", "msoc" to "Phone", "usoc" to "UPS estimate")
+                            .joinToString("   |   ") { (k, n) -> "$n: ${data?.optString(k, "—") ?: "—"}" }
+                        state.text = listOf(sources, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n")
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'
