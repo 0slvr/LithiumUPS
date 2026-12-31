@@ -26,6 +26,7 @@ class AlertService : Service() {
             if (!on) warned.remove(text)
         }
         reader = BmsReader(this, mac) { b ->
+            BmsState.data = b
             check(b.soc <= 20, "شحن البطارية واطي")
             check(b.diff > 0.05, "فرق الخلايا عالي")
             check(b.temp >= 45, "حرارة البطارية عالية")
@@ -38,8 +39,9 @@ class AlertService : Service() {
                         val url = "http://${prefs.getString("ip", "")}:8765/bms?" + b.query(prefs.getString("pin", "") ?: "")
                         val c = URL(url).openConnection() as HttpURLConnection
                         c.connectTimeout = 2000; c.readTimeout = 2000
-                        c.inputStream.close()
-                    } catch (e: Exception) { }
+                        val reply = c.inputStream.bufferedReader().use { it.readText() }
+                        BmsState.pc = if (reply.contains("bad pin")) "الحاسبة رفضت: الـPIN غلط" else ""
+                    } catch (e: Exception) { BmsState.pc = "ما توصل للحاسبة" }
                 }
             }
         }.also { it.start() }
@@ -86,5 +88,5 @@ class AlertService : Service() {
         return START_STICKY
     }
 
-    override fun onDestroy() { running = false; reader?.stop(); super.onDestroy() }
+    override fun onDestroy() { running = false; reader?.stop(); BmsState.data = null; BmsState.status = "المراقبة متوقفة"; super.onDestroy() }
 }

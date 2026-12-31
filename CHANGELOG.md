@@ -10,3 +10,4 @@
 - Phone: PC discovery, PIN-protected UPS commands, mains alerts while open (untested).
 - Android background alerts (foreground service), untested.
 - JK BMS (JK02_32S) read-only over BLE on the phone, forwarded to the PC; battery alerts. Untested.
+- v9: new dashboards; phone shows BMS directly with connection status. Untested.

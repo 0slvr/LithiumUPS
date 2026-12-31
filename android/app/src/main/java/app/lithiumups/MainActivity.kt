@@ -101,13 +101,35 @@ class MainActivity : Activity() {
             startForegroundService(android.content.Intent(this, AlertService::class.java))
         }
         button("إيقاف المراقبة | OFF") { stopService(android.content.Intent(this, AlertService::class.java)) }
-        val views = fields.associate { (key, name) ->
-            val v = TextView(this).apply { textSize = 20f; setTextColor(Color.WHITE); setPadding(40, 30, 40, 30); text = "$name: —"
-                background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(28, 36, 52)); cornerRadius = 36f }
-            }
-            box.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 20 }); key to v
+        val ui = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32) }
+        fun card() = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(28, 36, 52)); cornerRadius = 48f }
+        fun label(size: Float, color: Int) = TextView(this).apply {
+            textSize = size; setTextColor(color); gravity = android.view.Gravity.CENTER; setPadding(12, 16, 12, 16)
         }
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(18, 24, 38)); fitsSystemWindows = true; addView(box) })
+        val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = card(); setPadding(32, 40, 32, 40) }
+        val soc = label(56f, Color.rgb(163, 230, 53))
+        val line = label(18f, Color.WHITE)
+        val state = label(13f, Color.LTGRAY)
+        listOf(soc, line, state).forEach { hero.addView(it) }
+        ui.addView(hero)
+        val views = mutableMapOf<String, TextView>()
+        fields.filter { it.first !in listOf("bsoc", "bvolt", "bcur") }.chunked(2).forEach { pair ->
+            val row = LinearLayout(this)
+            for ((key, name) in pair) {
+                val v = label(17f, Color.WHITE).apply { background = card(); text = "$name\n—" }
+                views[key] = v
+                row.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(8, 12, 8, 4) })
+            }
+            ui.addView(row)
+        }
+        box.setPadding(0, 16, 0, 0)
+        box.visibility = android.view.View.GONE
+        ui.addView(android.widget.Button(this).apply {
+            text = "الإعدادات والتحكم"
+            setOnClickListener { box.visibility = if (box.visibility == android.view.View.GONE) android.view.View.VISIBLE else android.view.View.GONE }
+        })
+        ui.addView(box)
+        setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(18, 24, 38)); fitsSystemWindows = true; addView(ui) })
         poll = {
             thread {
                 var onMains = true
@@ -118,7 +140,21 @@ class MainActivity : Activity() {
                         JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     } catch (e: Exception) { null }
                     runOnUiThread {
-                        for ((key, name) in fields) views[key]?.text = "$name: ${data?.optString(key, "—") ?: "—"}"
+                        for ((key, name) in fields) views[key]?.text = "$name
+${data?.optString(key, "—") ?: "—"}"
+                        val b = BmsState.data?.takeIf { System.currentTimeMillis() - it.time < 15000 }
+                        if (b != null) {
+                            views["bdiff"]?.text = "فرق الخلايا
+%.3f V".format(java.util.Locale.US, b.diff)
+                            views["btemp"]?.text = "حرارة البطارية
+${b.temp} °C"
+                            views["brem"]?.text = "المتبقي
+%.1f Ah".format(java.util.Locale.US, b.remaining)
+                        }
+                        soc.text = if (b != null) "${b.soc}%" else "—"
+                        line.text = if (b != null) "%.2f V   |   %.2f A".format(java.util.Locale.US, b.volt, b.amp) else "البطارية"
+                        state.text = listOf(BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("
+")
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'

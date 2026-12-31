@@ -84,11 +84,11 @@ class MainForm : Form
         ("bsoc", "Charge | نسبة البطارية"), ("bvolt", "BMS voltage | فولتية"), ("bcur", "Current | التيار"),
         ("bdiff", "Cell diff | فرق الخلايا"), ("btemp", "Battery temp | حرارة البطارية"), ("brem", "Remaining | المتبقي")
     };
-    readonly Dictionary<string, Label> values = new();
-    readonly Label footer = new() { Dock = DockStyle.Bottom, Height = 56, TextAlign = ContentAlignment.MiddleCenter };
+    Board board = null!;
+    readonly Label footer = new() { Dock = DockStyle.Bottom, Height = 60, TextAlign = ContentAlignment.MiddleCenter };
     volatile string json = "{}";
     readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "LithiumUPS", Visible = true };
-    readonly Panel chart = new() { Dock = DockStyle.Bottom, Height = 110 };
+    readonly Panel chart = new() { Dock = DockStyle.Bottom, Height = 80 };
     readonly List<(float V, float Load)> history = new();
     readonly FlowLayoutPanel buttons = new() { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8) };
     string flags = "";
@@ -186,28 +186,15 @@ class MainForm : Form
     public MainForm()
     {
         Text = "LithiumUPS";
-        ClientSize = new Size(600, 820);
+        ClientSize = new Size(900, 600);
         BackColor = Color.FromArgb(18, 24, 38);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 11);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)!;
         tray.Icon = Icon;
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(10), AutoScroll = true };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        foreach (var f in Fields)
-        {
-            var card = new Panel { Dock = DockStyle.Fill, Height = 70, BackColor = Color.FromArgb(28, 36, 52), Margin = new Padding(6) };
-            var v = new Label { Text = "—", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI Semibold", 18), ForeColor = Color.FromArgb(34, 211, 238) };
-            card.Controls.Add(v);
-            card.Controls.Add(new Label { Text = f.Name, Dock = DockStyle.Top, Height = 28, TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 9), ForeColor = Color.Silver });
-            values[f.Key] = v;
-            grid.Controls.Add(card);
-            if (f.Key == "status") grid.SetColumnSpan(card, 2);
-        }
-        Controls.Add(grid);
+        var board = new Board { Dock = DockStyle.Fill };
+        this.board = board;
+        Controls.Add(board);
         Controls.Add(chart);
         Controls.Add(buttons);
         Controls.Add(footer);
@@ -228,7 +215,8 @@ class MainForm : Form
             try { data = await Task.Run(Ups.Read); } catch (Exception) { }
             if (IsDisposed) return;
             var battery = FreshBms();
-            foreach (var f in Fields) values[f.Key].Text = data?.GetValueOrDefault(f.Key) ?? battery.GetValueOrDefault(f.Key) ?? "—";
+            board.Data = (data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value);
+            board.Invalidate();
             Track(data);
             json = JsonSerializer.Serialize((data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value));
             var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
@@ -272,7 +260,7 @@ class MainForm : Form
     string ReceiveBms(string query)
     {
         var q = query.Split('&').Select(x => x.Split('=')).Where(x => x.Length == 2).ToDictionary(x => x[0], x => x[1]);
-        if (wrong >= 10 || q.GetValueOrDefault("pin") != pin) { wrong++; return "{}"; }
+        if (wrong >= 10 || q.GetValueOrDefault("pin") != pin) { wrong++; return "{\"result\":\"bad pin\"}"; }
         var next = new Dictionary<string, string>();
         foreach (var (from, to, unit) in new[] { ("soc", "bsoc", " %"), ("v", "bvolt", " V"), ("a", "bcur", " A"),
             ("d", "bdiff", " V"), ("t", "btemp", " °C"), ("r", "brem", " Ah") })
@@ -323,5 +311,50 @@ class MainForm : Form
             }
         }
         catch (SocketException e) { BeginInvoke(() => MessageBox.Show("Server error: " + e.Message)); }
+    }
+}
+
+// Draws the dashboard scaled to the window, so nothing gets clipped.
+class Board : Panel
+{
+    public Dictionary<string, string> Data = new();
+    public Board() { DoubleBuffered = true; ResizeRedraw = true; }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        string V(string k) => Data.GetValueOrDefault(k, "—");
+        float w = Width, h = Height, left = w * 0.34f;
+        var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        void Text(string t, float size, Color c, RectangleF r)
+        {
+            if (size < 1 || r.Width < 1) return;
+            using var font = new Font("Segoe UI Semibold", size, GraphicsUnit.Pixel);
+            using var brush = new SolidBrush(c);
+            g.DrawString(t, font, brush, r, center);
+        }
+        float d = Math.Max(20, Math.Min(left, h) * 0.82f), x = (left - d) / 2, y = (h - d) / 2;
+        float.TryParse(V("bsoc").Split(' ')[0], out var soc);
+        using var back = new Pen(Color.FromArgb(40, 50, 70), d * 0.08f);
+        using var fill = new Pen(soc <= 20 ? Color.OrangeRed : Color.FromArgb(163, 230, 53), d * 0.08f);
+        g.DrawArc(back, x, y, d, d, 135, 270);
+        if (soc > 0) g.DrawArc(fill, x, y, d, d, 135, 270 * Math.Min(soc, 100) / 100);
+        Text(V("bsoc"), d * 0.2f, Color.White, new RectangleF(x, y + d * 0.22f, d, d * 0.3f));
+        Text(V("bvolt") + "   " + V("bcur"), d * 0.07f, Color.Silver, new RectangleF(x, y + d * 0.55f, d, d * 0.12f));
+        Text(V("status"), d * 0.07f, Color.FromArgb(34, 211, 238), new RectangleF(x, y + d * 0.7f, d, d * 0.12f));
+        var tiles = new (string K, string N)[] { ("in", "الدخول"), ("out", "الخروج"), ("load", "الحمل"),
+            ("freq", "التردد"), ("temp", "حرارة UPS"), ("batt", "بطارية UPS"), ("bdiff", "فرق الخلايا"),
+            ("btemp", "حرارة البطارية"), ("brem", "المتبقي") };
+        float cw = (w - left - 8) / 3, ch = (h - 8) / 3;
+        using var card = new SolidBrush(Color.FromArgb(28, 36, 52));
+        for (int i = 0; i < tiles.Length; i++)
+        {
+            var r = new RectangleF(left + i % 3 * cw + 4, i / 3 * ch + 8, cw - 8, ch - 8);
+            g.FillRectangle(card, r);
+            Text(tiles[i].N, Math.Min(ch * 0.14f, cw * 0.09f), Color.Silver, new RectangleF(r.X, r.Y, r.Width, r.Height * 0.4f));
+            Text(V(tiles[i].K), Math.Min(ch * 0.28f, cw * 0.17f), Color.FromArgb(34, 211, 238),
+                new RectangleF(r.X, r.Y + r.Height * 0.35f, r.Width, r.Height * 0.6f));
+        }
     }
 }

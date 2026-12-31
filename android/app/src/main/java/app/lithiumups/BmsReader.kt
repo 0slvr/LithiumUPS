@@ -13,6 +13,12 @@ import java.util.UUID
 data class Bms(val soc: Int, val volt: Double, val amp: Double, val diff: Double, val temp: Double,
                val remaining: Double, val errors: Int, val time: Long = System.currentTimeMillis())
 
+object BmsState {
+    @Volatile var data: Bms? = null
+    @Volatile var status = "المراقبة متوقفة"
+    @Volatile var pc = ""
+}
+
 // JK02_32S over BLE. Sends ONLY the two read requests (0x97 device info, 0x96 cell stream).
 @Suppress("DEPRECATION", "MissingPermission")
 class BmsReader(private val context: Context, private val mac: String, private val onData: (Bms) -> Unit) {
@@ -36,12 +42,13 @@ class BmsReader(private val context: Context, private val mac: String, private v
 
     private fun connect() {
         try {
+            BmsState.status = "يتصل بالبطارية…"
             gatt?.close()
             frame.reset()
             last = System.currentTimeMillis()
             val adapter = context.getSystemService(BluetoothManager::class.java).adapter
             gatt = adapter.getRemoteDevice(mac).connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
-        } catch (e: Exception) { gatt = null }
+        } catch (e: Exception) { gatt = null; BmsState.status = "خطأ: ${e.message}" }
     }
 
     private fun request(command: Int) {
@@ -55,11 +62,12 @@ class BmsReader(private val context: Context, private val mac: String, private v
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) {
-            if (state == BluetoothProfile.STATE_CONNECTED) g.requestMtu(517)
+            if (state == BluetoothProfile.STATE_CONNECTED) { BmsState.status = "متصل، ينتظر البيانات"; g.requestMtu(517) }
+            else BmsState.status = "ما اتصل أو انقطع (كود $status). سد تطبيق JK"
         }
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) { g.discoverServices() }
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            val all = g.getService(uuid("ffe0"))?.characteristics?.filter { it.uuid == uuid("ffe1") } ?: return
+            val all = g.getService(uuid("ffe0"))?.characteristics?.filter { it.uuid == uuid("ffe1") } ?: run { BmsState.status = "الجهاز ما بيه خدمة JK"; return }
             val notify = all.firstOrNull { it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0 } ?: return
             write = all.firstOrNull { it.properties and 0x0C != 0 }
             g.setCharacteristicNotification(notify, true)
@@ -87,6 +95,7 @@ class BmsReader(private val context: Context, private val mac: String, private v
         if (f.take(299).sumOf { it.toInt() }.toByte() != f[299]) return
         val b = ByteBuffer.wrap(f).order(ByteOrder.LITTLE_ENDIAN)
         last = System.currentTimeMillis()
+        BmsState.status = "البطارية متصلة"
         onData(Bms(f[173].toInt() and 0xFF, b.getInt(150) / 1000.0, b.getInt(158) / 1000.0,
             (b.getShort(76).toInt() and 0xFFFF) / 1000.0,
             maxOf(b.getShort(162).toInt(), b.getShort(164).toInt()) / 10.0,

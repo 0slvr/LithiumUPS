@@ -49,6 +49,8 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 
 - v8: BMS reading (BmsReader.kt). Tested BMS: JK-BD4A24S4P hw V19H sw V19.31, 8S LFP 15Ah. Frame offsets from syssi/esphome-jk-bms docs/protocol-design-ble.md. Next: compare with JK app; then PC Bluetooth (stage 5).
 
+- v9: v8 showed no BMS data (cause unknown); added status line on phone, new UI.
+
 ## Log
 | Date | Done | Left |
 |---|---|---|
