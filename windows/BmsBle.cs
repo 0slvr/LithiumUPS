@@ -63,7 +63,9 @@ static class BmsBle
             ["bcur"] = (BitConverter.ToInt32(f, 158) / 1000.0).ToString("0.00", c) + " A",
             ["bdiff"] = (BitConverter.ToUInt16(f, 76) / 1000.0).ToString("0.000", c) + " V",
             ["btemp"] = (Math.Max(BitConverter.ToInt16(f, 162), BitConverter.ToInt16(f, 164)) / 10.0).ToString("0.0", c) + " °C",
-            ["brem"] = (BitConverter.ToInt32(f, 174) / 1000.0).ToString("0.0", c) + " Ah"
+            ["brem"] = (BitConverter.ToInt32(f, 174) / 1000.0).ToString("0.0", c) + " Ah",
+            // bit 4 = full, bit 19 = password reminder: not faults
+            ["berr"] = (BitConverter.ToInt32(f, 166) & ~((1 << 4) | (1 << 19))) != 0 ? "1" : "0"
         };
     }
 }

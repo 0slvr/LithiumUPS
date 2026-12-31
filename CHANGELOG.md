@@ -25,3 +25,6 @@
 - v20: tray icon shows the percentage, coloured by state (red under 20); one click opens the app. Not built.
 - v21: new tray icon (large number with level bar), darker Probe button and MAC box. Not built.
 - v22: Windows 11 style battery tray icon; "Show percentage" option adds a number icon. Not built.
+- v23: UPS settings window (options and ECO/bypass limits). Not built or tested.
+- v24: remaining UPS options, battery count, PC shutdown rules, purchase info and battery reminder. Not built or tested.
+- v25: one tray icon with the percentage inside it (optional); single instance; quiet start with Windows; LAN server survives bad requests and the PIN lockout expires; phone shows and alerts on PC-read BMS; BMS fault alert on PC; monitoring resumes after phone reboot; history folder menu; date check. Not built or tested.

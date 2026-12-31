@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v25 (not built or tested): tray merged into one icon, plus the fixes listed in CHANGELOG. Test: icon in light/dark taskbar, start with Windows after reboot, opening a second copy, phone after reboot, PC-read BMS shown on phone.
 - 2026-12-31: owner tested v16 and reports it works. Older "untested" notes below are history.
 - Added, **not yet built or tested**: tray, start with Windows, alerts, 1 h chart, CSV history (Documents\\LithiumUPS), beeper and 10 s test buttons (Windows only, confirmed by user), red status on phone.
 - Next: test those; then pairing token, phone commands and notifications, PC discovery, JK BMS (needs model and firmware).
@@ -71,3 +72,6 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v20: numbered, coloured tray icon (not built) | build and test v18-v20 |
 | 2026-12-31 | owner sent probe: PI01, WPHVT1K0, 1000 VA, 24 V bank confirmed; QFLAG (ErsehczDpboavgfm. v21: new tray icon, darker Probe button and MAC box (not built) | build and test; owner picks which UPS settings to control |
 | 2026-12-31 | v22: Windows 11 style battery tray icon, optional second icon with the number (not built) | build and test in light and dark taskbar |
+| 2026-12-31 | owner asked for ViewPower settings. v23: SettingsForm.cs (QFLAG options, ECO/bypass limits), from the NUT Voltronic protocol; not built, no command verified on the device | build; test buzzer first; shutdown, deep test and battery settings need owner approval |
+| 2026-12-31 | owner sent ViewPower screens and asked for all of it. v24: more options, battery count, defaults, PC shutdown rules, purchase info (not built) | build; test shutdown with 'sleep' first and UPS-off last |
+| 2026-12-31 | v25: merged tray icon and fixes (not built) | build and test; verify UPS setting commands |

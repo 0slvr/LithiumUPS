@@ -8,10 +8,15 @@ using HidSharp;
 static class Program
 {
     [STAThread] // needed for the clipboard
-    static void Main()
+    static void Main(string[] args)
     {
+        // A second copy would add a second tray icon and fight over the port:
+        // it only asks the running one to open, then leaves.
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\LithiumUPS.Show");
+        using var one = new Mutex(true, @"Local\LithiumUPS", out bool first);
+        if (!first) { show.Set(); return; }
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm());
+        Application.Run(new MainForm(show, args.Contains("--tray")));
     }
 }
 
@@ -131,7 +136,9 @@ class MainForm : Form
     readonly FlowLayoutPanel buttons = new() { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8) };
     string flags = "";
     DateTime lastLog;
-    bool exiting;
+    bool exiting, startHidden, started;
+    readonly EventWaitHandle showRequest;
+    static string StartCommand => "\"" + Application.ExecutablePath + "\" --tray";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     void Button(string text, string command)
@@ -164,22 +171,31 @@ class MainForm : Form
             MessageBox.Show(report + "\n\nCopied | تم النسخ", "LithiumUPS");
         };
         buttons.Controls.Add(probe);
+        var settings = new Button { Text = "Settings | الإعدادات", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235), Padding = new Padding(6), Margin = new Padding(5) };
+        settings.FlatAppearance.BorderSize = 0;
+        settings.Click += (_, _) => { using var form = new SettingsForm(); form.ShowDialog(this); };
+        buttons.Controls.Add(settings);
+        var pc = new Button { Text = "PC settings | إعدادات الحاسبة", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235), Padding = new Padding(6), Margin = new Padding(5) };
+        pc.FlatAppearance.BorderSize = 0;
+        pc.Click += (_, _) => { using var form = new PcSettingsForm(); form.ShowDialog(this); Text = Title(); };
+        buttons.Controls.Add(pc);
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
         var auto = new CheckBox { Text = "Start with Windows | تشغيل ويا الويندوز", AutoSize = true, Checked = key.GetValue("LithiumUPS") != null };
         auto.CheckedChanged += (_, _) =>
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-            if (auto.Checked) k.SetValue("LithiumUPS", "\"" + Application.ExecutablePath + "\"");
+            if (auto.Checked) k.SetValue("LithiumUPS", StartCommand);
             else k.DeleteValue("LithiumUPS", false);
         };
+        // Also updates an older entry (moved file, or one that opened the window at boot).
+        if (auto.Checked) key.SetValue("LithiumUPS", StartCommand);
         buttons.Controls.Add(auto);
-        var number = new CheckBox { Text = "Show percentage | إظهار الرقم", AutoSize = true, Checked = showPercent };
+        var number = new CheckBox { Text = "Percentage inside icon | الرقم داخل الأيقونة", AutoSize = true, Checked = showPercent };
         number.CheckedChanged += (_, _) =>
         {
             showPercent = number.Checked;
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
             k.SetValue("ShowPercent", showPercent ? 1 : 0);
-            percent.Visible = showPercent && percent.Icon != null;
             trayState = ""; // redraw on the next poll
         };
         buttons.Controls.Add(number);
@@ -192,15 +208,18 @@ class MainForm : Form
         buttons.Controls.Add(mac);
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open | فتح", null, (_, _) => Restore());
-        menu.Items.Add("Exit | خروج", null, (_, _) => { exiting = true; Close(); });
+        menu.Items.Add("History files | ملفات السجل", null, (_, _) =>
+        {
+            Directory.CreateDirectory(DataFolder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(DataFolder) { UseShellExecute = true });
+        });
+        menu.Items.Add("Exit | خروج", null, (_, _) => { exiting = true; tray.Visible = false; Close(); Application.Exit(); });
         tray.ContextMenuStrip = menu;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Restore(); };
-        percent.ContextMenuStrip = menu;
-        percent.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Restore(); };
         FormClosing += (_, e) =>
         {
             if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
-            else tray.Visible = percent.Visible = false;
+            else tray.Visible = false;
         };
         chart.Paint += (_, e) =>
         {
@@ -224,9 +243,7 @@ class MainForm : Form
     static extern bool DestroyIcon(IntPtr handle);
 
     string trayState = "";
-    IntPtr trayHandle, percentHandle;
-    // Optional second icon with the number; the user turns it on in the window.
-    readonly NotifyIcon percent = new() { Text = "LithiumUPS" };
+    IntPtr trayHandle;
     bool showPercent = LoadShowPercent();
 
     static bool LoadShowPercent()
@@ -270,7 +287,7 @@ class MainForm : Form
         if (ups != null) tip += $"\nIn {ups["in"]} | Load {ups["load"]}";
         if (b.TryGetValue("bcur", out var current)) tip += "\nCurrent " + current;
         if (b.TryGetValue("brem", out var left)) tip += " | " + left;
-        tray.Text = percent.Text = tip.Length > 127 ? tip[..127] : tip;
+        tray.Text = tip.Length > 127 ? tip[..127] : tip;
         using var theme = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         bool lightBar = theme?.GetValue("SystemUsesLightTheme") is 1;
         var state = $"{soc:0}|{charging}|{onBattery}|{lightBar}|{showPercent}";
@@ -282,45 +299,69 @@ class MainForm : Form
             : onBattery ? Color.FromArgb(252, 185, 0)
             : ink;
 
-        // Horizontal Fluent-style battery; the fill follows the charge.
+        // One icon only: a battery, with the percentage inside it when the user asks for it.
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using var outline = new Pen(ink, 2);
-            using var body = Rounded(1, 8, 27, 16, 5);
-            g.DrawPath(outline, body);
-            using var cap = new SolidBrush(ink);
-            g.FillRectangle(cap, 29.5f, 13, 2.5f, 6);
-            if (soc > 0)
-            {
-                using var level = new SolidBrush(fill);
-                using var bar = Rounded(4, 11, Math.Max(4, 21 * Math.Min(soc.Value, 100) / 100), 10, 2);
-                g.FillPath(level, bar);
-            }
-            if (charging)
-            {
-                PointF[] bolt = { new(18, 3), new(8, 18), new(14, 18), new(12, 29), new(23, 13), new(16, 13) };
-                using var edge = new Pen(lightBar ? Color.White : Color.Black, 3);
-                g.DrawPolygon(edge, bolt);
-                g.FillPolygon(cap, bolt);
-            }
+            DrawBattery(g, soc, charging, fill, ink, lightBar, showPercent);
         }
         SetIcon(tray, bmp, ref trayHandle);
+    }
 
-        percent.Visible = showPercent;
-        if (!showPercent) return;
-        using var number = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(number))
+    // Horizontal Fluent-style battery; the fill follows the charge.
+    // The same shape with or without the number.
+    static void DrawBattery(Graphics g, float? soc, bool charging, Color fill, Color ink, bool lightBar, bool number)
+    {
+        using var outline = new Pen(ink, 2);
+        using var body = Rounded(1, 8, 27, 16, 5);
+        g.DrawPath(outline, body);
+        using var cap = new SolidBrush(ink);
+        g.FillRectangle(cap, 29.5f, 13, 2.5f, 6);
+        if (number)
         {
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            var text = soc == null ? "–" : $"{soc:0}";
-            using var font = new Font("Segoe UI Semibold", text.Length > 2 ? 17 : 25, GraphicsUnit.Pixel);
-            using var brush = new SolidBrush(ink);
-            using var center = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString(text, font, brush, new RectangleF(-4, 0, 40, 32), center);
+            DrawNumber(g, soc, fill, ink);
+            return; // green fill already shows charging; a bolt would hide the digits
         }
-        SetIcon(percent, number, ref percentHandle);
+        if (soc > 0)
+        {
+            using var level = new SolidBrush(fill);
+            using var bar = Rounded(4, 11, Math.Max(4, 21 * Math.Min(soc.Value, 100) / 100), 10, 2);
+            g.FillPath(level, bar);
+        }
+        if (!charging) return;
+        PointF[] bolt = { new(18, 3), new(8, 18), new(14, 18), new(12, 29), new(23, 13), new(16, 13) };
+        using var edge = new Pen(lightBar ? Color.White : Color.Black, 3);
+        g.DrawPolygon(edge, bolt);
+        g.FillPolygon(cap, bolt);
+    }
+
+    // Percentage inside the body: the digits change colour where the fill passes under them.
+    static void DrawNumber(Graphics g, float? soc, Color fill, Color ink)
+    {
+        using var digits = new System.Drawing.Drawing2D.GraphicsPath();
+        using var family = new FontFamily("Segoe UI");
+        digits.AddString(soc == null ? "–" : $"{soc:0}", family, (int)FontStyle.Bold, 24, PointF.Empty, StringFormat.GenericTypographic);
+        var box = digits.GetBounds();
+        float scale = Math.Min(22 / box.Width, 12 / box.Height);
+        using var move = new System.Drawing.Drawing2D.Matrix();
+        move.Translate(14.5f, 16);
+        move.Scale(scale, scale);
+        move.Translate(-(box.X + box.Width / 2), -(box.Y + box.Height / 2));
+        digits.Transform(move);
+
+        var level = new RectangleF(2.5f, 9.5f, 24 * Math.Clamp(soc ?? 0, 0, 100) / 100, 13);
+        var saved = g.Save();
+        g.ExcludeClip(new Region(level));
+        using (var brush = new SolidBrush(ink)) g.FillPath(brush, digits);
+        g.Restore(saved);
+        if (level.Width <= 0) return;
+        saved = g.Save();
+        using (var inside = Rounded(2.5f, 9.5f, 24, 13, 3.5f)) g.SetClip(inside);
+        g.IntersectClip(level);
+        using (var brush = new SolidBrush(fill)) g.FillRectangle(brush, level);
+        using (var brush = new SolidBrush(fill.GetBrightness() > 0.45f ? Color.Black : Color.White)) g.FillPath(brush, digits);
+        g.Restore(saved);
     }
 
     readonly HashSet<string> warned = new();
@@ -340,11 +381,12 @@ class MainForm : Form
         Check(Num("bsoc") <= 20, "شحن البطارية واطي");
         Check(Num("bdiff") > 0.05f, "فرق الخلايا عالي");
         Check(Num("btemp") >= 45, "حرارة البطارية عالية");
+        Check(Num("berr") > 0, "الـBMS يبلغ عن خطأ، افتح تطبيق JK");
         if (DateTime.Now - lastBatteryLog < TimeSpan.FromMinutes(1)) return;
         lastBatteryLog = DateTime.Now;
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LithiumUPS");
+            var dir = DataFolder;
             Directory.CreateDirectory(dir);
             var file = Path.Combine(dir, $"battery-{DateTime.Now:yyyy-MM}.csv");
             if (!File.Exists(file)) File.WriteAllText(file, "time,soc,volt,amp,cell_diff,temp,remaining_ah\n");
@@ -353,6 +395,8 @@ class MainForm : Form
         }
         catch (IOException) { }
     }
+
+    static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LithiumUPS");
 
     void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
 
@@ -384,7 +428,7 @@ class MainForm : Form
         lastLog = DateTime.Now;
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LithiumUPS");
+            var dir = DataFolder;
             Directory.CreateDirectory(dir);
             File.AppendAllText(Path.Combine(dir, $"history-{DateTime.Now:yyyy-MM}.csv"),
                 string.Create(c, $"{DateTime.Now:s},{Num("in")},{Num("out")},{Num("load")},{Num("temp")},{Num("batt")},{now}\n"));
@@ -392,9 +436,11 @@ class MainForm : Form
         catch (IOException) { }
     }
 
-    public MainForm()
+    public MainForm(EventWaitHandle show, bool hidden)
     {
-        Text = "LithiumUPS";
+        showRequest = show;
+        startHidden = hidden;
+        Text = Title();
         ClientSize = new Size(900, 660);
         MinimumSize = new Size(700, 560);
         BackColor = Color.FromArgb(18, 24, 38);
@@ -409,14 +455,41 @@ class MainForm : Form
         Controls.Add(buttons);
         Controls.Add(footer);
         Setup();
-        Shown += (_, _) =>
-        {
-            _ = Task.Run(Serve);
-            _ = Task.Run(Discover);
-            _ = Poll();
-            _ = PollBms();
-        };
+        Shown += (_, _) => Start();
     }
+
+    static string Title()
+    {
+        var alias = PcSettings.Load().Alias;
+        return alias == "" ? "LithiumUPS" : "LithiumUPS - " + alias;
+    }
+
+    // Started with Windows: stay in the tray, but still run everything.
+    protected override void SetVisibleCore(bool value)
+    {
+        if (startHidden)
+        {
+            startHidden = false;
+            CreateHandle();
+            Start();
+            value = false;
+        }
+        base.SetVisibleCore(value);
+    }
+
+    void Start()
+    {
+        if (started) return;
+        started = true;
+        ThreadPool.RegisterWaitForSingleObject(showRequest, (_, _) => BeginInvoke(Restore), null, -1, false);
+        _ = Task.Run(Serve);
+        _ = Task.Run(Discover);
+        _ = Poll();
+        _ = PollBms();
+        if (PcSettings.Load().BatteryDue() <= DateTime.Today) Alert("حان وقت تبديل البطارية");
+    }
+
+    readonly ShutdownGuard guard = new();
 
     async Task Poll()
     {
@@ -429,6 +502,7 @@ class MainForm : Form
             board.Data = (data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value);
             board.Invalidate();
             Track(data);
+            guard.Check(data, battery);
             UpdateTray(battery, data);
             TrackBattery(battery);
             json = JsonSerializer.Serialize((data ?? new()).Concat(battery).ToDictionary(x => x.Key, x => x.Value));
@@ -496,14 +570,40 @@ class MainForm : Form
     volatile Dictionary<string, string> bms = new();
     DateTime bmsAt, phoneAt;
 
+    static Dictionary<string, string> Query(string text)
+    {
+        var q = new Dictionary<string, string>();
+        foreach (var pair in text.Split('&'))
+        {
+            var x = pair.Split('=');
+            if (x.Length == 2) q[x[0]] = x[1];
+        }
+        return q;
+    }
+
+    DateTime lastWrong, lockedUntil;
+
+    // 10 wrong PINs lock it for 5 minutes (not until restart).
+    bool PinOk(string? given)
+    {
+        var now = DateTime.UtcNow;
+        if (now < lockedUntil) return false;
+        if (given == pin) return true;
+        if (now - lastWrong > TimeSpan.FromMinutes(5)) wrong = 0;
+        lastWrong = now;
+        if (++wrong >= 10) { lockedUntil = now.AddMinutes(5); wrong = 0; }
+        return false;
+    }
+
     string ReceiveBms(string query)
     {
-        var q = query.Split('&').Select(x => x.Split('=')).Where(x => x.Length == 2).ToDictionary(x => x[0], x => x[1]);
-        if (wrong >= 10 || q.GetValueOrDefault("pin") != pin) { wrong++; return "{\"result\":\"bad pin\"}"; }
+        var q = Query(query);
+        if (!PinOk(q.GetValueOrDefault("pin"))) return "{\"result\":\"bad pin\"}";
         var next = new Dictionary<string, string>();
         foreach (var (from, to, unit) in new[] { ("soc", "bsoc", " %"), ("v", "bvolt", " V"), ("a", "bcur", " A"),
-            ("d", "bdiff", " V"), ("t", "btemp", " °C"), ("r", "brem", " Ah") })
-            if (q.TryGetValue(from, out var value)) next[to] = value + unit;
+            ("d", "bdiff", " V"), ("t", "btemp", " °C"), ("r", "brem", " Ah"), ("e", "berr", "") })
+            if (q.TryGetValue(from, out var value) && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                next[to] = value + unit;
         bmsAt = phoneAt = DateTime.UtcNow;
         bms = next;
         return "{}";
@@ -517,14 +617,12 @@ class MainForm : Form
         var parts = request.Split(' ');
         if (parts.Length > 1 && parts[1].StartsWith("/bms?")) return ReceiveBms(parts[1][5..]);
         if (parts.Length < 2 || !parts[1].StartsWith("/cmd?")) return json;
-        foreach (var c in new[] { "Q", "T", "CT" })
-        {
-            if (parts[1] != $"/cmd?c={c}&pin={pin}" || wrong >= 10) continue;
-            try { Ups.Send(c); return "{\"result\":\"sent\"}"; }
-            catch (Exception) { return "{\"result\":\"UPS error\"}"; }
-        }
-        wrong++;
-        return "{\"result\":\"rejected: check PIN\"}";
+        var q = Query(parts[1][5..]);
+        var c = q.GetValueOrDefault("c");
+        if (!PinOk(q.GetValueOrDefault("pin")) || c is not ("Q" or "T" or "CT"))
+            return "{\"result\":\"rejected: check PIN\"}";
+        try { Ups.Send(c); return "{\"result\":\"sent\"}"; }
+        catch (Exception) { return "{\"result\":\"UPS error\"}"; }
     }
 
     async Task Serve()
@@ -539,14 +637,14 @@ class MainForm : Form
                 try
                 {
                     var stream = client.GetStream();
-                    stream.ReadTimeout = 2000;
+                    stream.ReadTimeout = stream.WriteTimeout = 2000;
                     var request = new byte[2048];
                     int n = stream.Read(request);
                     var body = Encoding.UTF8.GetBytes(Handle(Encoding.ASCII.GetString(request, 0, n)));
                     stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
                     stream.Write(body);
                 }
-                catch (IOException) { }
+                catch (Exception) { } // one bad request must not stop the server
             }
         }
         catch (SocketException e) { BeginInvoke(() => MessageBox.Show("Server error: " + e.Message)); }

@@ -11,7 +11,10 @@ import java.util.Locale
 import java.util.UUID
 
 data class Bms(val soc: Int, val volt: Double, val amp: Double, val diff: Double, val temp: Double,
-               val remaining: Double, val errors: Int, val time: Long = System.currentTimeMillis())
+               val remaining: Double, val errors: Int, val time: Long = System.currentTimeMillis()) {
+    // bit 4 = full, bit 19 = password reminder: not faults
+    val fault get() = errors and ((1 shl 4) or (1 shl 19)).inv() != 0
+}
 
 object BmsState {
     @Volatile var data: Bms? = null
@@ -128,4 +131,4 @@ class BmsReader(private val context: Context, private val mac: String, private v
 }
 
 fun Bms.query(pin: String) = String.format(Locale.US,
-    "soc=%d&v=%.2f&a=%.2f&d=%.3f&t=%.1f&r=%.1f&pin=%s", soc, volt, amp, diff, temp, remaining, pin)
+    "soc=%d&v=%.2f&a=%.2f&d=%.3f&t=%.1f&r=%.1f&e=%d&pin=%s", soc, volt, amp, diff, temp, remaining, if (fault) 1 else 0, pin)

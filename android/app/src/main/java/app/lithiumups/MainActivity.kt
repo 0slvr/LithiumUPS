@@ -14,6 +14,7 @@ import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     @Volatile private var running = false
+    @Volatile private var generation = 0
     @Volatile private var ip = ""
     private val fields = listOf(
         "in" to "الدخول", "out" to "الخروج", "load" to "الحمل", "freq" to "التردد",
@@ -101,9 +102,13 @@ class MainActivity : Activity() {
             }
             stopService(android.content.Intent(this, AlertService::class.java))
             if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+            prefs.edit().putBoolean("monitor", true).apply()
             startForegroundService(android.content.Intent(this, AlertService::class.java))
         }
-        button("إيقاف المراقبة | OFF") { stopService(android.content.Intent(this, AlertService::class.java)) }
+        button("إيقاف المراقبة | OFF") {
+            prefs.edit().putBoolean("monitor", false).apply()
+            stopService(android.content.Intent(this, AlertService::class.java))
+        }
         val ui = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32) }
         fun card() = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(28, 36, 52)); cornerRadius = 48f }
         fun label(size: Float, color: Int) = TextView(this).apply {
@@ -135,9 +140,10 @@ class MainActivity : Activity() {
         ui.addView(box)
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(18, 24, 38)); fitsSystemWindows = true; addView(ui) })
         poll = {
+            val mine = ++generation
             thread {
                 var onMains = true
-                while (running) {
+                while (running && mine == generation) {
                     val data = try {
                         val c = URL("http://$ip:8765/").openConnection() as HttpURLConnection
                         c.connectTimeout = 2000; c.readTimeout = 2000
@@ -151,8 +157,14 @@ class MainActivity : Activity() {
                             views["btemp"]?.text = "حرارة البطارية\n${b.temp} °C"
                             views["brem"]?.text = "المتبقي\n%.1f Ah".format(java.util.Locale.US, b.remaining)
                         }
-                        soc.text = if (b != null) "${b.soc}%" else "—"
-                        line.text = if (b != null) "%.2f V   |   %.2f A".format(java.util.Locale.US, b.volt, b.amp) else "البطارية"
+                        // No BMS on this phone: show what the PC reads.
+                        val pcSoc = data?.optString("bsoc", "") ?: ""
+                        soc.text = if (b != null) "${b.soc}%" else pcSoc.replace(" ", "").ifEmpty { "—" }
+                        line.text = when {
+                            b != null -> "%.2f V   |   %.2f A".format(java.util.Locale.US, b.volt, b.amp)
+                            pcSoc.isNotEmpty() -> "${data?.optString("bvolt", "—")}   |   ${data?.optString("bcur", "—")}"
+                            else -> "البطارية"
+                        }
                         state.text = listOf(BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n")
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {

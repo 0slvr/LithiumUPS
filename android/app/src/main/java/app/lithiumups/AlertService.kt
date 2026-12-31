@@ -15,23 +15,36 @@ class AlertService : Service() {
 
     private var reader: BmsReader? = null
 
+    private val warned = mutableSetOf<String>()
+
+    // One notification per event; used by both the phone's BMS and the PC's.
+    @Synchronized private fun check(nm: NotificationManager, on: Boolean, text: String) {
+        if (on && warned.add(text)) nm.notify(text.hashCode(), note("alert", text))
+        if (!on) warned.remove(text)
+    }
+
+    // Battery alerts when the PC reads the BMS and this phone does not.
+    private fun checkPc(nm: NotificationManager, json: JSONObject) {
+        val own = BmsState.data
+        if (own != null && System.currentTimeMillis() - own.time < 15000) return
+        fun num(key: String) = json.optString(key).substringBefore(' ').toDoubleOrNull()
+        num("bsoc")?.let { check(nm, it <= 20, "شحن البطارية واطي") }
+        num("bdiff")?.let { check(nm, it > 0.05, "فرق الخلايا عالي") }
+        num("btemp")?.let { check(nm, it >= 45, "حرارة البطارية عالية") }
+        num("berr")?.let { check(nm, it > 0, "الـBMS يبلغ عن خطأ، افتح تطبيق JK") }
+    }
+
     private fun startBms(nm: NotificationManager) {
         val prefs = getSharedPreferences("MainActivity", MODE_PRIVATE)
         val mac = prefs.getString("mac", "") ?: ""
         if (mac.isEmpty()) return
         var sent = 0L
-        val warned = mutableSetOf<String>()
-        fun check(on: Boolean, text: String) {
-            if (on && warned.add(text)) nm.notify(text.hashCode(), note("alert", text))
-            if (!on) warned.remove(text)
-        }
         reader = BmsReader(this, mac) { b ->
             BmsState.data = b
-            check(b.soc <= 20, "شحن البطارية واطي")
-            check(b.diff > 0.05, "فرق الخلايا عالي")
-            check(b.temp >= 45, "حرارة البطارية عالية")
-            // bit 4 = full, bit 19 = password reminder: not faults
-            check(b.errors and ((1 shl 4) or (1 shl 19)).inv() != 0, "الـBMS يبلغ عن خطأ، افتح تطبيق JK")
+            check(nm, b.soc <= 20, "شحن البطارية واطي")
+            check(nm, b.diff > 0.05, "فرق الخلايا عالي")
+            check(nm, b.temp >= 45, "حرارة البطارية عالية")
+            check(nm, b.fault, "الـBMS يبلغ عن خطأ، افتح تطبيق JK")
             if (System.currentTimeMillis() - sent > 2000) {
                 sent = System.currentTimeMillis()
                 thread {
@@ -69,7 +82,9 @@ class AlertService : Service() {
                 val f = try {
                     val c = URL("http://$ip:8765/").openConnection() as HttpURLConnection
                     c.connectTimeout = 3000; c.readTimeout = 3000
-                    JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("flags", "")
+                    val json = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    checkPc(nm, json)
+                    json.optString("flags", "")
                 } catch (e: Exception) { "" }
                 if (f.length >= 8) {
                     misses = 0
