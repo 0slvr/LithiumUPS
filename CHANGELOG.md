@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- v43 (PC): language switches without restart; right-to-left layout fixed; more UPS readings (QGS, QMD, QBV, QWS, QFS, QID). Not built or tested.
 - v42: more Advanced readings, also on the phone. Not built or tested.
 - v41: Advanced page with all UPS and battery readings. Not built or tested.
 - v40: rounded text and number boxes, hints, window fits the screen. Not built or tested.

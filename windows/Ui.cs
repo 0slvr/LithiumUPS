@@ -89,13 +89,16 @@ class Board : Panel
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         string V(string k) => Data.GetValueOrDefault(k, "—");
+        // Mirrors the home page in Arabic.
+        float X(float x, float w) => Loc.Arabic ? ClientSize.Width - x - w : x;
         void Text(string t, float px, Color c, float x, float y, float w, bool bold = false)
         {
-            using var font = new Font(bold ? "Segoe UI Variable Display Semib" : "Segoe UI Variable Text", px, GraphicsUnit.Pixel);
-            TextRenderer.DrawText(g, Loc.T(t), font, new Rectangle((int)x, (int)y, (int)w, (int)(px * 1.6f)), c, TextFormatFlags.EndEllipsis | Loc.Flags);
+            using var font = new Font(Loc.Arabic ? (bold ? "Segoe UI Semibold" : "Segoe UI") : bold ? "Segoe UI Variable Display Semib" : "Segoe UI Variable Text", px, GraphicsUnit.Pixel);
+            TextRenderer.DrawText(g, Loc.T(t), font, new Rectangle((int)X(x, w), (int)y, (int)w, (int)(px * 1.6f)), c, TextFormatFlags.EndEllipsis | Loc.Flags(Loc.T(t)));
         }
         void Card(RectangleF r)
         {
+            r.X = X(r.X, r.Width);
             using var path = new GraphicsPath();
             const float d = 12;
             path.AddArc(r.X, r.Y, d, d, 180, 90);
@@ -116,7 +119,7 @@ class Board : Panel
         var src = V("bsrc");
         var look = Power.Look(Data, Data.ContainsKey("status") ? Data : null);
         var saved = g.Save();
-        g.TranslateTransform(x0 + 16 * s, y + 16 * s);
+        g.TranslateTransform(X(x0 + 16 * s, 96 * s), y + 16 * s);
         g.ScaleTransform(3 * s, 3 * s);
         MainForm.DrawBattery(g, look.Soc, look.Mark, look.Fill(Theme.Ink), Theme.Ink, !Theme.Dark, false);
         g.Restore(saved);
@@ -134,10 +137,10 @@ class Board : Panel
         float mw = (width - 32 * s - 2 * gap) / 3;
         for (int i = 0; i < 3; i++)
         {
-            var area = new RectangleF(x0 + 16 * s + i * (mw + gap), y + 34 * s, mw, 38 * s);
+            var area = new RectangleF(X(x0 + 16 * s + i * (mw + gap), mw), y + 34 * s, mw, 38 * s);
             bool active = V("mode") == names[i];
             global::Ui.Box(g, area, active ? Theme.Accent : Theme.Window, active ? Theme.Accent : Theme.Stroke);
-            using var font = new Font("Segoe UI Variable Text", 14 * s, GraphicsUnit.Pixel);
+            using var font = new Font(Loc.Face, 14 * s, GraphicsUnit.Pixel);
             TextRenderer.DrawText(g, Loc.T(names[i]), font, Rectangle.Round(area), active ? global::Ui.OnAccent : Theme.Ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             if (Data.ContainsKey("status")) modes.Add((area, names[i]));
@@ -153,7 +156,7 @@ class Board : Panel
             float x = x0 + i * (sw + gap);
             Card(new RectangleF(x, y, sw, 82 * s));
             bool used = src == id;
-            if (used) { using var mark = new Pen(Theme.Accent, 2 * s); g.DrawRectangle(mark, x + 3 * s, y + 3 * s, sw - 6 * s, 76 * s); }
+            if (used) { using var mark = new Pen(Theme.Accent, 2 * s); g.DrawRectangle(mark, X(x, sw) + 3 * s, y + 3 * s, sw - 6 * s, 76 * s); }
             var note = used ? "In use" : "Not available";
             if (!used && Percent(V(field)) is float other)
                 note = Percent(V(src == "ups" ? "usoc" : "bsoc")) is float now ? $"{other - now:+0;-0;0}% vs. in use" : "Available";

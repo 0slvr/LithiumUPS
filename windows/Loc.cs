@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 static class Loc
 {
     static int? Saved() => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\LithiumUPS", "Arabic", null) as int?;
-    public static readonly bool Arabic = Saved() is int v ? v == 1
+    public static bool Arabic = Saved() is int v ? v == 1
         : System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar";
 
     static readonly (string En, string Ar)[] Words =
@@ -125,7 +125,6 @@ static class Loc
         ("Changes output frequency.", "يغيّر تردد الخرج."),
         ("Sleep instead of shutdown", "السكون بدل الإطفاء"),
         ("Enter the date like this:", "اكتب التاريخ هكذا:"),
-        ("Arabic (restart the app)", "العربية (أعد تشغيل البرنامج)"),
         ("Battery temperature high", "حرارة البطارية مرتفعة"),
         ("Could not read settings:", "تعذرت قراءة الإعدادات:"),
         ("PC shutdown on power cut", "إطفاء الحاسبة عند انقطاع الكهرباء"),
@@ -289,7 +288,57 @@ static class Loc
         ("Off", "متوقف"),
         ("PC", "الحاسبة"),
         ("No", "لا"),
-        ("On", "مفعّل")
+        ("On", "مفعّل"),
+        ("Arabic", "العربية"),
+        ("UPS readings", "قراءات الـUPS"),
+        ("UPS information", "معلومات الـUPS"),
+        ("Warnings and faults", "التحذيرات والأعطال"),
+        ("Raw replies (for diagnosis)", "الردود الخام (للفحص)"),
+        ("Input voltage", "فولتية الدخل"),
+        ("Input frequency", "تردد الدخل"),
+        ("Output voltage", "فولتية الخرج"),
+        ("Output frequency", "تردد الخرج"),
+        ("Output current", "تيار الخرج"),
+        ("Positive bus voltage", "فولتية الـBUS الموجب"),
+        ("Negative bus voltage", "فولتية الـBUS السالب"),
+        ("Positive battery voltage", "فولتية البطارية الموجبة"),
+        ("Negative battery voltage", "فولتية البطارية السالبة"),
+        ("Max temperature", "أعلى حرارة"),
+        ("Battery capacity (UPS)", "سعة البطارية (حسب الـUPS)"),
+        ("Remaining time (UPS)", "الوقت المتبقي (حسب الـUPS)"),
+        ("Output apparent power (estimate)", "القدرة الظاهرية للخرج (تقدير)"),
+        ("UPS model", "موديل الـUPS"),
+        ("Rated power", "القدرة المقننة"),
+        ("Power factor", "معامل القدرة"),
+        ("Phases (in/out)", "الأطوار (دخل/خرج)"),
+        ("Rated input voltage", "فولتية الدخل المقننة"),
+        ("Rated output voltage", "فولتية الخرج المقننة"),
+        ("Rated output current", "تيار الخرج المقنن"),
+        ("Rated output frequency", "تردد الخرج المقنن"),
+        ("Rated battery voltage", "فولتية البطارية المقننة"),
+        ("Serial number", "الرقم التسلسلي"),
+        ("Active warnings", "التحذيرات الفعالة"),
+        ("Last fault", "آخر عطل"),
+        ("None", "لا يوجد"),
+        ("Fault code", "رمز العطل"),
+        ("Power on", "بدء التشغيل"),
+        ("Standby", "استعداد"),
+        ("Line mode", "على الكهرباء (Line)"),
+        ("Battery mode", "على البطارية"),
+        ("Battery test", "فحص البطارية"),
+        ("Fault mode", "وضع العطل"),
+        ("Shutdown mode", "وضع الإطفاء"),
+        ("Battery disconnected", "البطارية مفصولة"),
+        ("Line and neutral reversed", "الفيز والنيوترال معكوسين"),
+        ("Unstable input frequency", "تردد الدخل غير مستقر"),
+        ("Battery overcharged", "شحن زائد للبطارية"),
+        ("Overload", "حمل زائد"),
+        ("EPO active", "مفتاح الطوارئ EPO فعال"),
+        ("Over temperature", "حرارة زائدة"),
+        ("Charger fault", "خلل بالشاحن"),
+        ("Replace battery", "بدّل البطارية"),
+        ("EEPROM error", "خطأ EEPROM"),
+        ("Warning code", "رمز تحذير")
     };
 
     public static string T(string text)
@@ -302,7 +351,15 @@ static class Loc
         return text;
     }
 
-    public static TextFormatFlags Flags => Arabic ? TextFormatFlags.Right | TextFormatFlags.RightToLeft : TextFormatFlags.Left;
+    public static bool HasArabic(string s) => s.Any(c => c >= '\u0600' && c <= '\u06FF');
+
+    // Alignment follows the language; reading order follows the text, so "27.1 V" never turns into "V 27.1".
+    public static TextFormatFlags Flags(string text) => !Arabic ? TextFormatFlags.Left
+        : HasArabic(text) ? TextFormatFlags.Right | TextFormatFlags.RightToLeft : TextFormatFlags.Right;
+
+    // "Segoe UI Variable" has no Arabic letters, so Windows would substitute another font.
+    public static string Face => Arabic ? "Segoe UI" : "Segoe UI Variable Text";
+    public static RightToLeft Direction => Arabic ? RightToLeft.Yes : RightToLeft.No;
 
     public static DialogResult Show(string text, string title = "LithiumUPS", MessageBoxButtons buttons = MessageBoxButtons.OK,
         MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton first = MessageBoxDefaultButton.Button1) =>

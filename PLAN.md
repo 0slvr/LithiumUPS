@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v43 (not built or tested): in-place Arabic/English switch, RTL fixes, decoded UPS readings on the Advanced page (PC only). Test: switch language twice, check every page, send Probe output to verify the decoding.
 - v42 (not built or tested): BMS info/settings frames, UPS limits/firmware, estimates, phone "All details". Verify BMS offsets against the JK app.
 - v41 (not built or tested): Advanced page (AdvancedForm.cs), PC only; extra JK02_32S fields. Compare every value with the JK app and ViewPower.
 - v40 (not built or tested): owner photos of an older build: white boxes, no hints, bottom cut off, uneven bar. Added Fields.cs, hints, window fits the screen. Bar: confirm which one.
@@ -98,3 +99,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v28: battery source priority and comparison (not built) | build, test each source |
 | 2026-12-31 | v29: auto discovery, charging state, UI (not built) | build and test |
 | 2026-12-31 | v31: grid/generator detection (not built) | build, teach and test |
+| 2026-12-31 | v43: live language switch, RTL fixes, more UPS readings (not built) | build, test, send Probe output |

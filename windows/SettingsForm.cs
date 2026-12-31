@@ -38,8 +38,8 @@ class SettingsForm : Form
     public SettingsForm()
     {
         Text = Loc.T("UPS settings");
-        RightToLeft = Loc.Arabic ? RightToLeft.Yes : RightToLeft.No;
-        Font = new Font("Segoe UI Variable Text", 10);
+        RightToLeft = Loc.Direction;
+        Font = new Font(Loc.Face, 10);
         Controls.Add(list);
         Load += async (_, _) => await Reload();
     }

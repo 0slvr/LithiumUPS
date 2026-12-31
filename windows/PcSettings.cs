@@ -115,8 +115,8 @@ class PcSettingsForm : Form
     {
         var s = PcSettings.Load();
         Text = Loc.T("PC settings");
-        RightToLeft = Loc.Arabic ? RightToLeft.Yes : RightToLeft.No;
-        Font = new Font("Segoe UI Variable Text", 10);
+        RightToLeft = Loc.Direction;
+        Font = new Font(Loc.Face, 10);
         var list = new Page();
         var apply = new List<Action>();
 

@@ -63,11 +63,11 @@ class Btn : Button
         if (Nav && Selected)
         {
             using var mark = new SolidBrush(Theme.Accent);
-            g.FillRectangle(mark, 2 * s, Height / 2f - 9 * s, 3 * s, 18 * s);
+            g.FillRectangle(mark, Loc.Arabic ? Width - 6 * s : 2 * s, Height / 2f - 9 * s, 3 * s, 18 * s);
         }
-        var area = Nav ? new Rectangle((int)(16 * s), 0, Width - (int)(16 * s), Height) : ClientRectangle;
+        var area = Nav ? new Rectangle(Loc.Arabic ? 0 : (int)(16 * s), 0, Width - (int)(16 * s), Height) : ClientRectangle;
         TextRenderer.DrawText(g, Loc.T(Text), Font, area, !Enabled ? Theme.Muted : Primary ? Ui.OnAccent : Theme.Ink,
-            TextFormatFlags.VerticalCenter | (Nav ? Loc.Flags : TextFormatFlags.HorizontalCenter));
+            TextFormatFlags.VerticalCenter | (Nav ? Loc.Flags(Loc.T(Text)) : TextFormatFlags.HorizontalCenter | (Loc.HasArabic(Loc.T(Text)) ? TextFormatFlags.RightToLeft : 0)));
     }
 }
 
@@ -95,7 +95,7 @@ class Toggle : Control
         float h = Height - 4, w = Width - 4;
         Ui.Box(g, new RectangleF(2, 2, w, h), On ? Theme.Accent : Theme.Card, Focused ? Theme.Ink : On ? Theme.Accent : Theme.Muted, h);
         using var knob = new SolidBrush(On ? Ui.OnAccent : Theme.Muted);
-        g.FillEllipse(knob, On ? w - h + 6 : 6, 6, h - 8, h - 8);
+        g.FillEllipse(knob, On != Loc.Arabic ? w - h + 6 : 6, 6, h - 8, h - 8);
     }
 }
 
@@ -128,7 +128,7 @@ class Row : Control
         Ui.Box(g, new RectangleF(0, 0, Width - 1, Height - 1), Theme.Card, Theme.Stroke);
         int left = Loc.Arabic ? side.Right + 8 : 16;
         int room = Math.Max(10, Loc.Arabic ? Width - left - 16 : side.Left - 24);
-        var flags = TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | Loc.Flags;
+        var flags = TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | Loc.Flags(Loc.T(title));
         TextRenderer.DrawText(g, Loc.T(title), Font, new Rectangle(left, 0, room, note == "" ? Height : 40), Theme.Ink, flags);
         if (note == "") return;
         using var small = new Font(Font.FontFamily, Font.Size - 1.5f);
@@ -152,8 +152,8 @@ class Page : FlowLayoutPanel
 
     public void Heading(string text) => Controls.Add(new Label
     {
-        Text = Loc.T(text), AutoSize = true, Margin = new Padding(0, 14, 0, 8),
-        Font = new Font("Segoe UI Variable Text", 10.5f, FontStyle.Bold)
+        Text = Loc.T(text), Tag = text, AutoSize = true, Margin = new Padding(0, 14, 0, 8),
+        Font = new Font(Loc.Face, 10.5f, FontStyle.Bold)
     });
 
     int RowWidth => Math.Max(300, ClientSize.Width - Padding.Horizontal);

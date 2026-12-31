@@ -15,11 +15,18 @@ class AdvancedForm : Form
     {
         this.data = data;
         Text = Loc.T("Advanced");
-        Font = new Font("Segoe UI Variable Text", 10);
-        Group("UPS (live)", ("status", "Status"), ("in", "Input"), ("infault", "Input fault voltage"), ("out", "Output"),
-            ("load", "Load"), ("freq", "Frequency"), ("temp", "UPS temperature"), ("batt", "UPS battery"), ("flags", "Status bits"));
-        Group("UPS (device replies)", ("QPI", "Protocol"), ("QMOD", "Mode code"), ("F", "Rating"), ("QRI", "Rated information"),
-            ("QMD", "Model data"), ("QBV", "Battery data"), ("QFLAG", "Option flags"));
+        Font = new Font(Loc.Face, 10);
+        RightToLeft = Loc.Direction;
+        Group("UPS (live)", ("status", "Status"), ("q_mode", "Operating mode"), ("in", "Input voltage"), ("infault", "Input fault voltage"),
+            ("g_infreq", "Input frequency"), ("out", "Output voltage"), ("g_outfreq", "Output frequency"), ("g_current", "Output current"),
+            ("load", "Load"), ("temp", "UPS temperature"), ("batt", "UPS battery"), ("flags", "Status bits"));
+        Group("UPS readings", ("g_pbus", "Positive bus voltage"), ("g_nbus", "Negative bus voltage"), ("g_pbat", "Positive battery voltage"),
+            ("g_nbat", "Negative battery voltage"), ("g_temp", "Max temperature"), ("v_capacity", "Battery capacity (UPS)"),
+            ("v_remain", "Remaining time (UPS)"), ("v_series", "Batteries in series"), ("v_groups", "Parallel groups"));
+        Group("UPS information", ("m_model", "UPS model"), ("QID", "Serial number"), ("QPI", "Protocol"), ("QVFW", "UPS firmware"),
+            ("m_va", "Rated power"), ("m_pf", "Power factor"), ("m_phase", "Phases (in/out)"), ("m_in", "Rated input voltage"),
+            ("m_out", "Rated output voltage"), ("r_current", "Rated output current"), ("r_freq", "Rated output frequency"), ("r_batt", "Rated battery voltage"));
+        Group("Warnings and faults", ("w_list", "Active warnings"), ("f_last", "Last fault"));
         Group("Battery (BMS)", ("bsoc", "Charge"), ("bvolt", "BMS voltage"), ("bcur", "Current"), ("x_power", "Power"),
             ("brem", "Remaining capacity"), ("x_capacity", "Rated capacity"), ("x_health", "Battery health"),
             ("x_cycles", "Charge cycles"), ("x_cycled", "Total cycled capacity"), ("x_runtime", "BMS running time"),
@@ -28,8 +35,10 @@ class AdvancedForm : Form
             ("x_errors", "Error bits"));
         Group("Cells (voltage, wire resistance)", new[] { ("bdiff", "Cell difference"), ("x_avg", "Average cell"), ("x_high", "Highest cell"), ("x_low", "Lowest cell") }
             .Concat(Enumerable.Range(1, 32).Select(i => ("x_cell" + i, "Cell " + i))).ToArray());
-        Group("Estimates (not measured)", ("e_watts", "Output power (estimate)"), ("e_runtime", "Runtime (estimate)"));
-        Group("UPS limits and firmware", ("QVFW", "UPS firmware"), ("QHE", "ECO voltage limits"), ("QFRE", "ECO frequency limits"), ("QBYV", "Bypass voltage limits"), ("QBYF", "Bypass frequency limits"));
+        Group("Estimates (not measured)", ("e_watts", "Output power (estimate)"), ("e_va", "Output apparent power (estimate)"), ("e_runtime", "Runtime (estimate)"));
+        Group("UPS limits and firmware", ("QHE", "ECO voltage limits"), ("QFRE", "ECO frequency limits"), ("QBYV", "Bypass voltage limits"), ("QBYF", "Bypass frequency limits"));
+        Group("Raw replies (for diagnosis)", ("QGS", "QGS"), ("QMOD", "Mode code"), ("F", "Rating"), ("QRI", "Rated information"),
+            ("QMD", "Model data"), ("QBV", "Battery data"), ("QFLAG", "Option flags"), ("QWS", "QWS"), ("QFS", "QFS"));
         Group("BMS information", ("i_model", "BMS model"), ("i_hw", "Hardware version"), ("i_sw", "Software version"));
         Group("BMS protection settings (read only)", ("s_uvp", "Cell undervoltage cutoff"), ("s_uvpr", "Undervoltage recovery"), ("s_ovp", "Cell overvoltage cutoff"), ("s_ovpr", "Overvoltage recovery"), ("s_baltrig", "Balance trigger difference"), ("s_off", "Power off voltage"), ("s_chg", "Max charge current"), ("s_dis", "Max discharge current"), ("s_bal", "Max balance current"), ("s_cot", "Charge high temperature cutoff"), ("s_dot", "Discharge high temperature cutoff"), ("s_cut", "Charge low temperature cutoff"), ("s_mot", "MOSFET temperature cutoff"), ("s_cells", "Cell count"), ("s_start", "Balance start voltage"));
         Controls.Add(list);
@@ -43,7 +52,8 @@ class AdvancedForm : Form
         list.Heading(title);
         foreach (var (key, name) in rows)
         {
-            var value = new Label { Size = new Size(300, 36), TextAlign = ContentAlignment.MiddleRight, Text = "—", RightToLeft = RightToLeft.No };
+            var value = new Label { Size = new Size(330, 36), Text = "—" };
+            Show(value, "—");
             values[key] = value;
             list.Controls.Add(new Row(name, value));
         }
@@ -54,25 +64,120 @@ class AdvancedForm : Form
         if (!asking && DateTime.UtcNow - asked > TimeSpan.FromSeconds(10))
         {
             asking = true;
-            var fresh = await Task.Run(() => new[] { "QPI", "QMOD", "F", "QRI", "QMD", "QBV", "QFLAG", "QVFW", "QHE", "QFRE", "QBYV", "QBYF" }.ToDictionary(q => q, q => Ups.Query(q)));
+            var fresh = await Task.Run(() => new[] { "QPI", "QMOD", "F", "QRI", "QMD", "QBV", "QFLAG", "QVFW", "QGS", "QWS", "QFS", "QID", "QHE", "QFRE", "QBYV", "QBYF" }.ToDictionary(q => q, q => Ups.Query(q)));
             asked = DateTime.UtcNow;
             asking = false;
             if (IsDisposed) return;
             replies = fresh;
         }
         var live = new Dictionary<string, string>(data());
+        Decode(replies, live);
         Estimate(live);
         foreach (var (key, label) in values)
         {
-            label.Text = live.GetValueOrDefault(key) ?? replies.GetValueOrDefault(key) ?? "—";
+            var text = live.GetValueOrDefault(key) ?? Clean(replies.GetValueOrDefault(key));
+            if (key is "status" or "q_mode" or "w_list" or "f_last" or "x_charge" or "x_discharge") text = Loc.T(text);
+            Show(label, text);
             // Cells the pack does not have are hidden.
             if (key.StartsWith("x_cell") && label.Parent is Row row) row.Visible = live.ContainsKey(key);
+        }
+    }
+
+    // In Arabic the value sits on the left of its row. A right-to-left label mirrors its alignment.
+    static void Show(Label label, string text)
+    {
+        bool rtl = Loc.HasArabic(text);
+        label.RightToLeft = rtl ? RightToLeft.Yes : RightToLeft.No;
+        label.TextAlign = Loc.Arabic && !rtl ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleRight;
+        label.Text = text;
+    }
+
+    // A reply without its "(" or "#"; refused or missing replies show as "—".
+    static string Clean(string? reply)
+    {
+        if (reply == null || reply == "no reply" || reply.StartsWith("(NAK")) return "—";
+        var t = reply.TrimStart('(', '#').Trim();
+        return t.StartsWith("VERFW:") ? t[6..] : t == "" ? "—" : t;
+    }
+
+    // Field layouts follow the published Voltronic protocol. A reply with another shape stays "—".
+    static void Decode(Dictionary<string, string> r, Dictionary<string, string> d)
+    {
+        var c = CultureInfo.InvariantCulture;
+        string[] Parts(string q) => Clean(r.GetValueOrDefault(q)) is var t && t != "—" ? t.Split(' ', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>();
+        void Number(string key, string raw, string unit)
+        {
+            if (double.TryParse(raw.TrimStart('#'), NumberStyles.Float, c, out var x)) d[key] = x.ToString("0.##", c) + unit;
+        }
+
+        var g = Parts("QGS");
+        if (g.Length >= 11)
+            foreach (var (i, key, unit) in new[] { (1, "g_infreq", " Hz"), (3, "g_outfreq", " Hz"), (4, "g_current", " A"), (6, "g_pbus", " V"),
+                (7, "g_nbus", " V"), (8, "g_pbat", " V"), (9, "g_nbat", " V"), (10, "g_temp", " °C") })
+                Number(key, g[i], unit);
+
+        var v = Parts("QBV");
+        if (v.Length >= 5)
+        {
+            Number("v_series", v[1], "");
+            Number("v_groups", v[2], "");
+            Number("v_capacity", v[3], " %");
+            Number("v_remain", v[4], " min");
+        }
+
+        var m = Parts("QMD");
+        if (m.Length >= 8)
+        {
+            d["m_model"] = m[0].TrimStart('#');
+            Number("m_va", m[1], " VA");
+            Number("m_pf", m[2], " %");
+            d["m_phase"] = m[3];
+            Number("m_in", m[4], " V");
+            Number("m_out", m[5], " V");
+        }
+
+        var i2 = Parts("QRI");
+        if (i2.Length >= 4)
+        {
+            Number("r_current", i2[1], " A");
+            Number("r_batt", i2[2], " V");
+            Number("r_freq", i2[3], " Hz");
+        }
+
+        var mode = Clean(r.GetValueOrDefault("QMOD")) switch
+        {
+            "P" => "Power on", "S" => "Standby", "Y" => "Bypass", "L" => "Line mode", "B" => "Battery mode",
+            "T" => "Battery test", "F" => "Fault mode", "E" => "ECO mode", "C" => "Converter mode", "D" => "Shutdown mode", _ => null
+        };
+        if (mode != null) d["q_mode"] = mode;
+
+        var w = Clean(r.GetValueOrDefault("QWS"));
+        if (w.Length >= 32 && w.All(x => x is '0' or '1'))
+        {
+            var names = new Dictionary<int, string> { [0] = "Battery disconnected", [2] = "Line and neutral reversed", [5] = "Unstable input frequency",
+                [6] = "Battery overcharged", [7] = "Battery low", [8] = "Overload", [10] = "EPO active", [12] = "Over temperature",
+                [13] = "Charger fault", [55] = "Replace battery", [61] = "EEPROM error" };
+            var on = Enumerable.Range(0, w.Length).Where(i => w[i] == '1').Select(i => names.GetValueOrDefault(i) ?? "Warning code " + i).ToArray();
+            d["w_list"] = on.Length == 0 ? "None" : string.Join(" / ", on);
+        }
+
+        var f = Parts("QFS");
+        if (f.Length > 0) d["f_last"] = f[0] == "OK" ? "None" : "Fault code " + f[0];
+
+        foreach (var (query, key) in new[] { ("QHE", "V"), ("QFRE", "Hz"), ("QBYV", "V"), ("QBYF", "Hz") })
+        {
+            var p = Parts(query); // "maximum minimum"
+            if (p.Length == 2 && double.TryParse(p[0], NumberStyles.Float, c, out var max) && double.TryParse(p[1], NumberStyles.Float, c, out var min))
+                d[query] = $"{min.ToString("0.#", c)} – {max.ToString("0.#", c)} {key}";
         }
     }
 
     static void Estimate(Dictionary<string, string> d)
     {
         var c = CultureInfo.InvariantCulture;
+        if (d.TryGetValue("m_va", out var rated) && d.TryGetValue("load", out var percent)
+            && double.TryParse(rated.Split(' ')[0], NumberStyles.Float, c, out var va) && double.TryParse(percent.Split(' ')[0], NumberStyles.Float, c, out var pc))
+            d["e_va"] = "≈ " + (va * pc / 100).ToString("0", c) + " VA";
         double Num(string k) => d.TryGetValue(k, out var t) && double.TryParse(t.Split(' ')[0], NumberStyles.Float, c, out var x) ? x : double.NaN;
         double watts = Num("load") / 100 * Num("watts");
         if (double.IsNaN(watts)) return;

@@ -59,6 +59,7 @@ partial class MainForm : Form
     readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "LithiumUPS", Visible = true };
     readonly Page options = new() { Visible = false };
     Form? page;
+    FlowLayoutPanel nav = null!;
     DateTime lastMode;
     string mode = "";
     string flags = "";
@@ -99,7 +100,7 @@ partial class MainForm : Form
             var button = (Button)sender!;
             button.Enabled = false;
             var report = await Task.Run(() => string.Join("\n",
-                new[] { "QPI", "QFLAG", "QMOD", "QRI", "QMD", "QBV", "F", "I", "Q1" }.Select(c => c + ": " + Ups.Query(c))));
+                new[] { "QPI", "QFLAG", "QMOD", "QRI", "QMD", "QBV", "F", "I", "Q1", "QGS", "QWS", "QFS", "QID", "QVFW", "QTPR", "QV", "QBCO" }.Select(c => c + ": " + Ups.Query(c))));
             button.Enabled = true;
             Clipboard.SetText(report);
             Loc.Show(report + "\n\nCopied to clipboard", "LithiumUPS");
@@ -138,8 +139,10 @@ partial class MainForm : Form
             arabic.On = !arabic.On;
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
             k.SetValue("Arabic", arabic.On ? 1 : 0);
+            Loc.Arabic = arabic.On;
+            ApplyLanguage();
         };
-        options.Controls.Add(new Row("Arabic (restart the app)", arabic));
+        options.Controls.Add(new Row("Arabic", arabic));
         options.Controls.Add(new Row("Show percentage inside tray icon", number));
         Section("Battery Bluetooth (found automatically)", new Field(mac, 260), Action("Search again", (_, _) => mac.Text = ""));
         Section("UPS", UpsButton("Toggle beeper", "Q"), UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"), probe);
@@ -147,13 +150,14 @@ partial class MainForm : Form
             Action("Forget", (_, _) => SourceDetector.Forget()));
         Section("Phone connection", footer);
         var menu = new ContextMenuStrip();
-        menu.Items.Add(Loc.T("Open"), null, (_, _) => Restore());
-        menu.Items.Add(Loc.T("History files"), null, (_, _) =>
+        menu.Items.Add("Open", null, (_, _) => Restore());
+        menu.Items.Add("History files", null, (_, _) =>
         {
             Directory.CreateDirectory(DataFolder);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(DataFolder) { UseShellExecute = true });
         });
-        menu.Items.Add(Loc.T("Exit"), null, (_, _) => { exiting = true; tray.Visible = false; Close(); Application.Exit(); });
+        menu.Items.Add("Exit", null, (_, _) => { exiting = true; tray.Visible = false; Close(); Application.Exit(); });
+        foreach (ToolStripItem item in menu.Items) item.Tag = item.Text;
         tray.ContextMenuStrip = menu;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Restore(); };
         FormClosing += (_, e) =>
@@ -436,11 +440,11 @@ partial class MainForm : Form
             Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
             Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
         };
-        Font = new Font("Segoe UI Variable Text", 10);
+        Font = new Font(Loc.Face, 10);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)!;
         tray.Icon = Icon;
         board = new Board { Dock = DockStyle.Fill };
-        var nav = new FlowLayoutPanel { Dock = Loc.Arabic ? DockStyle.Right : DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
+        nav = new FlowLayoutPanel { Dock = Loc.Arabic ? DockStyle.Right : DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
         var items = new List<Btn>();
         foreach (var name in new[] { "Home", "UPS", "PC", "Advanced", "Settings" })
         {
@@ -459,7 +463,35 @@ partial class MainForm : Form
         Controls.Add(nav);
         Setup();
         Theme.Apply(this);
+        ApplyLanguage();
         Shown += (_, _) => Start();
+    }
+
+    // Switches language and direction in place, without restarting.
+    void ApplyLanguage()
+    {
+        SuspendLayout();
+        Font = new Font(Loc.Face, 10);
+        nav.Dock = Loc.Arabic ? DockStyle.Right : DockStyle.Left;
+        nav.RightToLeft = options.RightToLeft = board.RightToLeft = Loc.Direction;
+        foreach (var label in options.Controls.OfType<Label>().Where(l => l.Tag is string))
+        {
+            label.Text = Loc.T((string)label.Tag!);
+            label.Font = new Font(Loc.Face, 10.5f, FontStyle.Bold);
+        }
+        macBox.PlaceholderText = Loc.T("Searching for the battery…");
+        // A MAC address always reads left to right.
+        macBox.RightToLeft = macBox.Text == "" ? Loc.Direction : RightToLeft.No;
+        foreach (var row in options.Controls.OfType<Row>()) row.PerformLayout();
+        if (tray.ContextMenuStrip is { } menu)
+        {
+            menu.RightToLeft = Loc.Direction;
+            foreach (ToolStripItem item in menu.Items) item.Text = Loc.T((string)item.Tag!);
+        }
+        trayState = "";
+        ResumeLayout(true);
+        options.PerformLayout();
+        Invalidate(true);
     }
 
     // UPS and PC settings open inside the window, not as separate dialogs.
@@ -593,7 +625,7 @@ partial class MainForm : Form
             TrackBattery(battery);
             json = JsonSerializer.Serialize((data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value));
             var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
-            footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\nPC IP: " + string.Join(" , ", ip);
+            footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\n\u202APC IP: " + string.Join(" , ", ip) + "\u202C";
             await Task.Delay(500);
         }
     }
