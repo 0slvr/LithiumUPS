@@ -58,7 +58,7 @@ class MainActivity : Activity() {
     // Visible press (touch), hover (mouse) and focus (keyboard) states.
     private fun interactive(v: View, color: Int) {
         val states = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), shape(color, Color.rgb(96, 205, 255)))
+            addState(intArrayOf(android.R.attr.state_focused), shape(color, Color.rgb(20, 200, 168)))
             addState(intArrayOf(android.R.attr.state_hovered), shape(color, Color.rgb(120, 130, 150)))
             addState(intArrayOf(), shape(color))
         }
@@ -78,9 +78,10 @@ class MainActivity : Activity() {
         Tr.load(this)
         window.decorView.layoutDirection = if (Tr.arabic) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         ip = prefs.getString("ip", "") ?: ""
-        val bg = Color.rgb(18, 24, 38)
-        val panel = Color.rgb(28, 36, 52)
-        val accent = Color.rgb(37, 99, 235)
+        val bg = Color.rgb(16, 16, 18)
+        window.statusBarColor = bg; window.navigationBarColor = bg
+        val panel = Color.rgb(28, 29, 34)
+        val accent = Color.rgb(13, 122, 104)
 
         fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun row() = LinearLayout(this)
@@ -134,7 +135,7 @@ class MainActivity : Activity() {
         val settings = column().apply { visibility = View.GONE }
         fun section(title: String): LinearLayout {
             val box = column().apply { background = shape(panel); setPadding(dp(16), dp(12), dp(16), dp(16)) }
-            box.addView(label(15f, Color.rgb(96, 205, 255)).apply { text = Tr.t(title); gravity = Gravity.START })
+            box.addView(label(16f, Color.rgb(20, 200, 168)).apply { text = Tr.t(title); gravity = Gravity.START }, LinearLayout.LayoutParams(-1, -2))
             settings.addView(box, gap())
             return box
         }
@@ -201,7 +202,7 @@ class MainActivity : Activity() {
                     override fun onError(e: GetCredentialException) { toast("Google sign-in failed") }
                 })
         }
-        button(cloudBox, "Sign out", Color.rgb(55, 65, 81)) { Cloud.signOut(this); showAccount(); toast("Done") }.tag = "out"
+        button(cloudBox, "Sign out", Color.rgb(44, 46, 54)) { Cloud.signOut(this); showAccount(); toast("Done") }.tag = "out"
         showAccount()
         val controlBox = section("UPS control")
 
@@ -230,7 +231,7 @@ class MainActivity : Activity() {
             startMonitoring()
         }
         button(btBox, "Start monitoring", accent) { startMonitoring() }
-        button(btBox, "Stop monitoring", Color.rgb(55, 65, 81)) {
+        button(btBox, "Stop monitoring", Color.rgb(44, 46, 54)) {
             prefs.edit().putBoolean("monitor", false).apply()
             stopService(Intent(this, AlertService::class.java))
         }
@@ -290,7 +291,7 @@ class MainActivity : Activity() {
                         val on = options.getBoolean(code)
                         val name = names[code] ?: code
                         val text = Tr.t(name) + ": " + Tr.t(if (on) "On" else "Off")
-                        button(optionsBox, text, Color.rgb(55, 65, 81)) {
+                        button(optionsBox, text, Color.rgb(44, 46, 54)) {
                             change(text, warnings[code] ?: "", (if (on) "PD" else "PE") + code)
                         }
                     }
@@ -298,7 +299,7 @@ class MainActivity : Activity() {
                     for ((command, name) in values) {
                         if (limits?.has(command) != true) continue
                         val now = limits.optString(command)
-                        button(optionsBox, Tr.t(name) + ": " + now, Color.rgb(55, 65, 81)) {
+                        button(optionsBox, Tr.t(name) + ": " + now, Color.rgb(44, 46, 54)) {
                             val number = EditText(this).apply {
                                 setText(now)
                                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -321,7 +322,7 @@ class MainActivity : Activity() {
                                 }.show()
                         }
                     }
-                    button(optionsBox, "Restore defaults", Color.rgb(55, 65, 81)) {
+                    button(optionsBox, "Restore defaults", Color.rgb(44, 46, 54)) {
                         change(Tr.t("Restore defaults"), "Restores all options and limits. Works only in Standby mode.", "PF")
                     }
                 }
@@ -466,14 +467,14 @@ class MainActivity : Activity() {
             "i_period" to "Data store period",
             "#Cells" to "Cells") + (1..32).map { "x_cell$it" to "Cell $it" }
         val detailsBox = section("All details")
-        val detailsText = label(15f, Color.WHITE).apply { gravity = Gravity.START; text = "—" }
-        detailsBox.addView(detailsText, gap())
+        val detailsView = DetailsView(this)
+        detailsBox.addView(detailsView, gap())
 
         // Set once, then out of the way: manual settings stay hidden until asked for.
         val manual = listOf(phoneBt, mac) + (0 until btBox.childCount).map { btBox.getChildAt(it) }
             .filter { it is Button }
         manual.forEach { it.visibility = View.GONE }
-        button(btBox, "Advanced settings", Color.rgb(55, 65, 81)) {
+        button(btBox, "Advanced settings", Color.rgb(44, 46, 54)) {
             val show = if (phoneBt.visibility == View.GONE) View.VISIBLE else View.GONE
             manual.forEach { it.visibility = show }
         }
@@ -493,7 +494,7 @@ class MainActivity : Activity() {
             current = index
             if (index == 2) loadOptions()
             pages.forEachIndexed { i, p -> p.visibility = if (i == index) View.VISIBLE else View.GONE }
-            tabButtons.forEachIndexed { i, b -> b.setTextColor(if (i == index) Color.rgb(96, 205, 255) else Color.LTGRAY) }
+            tabButtons.forEachIndexed { i, b -> b.setTextColor(if (i == index) Color.rgb(20, 200, 168) else Color.LTGRAY) }
         }
         listOf("Home", "Account", "Control", "Settings").forEachIndexed { index, name ->
             val b = button(tabs, name, panel, share()) { show(index) }
@@ -542,7 +543,7 @@ class MainActivity : Activity() {
                             ip = cloudIp
                             prefs.edit().putString("ip", ip).apply()
                         }
-                        for ((key, name) in fields) views[key]?.text = Tr.t("$name\n${data?.optString(key, "—") ?: "—"}")
+                        for ((key, name) in fields) views[key]?.text = Tr.t(name) + "\n\u2068" + Tr.t(data?.optString(key, "—") ?: "—") + "\u2069"
                         val src = data?.optString("bsrc", "") ?: ""
                         // The PC's own Bluetooth wins over this phone's.
                         val b = BmsState.data?.takeIf { src != "pc" && System.currentTimeMillis() - it.time < 15000 }
@@ -555,15 +556,7 @@ class MainActivity : Activity() {
                         val all = mutableMapOf<String, String>()
                         for ((key, _) in details) if (data?.has(key) == true) all[key] = data.optString(key)
                         if (b != null) { all.putAll(BmsState.cells); all.putAll(BmsState.settings); all.putAll(BmsState.info) }
-                        val shown = StringBuilder()
-                        var title = ""
-                        for ((key, name) in details) {
-                            if (key.startsWith("#")) { title = name; continue }
-                            val value = all[key] ?: continue
-                            if (title.isNotEmpty()) { shown.append("\n● ${Tr.t(title)}\n"); title = "" }
-                            shown.append("${Tr.t(name)}: ${Tr.t(value)}\n")
-                        }
-                        detailsText.text = shown.toString().trim().ifEmpty { "—" }
+                        detailsView.show(details, all)
                         // No BMS on this phone: show what the PC reads.
                         val pcSoc = data?.optString("bsoc", "") ?: ""
                         val estimate = data?.optString("usoc", "")?.replace(" ", "") ?: ""

@@ -1,18 +1,18 @@
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 
-// Windows 11 look: follows the system light/dark mode, rounded cards, accent colour.
+// Dark with teal accent, matching the phone app.
 static class Theme
 {
     static int Setting(string name) => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", name, 1) is int v ? v : 1;
-    public static readonly bool Dark = Setting("AppsUseLightTheme") == 0;
+    public static readonly bool Dark = true; // same look as the phone
     static Color Pick(int dark, int light) => Color.FromArgb(unchecked((int)0xFF000000) | (Dark ? dark : light));
-    public static Color Window => Pick(0x1C1C1F, 0xF5F6F8);
-    public static Color Card => Pick(0x27272B, 0xFFFFFF);
-    public static Color Stroke => Pick(0x35353A, 0xE6E8EC);
+    public static Color Window => Pick(0x101012, 0xF5F6F8);
+    public static Color Card => Pick(0x25272E, 0xFFFFFF);
+    public static Color Stroke => Pick(0x373942, 0xE6E8EC);
     public static Color Ink => Pick(0xFFFFFF, 0x1A1A1A);
     public static Color Muted => Pick(0xC5C5C5, 0x5D5D5D);
-    public static Color Accent => Pick(0x60CDFF, 0x0067C0);
+    public static Color Accent => Pick(0x14C8A8, 0x0067C0);
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
 
@@ -72,6 +72,8 @@ class Board : Panel
 
     public event Action<string>? ModeClicked;
     readonly List<(RectangleF Area, string Mode)> modes = new();
+    readonly List<(RectangleF Area, int Index)> tabs = new();
+    int tab;
 
     // Fonts are reused between repaints: creating dozens on every frame made scrolling heavy.
     static readonly Dictionary<(string, float), Font> fonts = new();
@@ -81,11 +83,13 @@ class Board : Panel
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
+        foreach (var (area, index) in tabs.ToArray())
+            if (area.Contains(e.Location)) { tab = index; Invalidate(); return; }
         foreach (var (area, mode) in modes.ToArray())
             if (area.Contains(e.Location)) { ModeClicked?.Invoke(mode); return; }
     }
 
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, 864 * DeviceDpi / 96); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, (Data.ContainsKey("x_cell9") ? 1600 : 1000) * DeviceDpi / 96); }
     protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(); }
     protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); }
 
@@ -173,26 +177,43 @@ class Board : Panel
 
         static float? Percent(string t) => float.TryParse(t.Split(' ')[0], out var p) ? p : null;
 
-        float cw = (width - 3 * gap) / 4;
-        var tiles = new[] { ("in", "Input"), ("out", "Output"), ("load", "Load"), ("batt", "UPS battery") };
-        for (int i = 0; i < 4; i++)
+        // Same layout as the phone: section chips, then one list.
+        string L(string en, string ar) => Loc.Arabic ? ar : en;
+        float? N(string k) => float.TryParse(V(k).Split(' ')[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+        var notes = new List<(string, string)>();
+        if (Data.ContainsKey("x_alarms") && V("x_alarms") != "None") notes.Add((L("BMS alarm", "إنذار BMS"), V("x_alarms")));
+        if (N("bdiff") > 0.03f) notes.Add((L("Cells unbalanced", "الخلايا غير متوازنة"), V("bdiff")));
+        if (N("s_cut") < 0) notes.Add((L("Charging allowed below 0 °C", "الشحن مسموح تحت الصفر"), V("s_cut")));
+        if (N("s_cot") > 60) notes.Add((L("Charge heat cutoff is high", "حد حرارة الشحن عالي"), V("s_cot")));
+        if (N("s_chg") > N("s_capset")) notes.Add((L("Charge current above 1C", "تيار الشحن عالي"), V("s_chg")));
+        (string, string)[] Pick(params (string Key, string En, string Ar)[] items) => items.Select(r => (L(r.En, r.Ar), V(r.Key))).ToArray();
+        var sections = new[] {
+            (L("Battery", "البطارية"), Pick(("bvolt", "Voltage", "الفولتية"), ("bcur", "Current", "التيار"), ("brem", "Remaining capacity", "السعة المتبقية"), ("btemp", "Battery temperature", "حرارة البطارية"), ("x_health", "Health", "الصحة"), ("x_mos", "MOSFET temperature", "حرارة MOSFET"))),
+            (L("Cells", "الخلايا"), Enumerable.Range(1, 32).Where(n => Data.ContainsKey("x_cell" + n)).Select(n => (L("Cell ", "خلية ") + n, V("x_cell" + n))).Prepend((L("Difference", "الفرق"), V("bdiff"))).ToArray()),
+            ("UPS", Pick(("in", "Input", "الدخل"), ("out", "Output", "الخرج"), ("load", "Load", "الحمل"), ("batt", "UPS battery", "بطارية UPS"), ("freq", "Frequency", "التردد"), ("temp", "UPS temperature", "حرارة UPS"), ("line", "Input source (estimate)", "مصدر الدخل (تقدير)"), ("linestat", "Last minute", "آخر دقيقة"))),
+            (L("Notes", "ملاحظات") + (notes.Count > 0 ? $" ({notes.Count})" : ""), notes.ToArray()) };
+        tabs.Clear();
+        float chip = (width - 3 * gap) / 4;
+        for (int i = 0; i < sections.Length; i++)
         {
-            float x = x0 + i * (cw + gap);
-            Card(new RectangleF(x, y, cw, 76 * s));
-            Text(tiles[i].Item2, 13 * s, Theme.Muted, x + 12 * s, y + 10 * s, cw - 16 * s);
-            Text(V(tiles[i].Item1), 22 * s, Theme.Ink, x + 12 * s, y + 36 * s, cw - 16 * s, true);
+            var area = new RectangleF(X(x0 + i * (chip + gap), chip), y, chip, 40 * s);
+            global::Ui.Box(g, area, i == tab ? Theme.Accent : Theme.Card, i == tab ? Theme.Accent : Theme.Stroke, 12 * s);
+            TextRenderer.DrawText(g, sections[i].Item1, Cached(Loc.Face, 13 * s), Rectangle.Round(area), i == tab ? global::Ui.OnAccent : Theme.Ink,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            tabs.Add((area, i));
         }
-        y += 76 * s + gap;
-
-        var rows = new[] { ("line", "Input source (estimate)"), ("linestat", "Last minute"), ("freq", "Frequency"), ("temp", "UPS temperature"), ("btemp", "Battery temperature"), ("bdiff", "Cell difference"), ("brem", "Remaining capacity") };
-        Card(new RectangleF(x0, y, width, rows.Length * 26 * s + 16 * s));
-        for (int i = 0; i < rows.Length; i++)
+        y += 40 * s + gap;
+        var shown = sections[tab].Item2;
+        float high = Math.Max(1, shown.Length) * 30 * s + 16 * s;
+        Card(new RectangleF(x0, y, width, high));
+        if (shown.Length == 0) Text(L("No notes", "ماكو ملاحظات"), 13 * s, Theme.Muted, x0 + 16 * s, y + 12 * s, width - 32 * s);
+        for (int i = 0; i < shown.Length; i++)
         {
-            float ry = y + 10 * s + i * 26 * s;
-            Text(rows[i].Item2, 13 * s, Theme.Muted, x0 + 16 * s, ry, width / 2);
-            Text(V(rows[i].Item1), 13 * s, Theme.Ink, x0 + width / 2, ry, width / 2 - 16 * s);
+            float ry = y + 12 * s + i * 30 * s;
+            Text(shown[i].Item1, 13 * s, Theme.Muted, x0 + 16 * s, ry, width / 2);
+            Text(shown[i].Item2, 13 * s, Theme.Ink, x0 + width / 2, ry, width / 2 - 16 * s);
         }
-        y += rows.Length * 26 * s + 16 * s + gap;
+        y += high + gap;
 
         float ch = Math.Max(140 * s, Height - (y - AutoScrollPosition.Y) - 12 * s);
         Card(new RectangleF(x0, y, width, ch));

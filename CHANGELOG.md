@@ -1,5 +1,10 @@
 # Changelog
 
+## v62 (not built or tested)
+- PC: same dark/teal colours as the phone; Home has section chips and one list.
+- Phone: dark/teal theme on all pages; All details uses section chips; values keep direction in Arabic.
+- Phone: "All details" redesigned (DetailsView.kt): problems summary, key tiles, cell grid, folding groups.
+
 ## v61 (not built or tested)
 - PC Advanced page and phone show the same BMS data: alarms, charge stage, device information and all settings. Offsets checked against syssi/esphome-jk-bms protocol-design-ble.md.
 - Phone and PC read many more BMS values and settings (read only), grouped on the Control page: cells, wire resistance, temperatures, cycles, protection limits. Compare every value with the JK app.
