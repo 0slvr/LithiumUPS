@@ -7,9 +7,9 @@ static class Theme
     static int Setting(string name) => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", name, 1) is int v ? v : 1;
     public static readonly bool Dark = Setting("AppsUseLightTheme") == 0;
     static Color Pick(int dark, int light) => Color.FromArgb(unchecked((int)0xFF000000) | (Dark ? dark : light));
-    public static Color Window => Pick(0x202020, 0xF3F3F3);
-    public static Color Card => Pick(0x2B2B2B, 0xFFFFFF);
-    public static Color Stroke => Pick(0x3A3A3A, 0xE5E5E5);
+    public static Color Window => Pick(0x1C1C1F, 0xF5F6F8);
+    public static Color Card => Pick(0x27272B, 0xFFFFFF);
+    public static Color Stroke => Pick(0x35353A, 0xE6E8EC);
     public static Color Ink => Pick(0xFFFFFF, 0x1A1A1A);
     public static Color Muted => Pick(0xC5C5C5, 0x5D5D5D);
     public static Color Accent => Pick(0x60CDFF, 0x0067C0);
@@ -73,6 +73,12 @@ class Board : Panel
     public event Action<string>? ModeClicked;
     readonly List<(RectangleF Area, string Mode)> modes = new();
 
+    // Fonts are reused between repaints: creating dozens on every frame made scrolling heavy.
+    static readonly Dictionary<(string, float), Font> fonts = new();
+    static Font Cached(string face, float px) => fonts.TryGetValue((face, px), out var f) ? f : fonts[(face, px)] = new Font(face, px, GraphicsUnit.Pixel);
+
+    protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); Invalidate(); }
+
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
@@ -93,21 +99,21 @@ class Board : Panel
         float X(float x, float w) => Loc.Arabic ? ClientSize.Width - x - w : x;
         void Text(string t, float px, Color c, float x, float y, float w, bool bold = false)
         {
-            using var font = new Font(Loc.Arabic ? (bold ? "Segoe UI Semibold" : "Segoe UI") : bold ? "Segoe UI Variable Display Semib" : "Segoe UI Variable Text", px, GraphicsUnit.Pixel);
+            var font = Cached(Loc.Arabic ? (bold ? "Segoe UI Semibold" : "Segoe UI") : bold ? "Segoe UI Variable Display Semib" : "Segoe UI Variable Text", px);
             TextRenderer.DrawText(g, Loc.T(t), font, new Rectangle((int)X(x, w), (int)y, (int)w, (int)(px * 1.6f)), c, TextFormatFlags.EndEllipsis | Loc.Flags(Loc.T(t)));
         }
         void Card(RectangleF r)
         {
             r.X = X(r.X, r.Width);
             using var path = new GraphicsPath();
-            const float d = 12;
+            float d = 20 * DeviceDpi / 96f;
             path.AddArc(r.X, r.Y, d, d, 180, 90);
             path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
             path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
             path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
             path.CloseFigure();
             using var fill = new SolidBrush(Theme.Card);
-            using var pen = new Pen(Theme.Stroke);
+            using var pen = new Pen(Theme.Dark ? Theme.Card : Theme.Stroke);
             g.FillPath(fill, path);
             g.DrawPath(pen, path);
         }
@@ -139,8 +145,8 @@ class Board : Panel
         {
             var area = new RectangleF(X(x0 + 16 * s + i * (mw + gap), mw), y + 34 * s, mw, 38 * s);
             bool active = V("mode") == names[i];
-            global::Ui.Box(g, area, active ? Theme.Accent : Theme.Window, active ? Theme.Accent : Theme.Stroke);
-            using var font = new Font(Loc.Face, 14 * s, GraphicsUnit.Pixel);
+            global::Ui.Box(g, area, active ? Theme.Accent : Theme.Window, active ? Theme.Accent : Theme.Stroke, 12 * s);
+            var font = Cached(Loc.Face, 14 * s);
             TextRenderer.DrawText(g, Loc.T(names[i]), font, Rectangle.Round(area), active ? global::Ui.OnAccent : Theme.Ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             if (Data.ContainsKey("status")) modes.Add((area, names[i]));
@@ -156,7 +162,7 @@ class Board : Panel
             float x = x0 + i * (sw + gap);
             Card(new RectangleF(x, y, sw, 82 * s));
             bool used = src == id;
-            if (used) { using var mark = new Pen(Theme.Accent, 2 * s); g.DrawRectangle(mark, X(x, sw) + 3 * s, y + 3 * s, sw - 6 * s, 76 * s); }
+            if (used) { using var mark = new Pen(Theme.Accent, 2 * s); using var ring = global::Ui.Round(new RectangleF(X(x, sw) + s, y + s, sw - 2 * s, 80 * s), 18 * s); g.DrawPath(mark, ring); }
             var note = used ? "In use" : "Not available";
             if (!used && Percent(V(field)) is float other)
                 note = Percent(V(src == "ups" ? "usoc" : "bsoc")) is float now ? $"{other - now:+0;-0;0}% vs. in use" : "Available";

@@ -16,7 +16,23 @@ static class Program
         using var one = new Mutex(true, @"Local\LithiumUPS", out bool first);
         if (!first) { show.Set(); return; }
         ApplicationConfiguration.Initialize();
+        // An unexpected error is written to a log and the app keeps running, with no crash window.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => Log(e.Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => { Log(e.Exception); e.SetObserved(); };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject); // records only
         Application.Run(new MainForm(show, args.Contains("--tray")));
+    }
+
+    public static void Log(object error)
+    {
+        try
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LithiumUPS.log");
+            if (File.Exists(path) && new FileInfo(path).Length > 1_000_000) File.Delete(path);
+            File.AppendAllText(path, $"{DateTime.Now:s} {error}{Environment.NewLine}");
+        }
+        catch (Exception) { } // logging must never cause another error
     }
 }
 
@@ -141,7 +157,8 @@ partial class MainForm : Form
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
             k.SetValue("Arabic", language.SelectedIndex);
             Loc.Arabic = language.SelectedIndex == 1;
-            ApplyLanguage();
+            // After this event returns: changing direction recreates the list itself.
+            BeginInvoke(SwitchLanguage);
         };
         // Both names stay visible in either language, so the choice can always be found.
         options.Controls.Add(new Row("Language / اللغة", language));
@@ -320,7 +337,7 @@ partial class MainForm : Form
         digits.Transform(move);
 
         var saved = g.Save();
-        g.ExcludeClip(new Region(level));
+        using (var cut = new Region(level)) g.ExcludeClip(cut); // was never released
         using (var brush = new SolidBrush(ink)) g.FillPath(brush, digits);
         g.Restore(saved);
         if (level.Width <= 0) return;
@@ -450,7 +467,7 @@ partial class MainForm : Form
         var items = new List<Btn>();
         foreach (var name in new[] { "Home", "UPS", "PC", "Advanced", "Settings" })
         {
-            var item = new Btn { Text = name, Size = new Size(164, 40), Nav = true, Selected = name == "Home", Margin = new Padding(0, 0, 0, 4) };
+            var item = new Btn { Text = name, Size = new Size(164, 40), Nav = true, Icon = name switch { "Home" => "\uE80F", "UPS" => "\uE945", "PC" => "\uE977", "Advanced" => "\uE9D9", _ => "\uE713" }, Selected = name == "Home", Margin = new Padding(0, 0, 0, 4) };
             item.Click += (_, _) =>
             {
                 items.ForEach(i => { i.Selected = i == item; i.Invalidate(); });
@@ -467,6 +484,22 @@ partial class MainForm : Form
         Theme.Apply(this);
         ApplyLanguage();
         Shown += (_, _) => Start();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+
+    // Freezes the window while every control is rebuilt, then paints the result once.
+    void SwitchLanguage()
+    {
+        const int WM_SETREDRAW = 0x000B;
+        if (!Visible) { ApplyLanguage(); return; }
+        SendMessage(Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+        try { ApplyLanguage(); }
+        finally
+        {
+            SendMessage(Handle, WM_SETREDRAW, (IntPtr)1, IntPtr.Zero);
+            Refresh();
+        }
     }
 
     // Switches language and direction in place, without restarting.
@@ -499,10 +532,9 @@ partial class MainForm : Form
     // UPS and PC settings open inside the window, not as separate dialogs.
     void Open(string name)
     {
-        page?.Dispose();
+        // The old page stays on screen until the new one is ready, so there is no blank flash.
+        var old = page;
         page = null;
-        board.Visible = name == "Home";
-        options.Visible = name == "Settings";
         if (name == "PC")
         {
             var pc = new PcSettingsForm();
@@ -511,7 +543,13 @@ partial class MainForm : Form
         }
         else if (name == "UPS") page = new SettingsForm();
         else if (name == "Advanced") page = new AdvancedForm(() => board.Data);
-        if (page == null) return;
+        if (page == null)
+        {
+            board.Visible = name == "Home";
+            options.Visible = name == "Settings";
+            old?.Dispose();
+            return;
+        }
         page.TopLevel = false;
         page.FormBorderStyle = FormBorderStyle.None;
         page.Dock = DockStyle.Fill;
@@ -519,6 +557,8 @@ partial class MainForm : Form
         Theme.Apply(page);
         page.BringToFront();
         page.Show();
+        board.Visible = options.Visible = false;
+        old?.Dispose();
     }
 
     // Reads which operating mode is enabled. "" means unknown.
@@ -598,49 +638,53 @@ partial class MainForm : Form
     {
         while (!IsDisposed)
         {
-            Dictionary<string, string>? data = null;
-            try { data = await Task.Run(Ups.Read); } catch (Exception) { }
-            if (IsDisposed) return;
-            var battery = FreshBms();
-            var sources = Sources(data);
-            if (line.Add(data)) Alert("Now on " + line.Source.ToLowerInvariant());
-            if (data != null && line.Source != "")
+            try
             {
-                data["line"] = line.Source;
-                if (line.Stats != "") data["linestat"] = line.Stats;
-            }
-            if (data != null && DateTime.UtcNow - lastMode > TimeSpan.FromSeconds(10))
-            {
-                mode = await Task.Run(ReadMode);
-                lastMode = DateTime.UtcNow;
+                Dictionary<string, string>? data = null;
+                try { data = await Task.Run(Ups.Read); } catch (Exception) { }
                 if (IsDisposed) return;
-            }
-            if (data != null && mode != "") data["mode"] = mode;
-            var previous = board.Data;
-            board.Data = (data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value);
-            Track(data);
-            // Redraw only when something changed, so the page does not flicker or stutter.
-            if (previous.Count != board.Data.Count || previous.Except(board.Data).Any() || DateTime.UtcNow - lastDraw > TimeSpan.FromSeconds(2))
-            {
-                lastDraw = DateTime.UtcNow;
-                board.Invalidate();
-            }
-            guard.Check(data, battery);
-            UpdateTray(battery.Concat(sources).ToDictionary(x => x.Key, x => x.Value), data);
-            TrackBattery(battery);
-            json = JsonSerializer.Serialize((data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value));
-            // Looked up off the UI thread and not on every poll, so a slow network cannot freeze the window.
-            if (DateTime.UtcNow - ipAt > TimeSpan.FromSeconds(30))
-            {
-                ipAt = DateTime.UtcNow;
-                try
+                var battery = FreshBms();
+                var sources = Sources(data);
+                if (line.Add(data)) Alert("Now on " + line.Source.ToLowerInvariant());
+                if (data != null && line.Source != "")
                 {
-                    ip = await Task.Run(() => string.Join(" , ", Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork)));
+                    data["line"] = line.Source;
+                    if (line.Stats != "") data["linestat"] = line.Stats;
                 }
-                catch (SocketException) { }
-                if (IsDisposed) return;
+                if (data != null && DateTime.UtcNow - lastMode > TimeSpan.FromSeconds(10))
+                {
+                    mode = await Task.Run(ReadMode);
+                    lastMode = DateTime.UtcNow;
+                    if (IsDisposed) return;
+                }
+                if (data != null && mode != "") data["mode"] = mode;
+                var previous = board.Data;
+                board.Data = (data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value);
+                Track(data);
+                // Redraw only when something changed, so the page does not flicker or stutter.
+                if (previous.Count != board.Data.Count || previous.Except(board.Data).Any() || DateTime.UtcNow - lastDraw > TimeSpan.FromSeconds(2))
+                {
+                    lastDraw = DateTime.UtcNow;
+                    if (Visible && board.Visible) board.Invalidate(); // nothing to draw when hidden
+                }
+                guard.Check(data, battery);
+                UpdateTray(battery.Concat(sources).ToDictionary(x => x.Key, x => x.Value), data);
+                TrackBattery(battery);
+                json = JsonSerializer.Serialize((data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value));
+                // Looked up off the UI thread and not on every poll, so a slow network cannot freeze the window.
+                if (DateTime.UtcNow - ipAt > TimeSpan.FromSeconds(30))
+                {
+                    ipAt = DateTime.UtcNow;
+                    try
+                    {
+                        ip = await Task.Run(() => string.Join(" , ", Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork)));
+                    }
+                    catch (SocketException) { }
+                    if (IsDisposed) return;
+                }
+                footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\n\u202APC IP: " + ip + "\u202C";
             }
-            footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin + "\n\u202APC IP: " + ip + "\u202C";
+            catch (Exception e) { Program.Log(e); } // skip this round, keep updating
             await Task.Delay(500);
         }
     }
@@ -656,33 +700,37 @@ partial class MainForm : Form
     {
         while (!IsDisposed)
         {
-            var text = LoadMac().Replace(":", "").Replace("-", "");
-            if (text == "")
+            try
             {
-                // No address yet: find the battery and keep the first one that answers with valid data.
-                try
+                var text = LoadMac().Replace(":", "").Replace("-", "");
+                if (text == "")
                 {
-                    foreach (var candidate in await Task.Run(() => BmsBle.Scan()))
+                    // No address yet: find the battery and keep the first one that answers with valid data.
+                    try
                     {
-                        Dictionary<string, string>? data = null;
-                        try { data = await Task.Run(() => BmsBle.ReadOnce(candidate)); } catch (Exception) { }
-                        if (data == null || IsDisposed || LoadMac() != "") continue;
-                        pcBms = data; pcAt = DateTime.UtcNow;
-                        macBox.Text = string.Join(":", Enumerable.Range(0, 6).Select(i => candidate.ToString("X12").Substring(i * 2, 2)));
-                        break;
+                        foreach (var candidate in await Task.Run(() => BmsBle.Scan()))
+                        {
+                            Dictionary<string, string>? data = null;
+                            try { data = await Task.Run(() => BmsBle.ReadOnce(candidate)); } catch (Exception) { }
+                            if (data == null || IsDisposed || LoadMac() != "") continue;
+                            pcBms = data; pcAt = DateTime.UtcNow;
+                            macBox.Text = string.Join(":", Enumerable.Range(0, 6).Select(i => candidate.ToString("X12").Substring(i * 2, 2)));
+                            break;
+                        }
                     }
+                    catch (Exception) { } // Bluetooth off or missing
                 }
-                catch (Exception) { } // Bluetooth off or missing
-            }
-            else if (text.Length == 12 && ulong.TryParse(text, NumberStyles.HexNumber, null, out var address))
-            {
-                try
+                else if (text.Length == 12 && ulong.TryParse(text, NumberStyles.HexNumber, null, out var address))
                 {
-                    var data = await Task.Run(() => BmsBle.ReadOnce(address));
-                    if (data != null) { pcBms = data; pcAt = DateTime.UtcNow; }
+                    try
+                    {
+                        var data = await Task.Run(() => BmsBle.ReadOnce(address));
+                        if (data != null) { pcBms = data; pcAt = DateTime.UtcNow; }
+                    }
+                    catch (Exception) { }
                 }
-                catch (Exception) { }
             }
+            catch (Exception e) { Program.Log(e); } // skip this round, keep updating
             await Task.Delay(3000);
         }
     }

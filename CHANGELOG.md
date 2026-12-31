@@ -56,3 +56,7 @@
 - v30: ECO/bypass with mains on now shows as charging (green bolt), not amber "!" (seen on the owner's PC). Not built or tested.
 - v29: battery found automatically over Bluetooth (PC and phone); charging shown whenever mains is on; same battery shapes and states on tray, PC and phone; bigger touch targets and scrolling Home page on PC; mouse and keyboard support on phone. Not built or tested.
 - v28: battery source order PC Bluetooth, phone (off by default), UPS voltage estimate; sources compared on the Home page. Not built or tested.
+
+## UI refresh (not built or tested yet)
+- Smoother home page (cached fonts, repaint on scroll), no blank flash between pages, less relayout in UPS settings.
+- New palette, rounded cards, navigation icons.

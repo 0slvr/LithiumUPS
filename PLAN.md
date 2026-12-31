@@ -103,3 +103,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v29: auto discovery, charging state, UI (not built) | build and test |
 | 2026-12-31 | v31: grid/generator detection (not built) | build, teach and test |
 | 2026-12-31 | v43: live language switch, RTL fixes, more UPS readings (not built) | build, test, send Probe output |
+- UI refresh and smoothness changes made; not built yet (no .NET SDK here).

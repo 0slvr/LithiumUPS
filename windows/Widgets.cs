@@ -39,6 +39,9 @@ static class Ui
 class Btn : Button
 {
     public bool Primary, Nav, Selected;
+    public string Icon = "";
+    // Windows 11 icon font, with the Windows 10 one as fallback (same code points).
+    static readonly string IconFace = FontFamily.Families.Any(f => f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
     bool hover;
 
     public Btn()
@@ -65,7 +68,13 @@ class Btn : Button
             using var mark = new SolidBrush(Theme.Accent);
             g.FillRectangle(mark, Loc.Arabic ? Width - 6 * s : 2 * s, Height / 2f - 9 * s, 3 * s, 18 * s);
         }
-        var area = Nav ? new Rectangle(Loc.Arabic ? 0 : (int)(16 * s), 0, Width - (int)(16 * s), Height) : ClientRectangle;
+        if (Icon != "")
+        {
+            using var icons = new Font(IconFace, 16 * s, GraphicsUnit.Pixel);
+            var spot = new Rectangle(Loc.Arabic ? Width - (int)(42 * s) : (int)(14 * s), 0, (int)(28 * s), Height);
+            TextRenderer.DrawText(g, Icon, icons, spot, Selected ? Theme.Accent : Theme.Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+        var area = Nav ? new Rectangle(Loc.Arabic ? 0 : (int)(48 * s), 0, Width - (int)(48 * s), Height) : ClientRectangle;
         TextRenderer.DrawText(g, Loc.T(Text), Font, area, !Enabled ? Theme.Muted : Primary ? Ui.OnAccent : Theme.Ink,
             TextFormatFlags.VerticalCenter | (Nav ? Loc.Flags(Loc.T(Text)) : TextFormatFlags.HorizontalCenter | (Loc.HasArabic(Loc.T(Text)) ? TextFormatFlags.RightToLeft : 0)));
     }
@@ -167,7 +176,9 @@ class Page : FlowLayoutPanel
     protected override void OnClientSizeChanged(EventArgs e)
     {
         base.OnClientSizeChanged(e);
+        SuspendLayout(); // one layout for all rows while the window is resized
         foreach (var row in Controls.OfType<Row>()) row.Width = RowWidth;
+        ResumeLayout(true);
     }
 
     // Keeps space under the last item: scrolling otherwise ignores the bottom padding.

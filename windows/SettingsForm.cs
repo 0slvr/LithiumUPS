@@ -60,6 +60,7 @@ class SettingsForm : Form
         list.Enabled = false;
         var replies = await Task.Run(() => new[] { "QFLAG", "QBV" }.Concat(Limits.Select(l => l.Query)).ToDictionary(q => q, q => Ups.Query(q)));
         if (IsDisposed) return;
+        list.SuspendLayout(); // lay out once, not after every row
         foreach (var old in list.Controls.Cast<Control>().ToArray()) old.Dispose();
         list.Heading("Options");
 
@@ -124,6 +125,7 @@ class SettingsForm : Form
         var defaults = new Btn { Text = "Restore defaults", Width = 180, Margin = new Padding(0, 12, 0, 0) };
         defaults.Click += async (_, _) => await Apply("Defaults", "Restores all options and limits. Works only in Standby mode.", "PF");
         list.Controls.Add(defaults);
+        list.ResumeLayout(true);
         list.Enabled = true;
     }
 

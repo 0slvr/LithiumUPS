@@ -83,6 +83,7 @@ class AdvancedForm : Form
         var live = new Dictionary<string, string>(data());
         Decode(replies, live);
         Estimate(live);
+        list.SuspendLayout(); // apply all readings, then lay out once
         foreach (var (key, chart) in charts)
             chart.Add(live.GetValueOrDefault(key) ?? "—");
         foreach (var (key, label) in values)
@@ -93,6 +94,7 @@ class AdvancedForm : Form
             // Cells the pack does not have are hidden.
             if (key.StartsWith("x_cell") && label.Parent is Row row) row.Visible = live.ContainsKey(key);
         }
+        list.ResumeLayout(true);
     }
 
     // In Arabic the value sits on the left of its row. A right-to-left label mirrors its alignment.
