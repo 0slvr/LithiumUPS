@@ -6,38 +6,38 @@ class SettingsForm : Form
 {
     static readonly (char Code, string Name, string Warning)[] Options =
     {
-        ('E', "ECO mode | وضع التوفير", "الخرج يصير من الكهرباء مباشرة."),
-        ('N', "Advanced ECO | توفير متقدم", "العاكس يطفي، والتحويل للبطارية يتأخر."),
-        ('A', "Buzzer | الصافرة", ""),
-        ('B', "Alarm on battery | تنبيه على البطارية", ""),
-        ('P', "Alarm on bypass | تنبيه بالباي باس", ""),
-        ('R', "Auto restart | تشغيل تلقائي بعد رجوع الكهرباء", ""),
-        ('C', "Cold start | تشغيل بدون كهرباء", ""),
-        ('D', "Battery check | فحص وجود البطارية", ""),
-        ('S', "Deep discharge protection | حماية التفريغ العميق", "إطفاؤها ممكن يضر البطارية."),
-        ('O', "Bypass when off | باي باس والجهاز طافي", "الخرج يبقى بي كهرباء والجهاز طافي."),
-        ('F', "Forbid bypass | منع الباي باس", "عند الحمل الزايد أو العطل ينقطع الخرج."),
-        ('G', "Green mode | إطفاء بدون حمل", "ممكن يطفي الخرج إذا الحمل قليل."),
-        ('V', "Converter mode | وضع المحول", "يغير تردد الخرج."),
-        ('L', "Site fault detection | كشف خلل التأسيس", ""),
-        ('J', "Programmable outlets | التحكم بالمخارج", "ممكن يطفي مخارج وقت البطارية."),
-        ('W', "Limited runtime on battery | تحديد وقت البطارية", "ممكن يطفي الخرج بعد وقت محدد."),
+        ('E', "ECO mode", "Output comes straight from mains."),
+        ('N', "Advanced ECO", "Inverter turns off; switching to battery is slower."),
+        ('A', "Buzzer", ""),
+        ('B', "Alarm on battery", ""),
+        ('P', "Alarm on bypass", ""),
+        ('R', "Auto restart", ""),
+        ('C', "Cold start", ""),
+        ('D', "Battery check", ""),
+        ('S', "Deep discharge protection", "Turning it off can damage the battery."),
+        ('O', "Bypass when off", "Output stays live while the UPS is off."),
+        ('F', "Forbid bypass", "Output cuts on overload or fault."),
+        ('G', "Green mode", "May cut output when load is low."),
+        ('V', "Converter mode", "Changes output frequency."),
+        ('L', "Site fault detection", ""),
+        ('J', "Programmable outlets", "May turn outlets off on battery."),
+        ('W', "Limited runtime on battery", "May cut output after a set time."),
     };
 
     // Query, label, command for minimum, command for maximum, format, allowed range.
     static readonly (string Query, string Name, string Min, string Max, string Format, decimal Low, decimal High)[] Limits =
     {
-        ("QHE", "ECO voltage | فولتية التوفير", "HEL", "HEH", "000", 110, 300),
-        ("QFRE", "ECO frequency | تردد التوفير", "FREL", "FREH", "00.0", 40, 70),
-        ("QBYV", "Bypass voltage | فولتية الباي باس", "PLV", "PHV", "000", 110, 300),
-        ("QBYF", "Bypass frequency | تردد الباي باس", "PSF", "PGF", "00.0", 40, 70),
+        ("QHE", "ECO voltage", "HEL", "HEH", "000", 110, 300),
+        ("QFRE", "ECO frequency", "FREL", "FREH", "00.0", 40, 70),
+        ("QBYV", "Bypass voltage", "PLV", "PHV", "000", 110, 300),
+        ("QBYF", "Bypass frequency", "PSF", "PGF", "00.0", 40, 70),
     };
 
     readonly FlowLayoutPanel list = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(16) };
 
     public SettingsForm()
     {
-        Text = "UPS settings | إعدادات الجهاز";
+        Text = "UPS settings";
         ClientSize = new Size(640, 640);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Color.FromArgb(18, 24, 38);
@@ -64,7 +64,7 @@ class SettingsForm : Form
         var flags = replies["QFLAG"];
         int split = flags.IndexOf('D');
         if (!flags.StartsWith("(E") || split < 0)
-            list.Controls.Add(new Label { AutoSize = true, Text = "تعذرت قراءة الإعدادات: " + flags });
+            list.Controls.Add(new Label { AutoSize = true, Text = "Could not read settings: " + flags });
         else
             foreach (var (code, name, warning) in Options)
             {
@@ -72,8 +72,8 @@ class SettingsForm : Form
                 bool on = flags[2..split].Contains(letter);
                 bool listed = on || flags[(split + 1)..].Contains(letter);
                 var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-                row.Controls.Add(new Label { Text = listed ? name : name + " (غير معلن)", Width = 360, Height = 30, TextAlign = ContentAlignment.MiddleLeft });
-                var button = Flat(on ? "On | مفعل" : "Off | مطفي");
+                row.Controls.Add(new Label { Text = listed ? name : name + " (not reported)", Width = 360, Height = 30, TextAlign = ContentAlignment.MiddleLeft });
+                var button = Flat(on ? "On" : "Off");
                 if (!on) button.BackColor = Color.FromArgb(55, 65, 81);
                 button.Click += async (_, _) => await Apply(name, warning, (on ? "PD" : "PE") + code);
                 row.Controls.Add(button);
@@ -91,16 +91,16 @@ class SettingsForm : Form
             void Edit(string title, decimal value, string command)
             {
                 var box = new NumericUpDown { Width = 90, Minimum = 0, Maximum = 999, DecimalPlaces = limit.Format.Contains('.') ? 1 : 0, Value = Math.Clamp(value, 0, 999) };
-                var save = Flat("Set | حفظ");
+                var save = Flat("Set");
                 save.Click += async (_, _) =>
                 {
                     bool isMin = command == limit.Min;
                     if (box.Value < limit.Low || box.Value > limit.High || (isMin ? box.Value >= max : box.Value <= min))
                     {
-                        MessageBox.Show("قيمة غير مقبولة");
+                        MessageBox.Show("Invalid value");
                         return;
                     }
-                    await Apply($"{limit.Name}: {box.Value}", "تأكد من القيمة، لأنها تأثر على حماية الأجهزة.", command + box.Value.ToString(limit.Format, c));
+                    await Apply($"{limit.Name}: {box.Value}", "Check the value; it affects equipment protection.", command + box.Value.ToString(limit.Format, c));
                 };
                 row.Controls.Add(new Label { Text = title, AutoSize = true, Margin = new Padding(8, 8, 3, 3) });
                 row.Controls.Add(box);
@@ -119,29 +119,29 @@ class SettingsForm : Form
                 var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
                 row.Controls.Add(new Label { Text = name, Width = 250, Height = 30, TextAlign = ContentAlignment.MiddleLeft });
                 var box = new NumericUpDown { Width = 80, Minimum = 1, Maximum = max, Value = Math.Clamp(value, 1, max) };
-                var save = Flat("Set | حفظ");
-                save.Click += async (_, _) => await Apply($"{name}: {box.Value}", "يغير حساب نسبة ووقت البطارية. القيمة الحالية لجهازك 24 فولت = بطاريتين.", command((int)box.Value));
+                var save = Flat("Set");
+                save.Click += async (_, _) => await Apply($"{name}: {box.Value}", "Changes charge and runtime estimates. Your 24 V unit = 2 batteries.", command((int)box.Value));
                 row.Controls.Add(box);
                 row.Controls.Add(save);
                 list.Controls.Add(row);
             }
-            Battery("Batteries in series | عدد البطاريات", count, 9, n => "BATN" + n);
-            Battery("Parallel groups | المجاميع المتوازية", groups, 99, n => "BATGN" + n.ToString("00"));
+            Battery("Batteries in series", count, 9, n => "BATN" + n);
+            Battery("Parallel groups", groups, 99, n => "BATGN" + n.ToString("00"));
         }
 
-        var defaults = Flat("Defaults | الإعدادات الافتراضية");
-        defaults.Click += async (_, _) => await Apply("Defaults", "يرجع كل الخيارات والحدود للافتراضي. يشتغل بس والجهاز بوضع Standby.", "PF");
+        var defaults = Flat("Defaults");
+        defaults.Click += async (_, _) => await Apply("Defaults", "Restores all options and limits. Works only in Standby mode.", "PF");
         list.Controls.Add(defaults);
         list.Enabled = true;
     }
 
     async Task Apply(string name, string warning, string command)
     {
-        if (MessageBox.Show($"{name}\n{warning}\n\nتغيير الإعداد؟", "LithiumUPS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        if (MessageBox.Show($"{name}\n{warning}\n\nChange this setting?", "LithiumUPS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         list.Enabled = false;
         var reply = await Task.Run(() => Ups.Query(command));
         if (IsDisposed) return;
-        if (!reply.Contains("ACK")) MessageBox.Show("الجهاز ما قبل التغيير: " + reply);
+        if (!reply.Contains("ACK")) MessageBox.Show("The UPS rejected the change: " + reply);
         await Reload();
     }
 }

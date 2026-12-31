@@ -119,21 +119,11 @@ static class Ups
 
 class MainForm : Form
 {
-    static readonly (string Key, string Name)[] Fields =
-    {
-        ("in", "Input | الدخول"), ("out", "Output | الخروج"), ("load", "Load | الحمل"),
-        ("freq", "Frequency | التردد"), ("temp", "Temperature | الحرارة"),
-        ("batt", "Battery voltage | فولتية البطارية"), ("status", "Status | الحالة"),
-        ("bsoc", "Charge | نسبة البطارية"), ("bvolt", "BMS voltage | فولتية"), ("bcur", "Current | التيار"),
-        ("bdiff", "Cell diff | فرق الخلايا"), ("btemp", "Battery temp | حرارة البطارية"), ("brem", "Remaining | المتبقي")
-    };
     Board board = null!;
-    readonly Label footer = new() { Dock = DockStyle.Bottom, Height = 90, TextAlign = ContentAlignment.MiddleCenter };
+    readonly Label footer = new() { AutoSize = true };
     volatile string json = "{}";
     readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "LithiumUPS", Visible = true };
-    readonly Panel chart = new() { Dock = DockStyle.Bottom, Height = 80 };
-    readonly List<(float V, float Load)> history = new();
-    readonly FlowLayoutPanel buttons = new() { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8) };
+    readonly FlowLayoutPanel options = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(20, 8, 20, 20), Visible = false };
     string flags = "";
     DateTime lastLog;
     bool exiting, startHidden, started;
@@ -141,46 +131,42 @@ class MainForm : Form
     static string StartCommand => "\"" + Application.ExecutablePath + "\" --tray";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    void Button(string text, string command)
+    Button Action(string text, EventHandler click)
     {
-        var b = new Button { Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(37, 99, 235), Padding = new Padding(6), Margin = new Padding(5) };
-        b.FlatAppearance.BorderSize = 0;
-        b.Click += async (_, _) =>
-        {
-            if (MessageBox.Show(text + "?", "LithiumUPS", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            try { await Task.Run(() => Ups.Send(command)); }
-            catch (Exception e) { MessageBox.Show(e.Message); }
-        };
-        buttons.Controls.Add(b);
+        var b = new Button { Text = text, AutoSize = true, MinimumSize = new Size(150, 36), Margin = new Padding(0, 0, 8, 8) };
+        b.Click += click;
+        return b;
+    }
+
+    Button UpsButton(string text, string command) => Action(text, async (_, _) =>
+    {
+        if (MessageBox.Show(text + "?", "LithiumUPS", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        try { await Task.Run(() => Ups.Send(command)); }
+        catch (Exception e) { MessageBox.Show(e.Message); }
+    });
+
+    void Section(string title, params Control[] items)
+    {
+        options.Controls.Add(new Label { Text = title, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 12, 0, 6) });
+        var row = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(640, 0) };
+        row.Controls.AddRange(items);
+        options.Controls.Add(row);
     }
 
     void Setup()
     {
-        Button("Beeper | الصافرة", "Q");
-        Button("Test 10s | فحص", "T");
-        Button("Cancel test | إلغاء", "CT");
-        var probe = new Button { Text = "Probe | فحص الدعم", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(28, 36, 52), Padding = new Padding(6), Margin = new Padding(5) };
-        probe.FlatAppearance.BorderSize = 0;
-        probe.Click += async (_, _) =>
+        var probe = Action("Probe support", async (sender, _) =>
         {
-            probe.Enabled = false;
+            var button = (Button)sender!;
+            button.Enabled = false;
             var report = await Task.Run(() => string.Join("\n",
                 new[] { "QPI", "QFLAG", "QMOD", "QRI", "QMD", "QBV", "F", "I", "Q1" }.Select(c => c + ": " + Ups.Query(c))));
-            probe.Enabled = true;
+            button.Enabled = true;
             Clipboard.SetText(report);
-            MessageBox.Show(report + "\n\nCopied | تم النسخ", "LithiumUPS");
-        };
-        buttons.Controls.Add(probe);
-        var settings = new Button { Text = "Settings | الإعدادات", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235), Padding = new Padding(6), Margin = new Padding(5) };
-        settings.FlatAppearance.BorderSize = 0;
-        settings.Click += (_, _) => { using var form = new SettingsForm(); form.ShowDialog(this); };
-        buttons.Controls.Add(settings);
-        var pc = new Button { Text = "PC settings | إعدادات الحاسبة", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235), Padding = new Padding(6), Margin = new Padding(5) };
-        pc.FlatAppearance.BorderSize = 0;
-        pc.Click += (_, _) => { using var form = new PcSettingsForm(); form.ShowDialog(this); Text = Title(); };
-        buttons.Controls.Add(pc);
+            MessageBox.Show(report + "\n\nCopied to clipboard", "LithiumUPS");
+        });
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-        var auto = new CheckBox { Text = "Start with Windows | تشغيل ويا الويندوز", AutoSize = true, Checked = key.GetValue("LithiumUPS") != null };
+        var auto = new CheckBox { Text = "Start with Windows", AutoSize = true, Checked = key.GetValue("LithiumUPS") != null };
         auto.CheckedChanged += (_, _) =>
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
@@ -189,8 +175,7 @@ class MainForm : Form
         };
         // Also updates an older entry (moved file, or one that opened the window at boot).
         if (auto.Checked) key.SetValue("LithiumUPS", StartCommand);
-        buttons.Controls.Add(auto);
-        var number = new CheckBox { Text = "Percentage inside icon | الرقم داخل الأيقونة", AutoSize = true, Checked = showPercent };
+        var number = new CheckBox { Text = "Show percentage inside tray icon", AutoSize = true, Checked = showPercent };
         number.CheckedChanged += (_, _) =>
         {
             showPercent = number.Checked;
@@ -198,22 +183,27 @@ class MainForm : Form
             k.SetValue("ShowPercent", showPercent ? 1 : 0);
             trayState = ""; // redraw on the next poll
         };
-        buttons.Controls.Add(number);
-        var mac = new TextBox { Width = 190, PlaceholderText = "BMS MAC", Text = LoadMac(), BorderStyle = BorderStyle.FixedSingle, BackColor = Color.FromArgb(28, 36, 52), ForeColor = Color.White, Margin = new Padding(5) };
+        var mac = new TextBox { Width = 220, PlaceholderText = "BMS MAC address", Text = LoadMac() };
         mac.TextChanged += (_, _) =>
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
             k.SetValue("Mac", mac.Text.Trim());
         };
-        buttons.Controls.Add(mac);
+        Section("General", auto, number);
+        Section("Battery Bluetooth", mac);
+        Section("UPS", UpsButton("Toggle beeper", "Q"), UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"), probe);
+        Section("Settings",
+            Action("UPS settings", (_, _) => { using var form = new SettingsForm(); Theme.Apply(form); form.ShowDialog(this); }),
+            Action("PC settings", (_, _) => { using var form = new PcSettingsForm(); Theme.Apply(form); form.ShowDialog(this); Text = Title(); }));
+        Section("Phone connection", footer);
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Open | فتح", null, (_, _) => Restore());
-        menu.Items.Add("History files | ملفات السجل", null, (_, _) =>
+        menu.Items.Add("Open", null, (_, _) => Restore());
+        menu.Items.Add("History files", null, (_, _) =>
         {
             Directory.CreateDirectory(DataFolder);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(DataFolder) { UseShellExecute = true });
         });
-        menu.Items.Add("Exit | خروج", null, (_, _) => { exiting = true; tray.Visible = false; Close(); Application.Exit(); });
+        menu.Items.Add("Exit", null, (_, _) => { exiting = true; tray.Visible = false; Close(); Application.Exit(); });
         tray.ContextMenuStrip = menu;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Restore(); };
         FormClosing += (_, e) =>
@@ -221,22 +211,6 @@ class MainForm : Form
             if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
             else tray.Visible = false;
         };
-        chart.Paint += (_, e) =>
-        {
-            e.Graphics.DrawString("آخر ساعة: فولتية الدخول (أزرق)، الحمل (برتقالي)", Font, Brushes.Gray, new RectangleF(8, 4, chart.Width - 16, 26), new StringFormat(StringFormatFlags.DirectionRightToLeft));
-            Line(e.Graphics, Pens.DeepSkyBlue, h => h.V / 260);
-            Line(e.Graphics, Pens.Orange, h => h.Load / 100);
-        };
-    }
-
-    void Line(Graphics g, Pen pen, Func<(float V, float Load), float> value)
-    {
-        for (int i = 1; i < history.Count; i++)
-        {
-            float X(int n) => 8 + n * (chart.Width - 16) / (float)Math.Max(history.Count - 1, 1);
-            float Y(int n) => chart.Height - 4 - Math.Clamp(value(history[n]), 0, 1) * (chart.Height - 30);
-            g.DrawLine(pen, X(i - 1), Y(i - 1), X(i), Y(i));
-        }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -289,13 +263,13 @@ class MainForm : Form
         bool test = flags?[5] == '1';
 
         var tip = b.Count == 0
-            ? "بطارية UPS" + (ups == null ? " —" : ": " + ups["batt"])
-            : "بطارية خارجية: " + (soc == null ? "—" : $"{soc:0}%") + (charging ? " - تشحن" : "");
-        tip += "\n" + (ups == null ? "UPS غير متصل" : onBattery ? "على البطارية" : "على الكهرباء");
-        if (low) tip += " | البطارية ضعيفة";
-        if (fault) tip += " | خطأ";
+            ? "UPS battery" + (ups == null ? " —" : ": " + ups["batt"])
+            : "External battery: " + (soc == null ? "—" : $"{soc:0}%") + (charging ? " - charging" : "");
+        tip += "\n" + (ups == null ? "UPS not connected" : onBattery ? "On battery" : "On mains");
+        if (low) tip += " | Battery low";
+        if (fault) tip += " | Fault";
         if (bypass) tip += " | Bypass";
-        if (test) tip += " | فحص";
+        if (test) tip += " | Test";
         if (ups != null) tip += $"\nIn {ups["in"]} | Load {ups["load"]}";
         if (b.TryGetValue("bcur", out var current)) tip += "\nCurrent " + current;
         if (b.TryGetValue("brem", out var left)) tip += " | " + left;
@@ -418,10 +392,10 @@ class MainForm : Form
             if (!on) warned.Remove(text);
             else if (warned.Add(text)) Alert(text);
         }
-        Check(Num("bsoc") <= 20, "شحن البطارية واطي");
-        Check(Num("bdiff") > 0.05f, "فرق الخلايا عالي");
-        Check(Num("btemp") >= 45, "حرارة البطارية عالية");
-        Check(Num("berr") > 0, "الـBMS يبلغ عن خطأ، افتح تطبيق JK");
+        Check(Num("bsoc") <= 20, "Battery charge low");
+        Check(CellDiffHigh(Num("bdiff")), "High cell voltage difference");
+        Check(Num("btemp") >= 45, "Battery temperature high");
+        Check(Num("berr") > 0, "BMS reports a fault, open the JK app");
         if (DateTime.Now - lastBatteryLog < TimeSpan.FromMinutes(1)) return;
         lastBatteryLog = DateTime.Now;
         try
@@ -436,6 +410,23 @@ class MainForm : Form
         catch (IOException) { }
     }
 
+    DateTime? diffSince;
+    bool diffAlarm;
+
+    // Power cuts make cells differ for a moment: warn only above 0.10 V for 2 minutes,
+    // and clear only below 0.07 V so it does not repeat around the limit.
+    bool CellDiffHigh(float? diff)
+    {
+        if (diff == null || diff < 0.07f) { diffSince = null; diffAlarm = false; }
+        else if (diff <= 0.10f) diffSince = null;
+        else
+        {
+            diffSince ??= DateTime.UtcNow;
+            if (DateTime.UtcNow - diffSince >= TimeSpan.FromMinutes(2)) diffAlarm = true;
+        }
+        return diffAlarm;
+    }
+
     static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LithiumUPS");
 
     void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
@@ -447,23 +438,22 @@ class MainForm : Form
     void Track(Dictionary<string, string>? d)
     {
         var now = d?["flags"] ?? "";
-        if (flags != "" && now == "") Alert("UPS connection lost | انقطع الاتصال");
+        if (flags != "" && now == "") Alert("UPS connection lost");
         if (d == null) { flags = ""; return; }
         bool Turned(int i) => now[i] == '1' && (flags == "" || flags[i] != '1');
-        if (Turned(0)) Alert("Mains lost | انقطعت الكهرباء");
-        if (flags != "" && flags[0] == '1' && now[0] == '0') Alert("Mains back | رجعت الكهرباء");
-        if (Turned(1)) Alert("Battery low | البطارية ضعيفة");
-        if (Turned(3)) Alert("UPS fault | عطل باليو بي اس");
+        if (Turned(0)) Alert("Mains lost");
+        if (flags != "" && flags[0] == '1' && now[0] == '0') Alert("Mains back");
+        if (Turned(1)) Alert("Battery low");
+        if (Turned(3)) Alert("UPS fault");
         flags = now;
         var c = CultureInfo.InvariantCulture;
         float Num(string k) => float.TryParse(d[k].Split(' ')[0], NumberStyles.Float, c, out var x) ? x : 0;
         if (DateTime.UtcNow - lastPoint >= TimeSpan.FromSeconds(2)) // keeps the chart at 1 h
         {
             lastPoint = DateTime.UtcNow;
-            history.Add((Num("in"), Num("load")));
-            if (history.Count > 1800) history.RemoveAt(0);
+            board.History.Add((Num("in"), Num("load")));
+            if (board.History.Count > 1800) board.History.RemoveAt(0);
         }
-        chart.Invalidate();
         if (DateTime.Now - lastLog < TimeSpan.FromMinutes(1)) return;
         lastLog = DateTime.Now;
         try
@@ -481,20 +471,24 @@ class MainForm : Form
         showRequest = show;
         startHidden = hidden;
         Text = Title();
-        ClientSize = new Size(900, 660);
-        MinimumSize = new Size(700, 560);
-        BackColor = Color.FromArgb(18, 24, 38);
-        ForeColor = Color.White;
-        Font = new Font("Segoe UI", 11);
+        ClientSize = new Size(920, 640);
+        MinimumSize = new Size(760, 600);
+        Font = new Font("Segoe UI Variable Text", 10);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)!;
         tray.Icon = Icon;
-        var board = new Board { Dock = DockStyle.Fill };
-        this.board = board;
+        board = new Board { Dock = DockStyle.Fill };
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
+        foreach (var (name, home) in new[] { ("Home", true), ("Settings", false) })
+        {
+            var item = new Button { Text = name, Width = 164, Height = 40, TextAlign = ContentAlignment.MiddleLeft, Tag = "nav" };
+            item.Click += (_, _) => { board.Visible = home; options.Visible = !home; };
+            nav.Controls.Add(item);
+        }
         Controls.Add(board);
-        Controls.Add(chart);
-        Controls.Add(buttons);
-        Controls.Add(footer);
+        Controls.Add(options);
+        Controls.Add(nav);
         Setup();
+        Theme.Apply(this);
         Shown += (_, _) => Start();
     }
 
@@ -526,7 +520,7 @@ class MainForm : Form
         _ = Task.Run(Discover);
         _ = Poll();
         _ = PollBms();
-        if (PcSettings.Load().BatteryDue() <= DateTime.Today) Alert("حان وقت تبديل البطارية");
+        if (PcSettings.Load().BatteryDue() <= DateTime.Today) Alert("Time to replace the battery");
     }
 
     readonly ShutdownGuard guard = new();
@@ -691,47 +685,3 @@ class MainForm : Form
     }
 }
 
-// Draws the dashboard scaled to the window, so nothing gets clipped.
-class Board : Panel
-{
-    public Dictionary<string, string> Data = new();
-    public Board() { DoubleBuffered = true; ResizeRedraw = true; }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        string V(string k) => Data.GetValueOrDefault(k, "—");
-        float w = Width, h = Height, left = w * 0.34f;
-        var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        void Text(string t, float size, Color c, RectangleF r)
-        {
-            if (size < 1 || r.Width < 1) return;
-            using var font = new Font("Segoe UI Semibold", size, GraphicsUnit.Pixel);
-            using var brush = new SolidBrush(c);
-            g.DrawString(t, font, brush, r, center);
-        }
-        float d = Math.Max(20, Math.Min(left, h) * 0.82f), x = (left - d) / 2, y = (h - d) / 2;
-        float.TryParse(V("bsoc").Split(' ')[0], out var soc);
-        using var back = new Pen(Color.FromArgb(40, 50, 70), d * 0.08f);
-        using var fill = new Pen(soc <= 20 ? Color.OrangeRed : Color.FromArgb(163, 230, 53), d * 0.08f);
-        g.DrawArc(back, x, y, d, d, 135, 270);
-        if (soc > 0) g.DrawArc(fill, x, y, d, d, 135, 270 * Math.Min(soc, 100) / 100);
-        Text(V("bsoc"), d * 0.2f, Color.White, new RectangleF(x, y + d * 0.22f, d, d * 0.3f));
-        Text(V("bvolt") + "   " + V("bcur"), d * 0.07f, Color.Silver, new RectangleF(x, y + d * 0.55f, d, d * 0.12f));
-        Text(V("status"), d * 0.07f, Color.FromArgb(34, 211, 238), new RectangleF(x, y + d * 0.7f, d, d * 0.12f));
-        var tiles = new (string K, string N)[] { ("in", "الدخول"), ("out", "الخروج"), ("load", "الحمل"),
-            ("freq", "التردد"), ("temp", "حرارة UPS"), ("batt", "بطارية UPS"), ("bdiff", "فرق الخلايا"),
-            ("btemp", "حرارة البطارية"), ("brem", "المتبقي") };
-        float cw = (w - left - 8) / 3, ch = (h - 8) / 3;
-        using var card = new SolidBrush(Color.FromArgb(28, 36, 52));
-        for (int i = 0; i < tiles.Length; i++)
-        {
-            var r = new RectangleF(left + i % 3 * cw + 4, i / 3 * ch + 8, cw - 8, ch - 8);
-            g.FillRectangle(card, r);
-            Text(tiles[i].N, Math.Min(ch * 0.14f, cw * 0.09f), Color.Silver, new RectangleF(r.X, r.Y, r.Width, r.Height * 0.4f));
-            Text(V(tiles[i].K), Math.Min(ch * 0.28f, cw * 0.17f), Color.FromArgb(34, 211, 238),
-                new RectangleF(r.X, r.Y + r.Height * 0.35f, r.Width, r.Height * 0.6f));
-        }
-    }
-}

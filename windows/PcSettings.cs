@@ -83,9 +83,9 @@ class ShutdownGuard
         bool fire = false;
         var form = new Form { Text = "LithiumUPS", ClientSize = new Size(440, 150), StartPosition = FormStartPosition.CenterScreen, TopMost = true, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
         var label = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 12) };
-        var cancel = new Button { Text = "Cancel | إلغاء", Dock = DockStyle.Bottom, Height = 44 };
+        var cancel = new Button { Text = "Cancel", Dock = DockStyle.Bottom, Height = 44 };
         var timer = new System.Windows.Forms.Timer { Interval = 1000 };
-        void Show() => label.Text = (s.Sleep ? "الحاسبة راح تنام بعد " : "الحاسبة راح تطفي بعد ") + left + " ثانية";
+        void Show() => label.Text = (s.Sleep ? "PC will sleep in " : "PC will shut down in ") + left + " seconds";
         timer.Tick += (_, _) => { left--; Show(); if (left <= 0) { fire = true; form.Close(); } };
         cancel.Click += (_, _) => form.Close();
         form.FormClosed += (_, _) =>
@@ -112,7 +112,7 @@ class PcSettingsForm : Form
     public PcSettingsForm()
     {
         var s = PcSettings.Load();
-        Text = "PC settings | إعدادات الحاسبة";
+        Text = "PC settings";
         ClientSize = new Size(620, 680);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Color.FromArgb(18, 24, 38);
@@ -151,27 +151,27 @@ class PcSettingsForm : Form
             Row(name, c);
         }
 
-        Title("إطفاء الحاسبة وقت انقطاع الكهرباء");
-        Check("Shut down after a time | بعد مدة", s.AfterOn, v => s.AfterOn = v);
-        Number("Minutes | دقائق", s.AfterMinutes, 999, v => s.AfterMinutes = v);
-        Check("Shut down at charge level (BMS) | عند نسبة", s.SocOn, v => s.SocOn = v);
-        Number("Percent | النسبة", s.Soc, 100, v => s.Soc = v);
-        Check("Shut down on UPS low battery | بطارية واطية", s.OnLow, v => s.OnLow = v);
-        Check("Sleep instead of shutdown | نوم بدل الإطفاء", s.Sleep, v => s.Sleep = v);
-        Check("Also turn the UPS off | طفي اليو بي اس هم", s.UpsOff, v => s.UpsOff = v);
-        Number("Warning seconds | مدة التنبيه", s.WarnSeconds, 600, v => s.WarnSeconds = v);
-        Input("Run file before shutdown | ملف يتشغل", s.RunFile, v => s.RunFile = v);
-        Input("Run file on cancel | ملف عند الإلغاء", s.CancelFile, v => s.CancelFile = v);
-        Title("معلومات الشراء");
-        Input("UPS alias | اسم الجهاز", s.Alias, v => s.Alias = v);
+        Title("PC shutdown on power cut");
+        Check("Shut down after a time", s.AfterOn, v => s.AfterOn = v);
+        Number("Minutes", s.AfterMinutes, 999, v => s.AfterMinutes = v);
+        Check("Shut down at charge level (BMS)", s.SocOn, v => s.SocOn = v);
+        Number("Percent", s.Soc, 100, v => s.Soc = v);
+        Check("Shut down on UPS low battery", s.OnLow, v => s.OnLow = v);
+        Check("Sleep instead of shutdown", s.Sleep, v => s.Sleep = v);
+        Check("Also turn the UPS off", s.UpsOff, v => s.UpsOff = v);
+        Number("Warning seconds", s.WarnSeconds, 600, v => s.WarnSeconds = v);
+        Input("Run file before shutdown", s.RunFile, v => s.RunFile = v);
+        Input("Run file on cancel", s.CancelFile, v => s.CancelFile = v);
+        Title("Purchase info");
+        Input("UPS alias", s.Alias, v => s.Alias = v);
         Input("UPS P/N", s.PartNumber, v => s.PartNumber = v);
         Input("UPS purchase date (yyyy-mm-dd)", s.UpsBought, v => s.UpsBought = v);
         Number("UPS warranty (years)", s.UpsWarrantyYears, 50, v => s.UpsWarrantyYears = v);
         Input("Battery purchase date (yyyy-mm-dd)", s.BatteryBought, v => s.BatteryBought = v);
         Number("Battery warranty (years)", s.BatteryWarrantyYears, 50, v => s.BatteryWarrantyYears = v);
-        Number("Battery lifecycle (months) | عمر البطارية", s.BatteryLifeMonths, 600, v => s.BatteryLifeMonths = v);
+        Number("Battery lifecycle (months)", s.BatteryLifeMonths, 600, v => s.BatteryLifeMonths = v);
 
-        var save = new Button { Text = "Save | حفظ", Dock = DockStyle.Bottom, Height = 44, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235) };
+        var save = new Button { Text = "Save", Dock = DockStyle.Bottom, Height = 44, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(37, 99, 235) };
         save.FlatAppearance.BorderSize = 0;
         save.Click += (_, _) =>
         {
@@ -180,7 +180,7 @@ class PcSettingsForm : Form
             if (new[] { s.UpsBought, s.BatteryBought }.Any(d => d != "" && !DateTime.TryParseExact(d, "yyyy-MM-dd",
                     System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)))
             {
-                MessageBox.Show("اكتب التاريخ هيچ: 2026-12-31");
+                MessageBox.Show("Enter the date like this: 2026-12-31");
                 return;
             }
             s.Save();

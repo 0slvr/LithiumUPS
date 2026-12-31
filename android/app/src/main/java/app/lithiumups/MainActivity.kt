@@ -17,10 +17,10 @@ class MainActivity : Activity() {
     @Volatile private var generation = 0
     @Volatile private var ip = ""
     private val fields = listOf(
-        "in" to "الدخول", "out" to "الخروج", "load" to "الحمل", "freq" to "التردد",
-        "temp" to "حرارة UPS", "batt" to "بطارية UPS", "status" to "الحالة",
-        "bsoc" to "نسبة البطارية", "bvolt" to "فولتية الـBMS", "bcur" to "التيار", "bdiff" to "فرق الخلايا",
-        "btemp" to "حرارة البطارية", "brem" to "المتبقي")
+        "in" to "Input", "out" to "Output", "load" to "Load", "freq" to "Frequency",
+        "temp" to "UPS temperature", "batt" to "UPS battery", "status" to "Status",
+        "bsoc" to "Charge", "bvolt" to "BMS voltage", "bcur" to "Current", "bdiff" to "Cell difference",
+        "btemp" to "Battery temperature", "brem" to "Remaining")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +53,7 @@ class MainActivity : Activity() {
             })
         }
         fun toast(s: String) = runOnUiThread { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show() }
-        button("البحث عن الحاسبة | Find PC") {
+        button("Find PC") {
             thread {
                 try {
                     java.net.DatagramSocket().use { s ->
@@ -64,22 +64,22 @@ class MainActivity : Activity() {
                         s.receive(r)
                         if (String(r.data, 0, r.length) == "LITHIUMUPS") runOnUiThread { input.setText(r.address.hostAddress) }
                     }
-                } catch (e: Exception) { toast("ما لگيت الحاسبة | PC not found") }
+                } catch (e: Exception) { toast("PC not found") }
             }
         }
-        for ((label, cmd) in listOf("الصافرة | Beeper" to "Q", "فحص 10 ثواني | Test" to "T", "إلغاء الفحص | Cancel" to "CT")) {
+        for ((label, cmd) in listOf("Beeper" to "Q", "10-second test" to "T", "Cancel test" to "CT")) {
             button(label) {
                 val code = pin.text.toString().trim()
                 prefs.edit().putString("pin", code).apply()
-                android.app.AlertDialog.Builder(this).setMessage("$label ؟")
-                    .setNegativeButton("لا", null)
-                    .setPositiveButton("نعم") { _, _ ->
+                android.app.AlertDialog.Builder(this).setMessage("$label?")
+                    .setNegativeButton("No", null)
+                    .setPositiveButton("Yes") { _, _ ->
                         thread {
                             try {
                                 val c = URL("http://$ip:8765/cmd?c=$cmd&pin=$code").openConnection() as HttpURLConnection
                                 c.connectTimeout = 3000; c.readTimeout = 5000
                                 toast(JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("result"))
-                            } catch (e: Exception) { toast("فشل الاتصال | Failed") }
+                            } catch (e: Exception) { toast("Connection failed") }
                         }
                     }.show()
             }
@@ -89,7 +89,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
         }
         box.addView(mac)
-        button("تشغيل المراقبة | Monitoring ON") {
+        button("Start monitoring") {
             prefs.edit().putString("mac", mac.text.toString().trim().uppercase())
                 .putString("pin", pin.text.toString().trim()).apply()
             if (android.os.Build.VERSION.SDK_INT >= 31 &&
@@ -97,7 +97,7 @@ class MainActivity : Activity() {
                 val wanted = mutableListOf("android.permission.BLUETOOTH_CONNECT")
                 if (android.os.Build.VERSION.SDK_INT >= 33) wanted.add("android.permission.POST_NOTIFICATIONS")
                 requestPermissions(wanted.toTypedArray(), 1)
-                toast("وافق على الصلاحيات واضغط مرة ثانية")
+                toast("Allow the permissions, then tap again")
                 return@button
             }
             stopService(android.content.Intent(this, AlertService::class.java))
@@ -105,7 +105,7 @@ class MainActivity : Activity() {
             prefs.edit().putBoolean("monitor", true).apply()
             startForegroundService(android.content.Intent(this, AlertService::class.java))
         }
-        button("إيقاف المراقبة | OFF") {
+        button("Stop monitoring") {
             prefs.edit().putBoolean("monitor", false).apply()
             stopService(android.content.Intent(this, AlertService::class.java))
         }
@@ -133,7 +133,7 @@ class MainActivity : Activity() {
         box.setPadding(0, 16, 0, 0)
         box.visibility = android.view.View.GONE
         ui.addView(android.widget.Button(this).apply {
-            text = "الإعدادات والتحكم"; setTextColor(Color.WHITE)
+            text = "Settings and control"; setTextColor(Color.WHITE)
             backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(28, 36, 52))
             setOnClickListener { box.visibility = if (box.visibility == android.view.View.GONE) android.view.View.VISIBLE else android.view.View.GONE }
         })
@@ -153,9 +153,9 @@ class MainActivity : Activity() {
                         for ((key, name) in fields) views[key]?.text = "$name\n${data?.optString(key, "—") ?: "—"}"
                         val b = BmsState.data?.takeIf { System.currentTimeMillis() - it.time < 15000 }
                         if (b != null) {
-                            views["bdiff"]?.text = "فرق الخلايا\n%.3f V".format(java.util.Locale.US, b.diff)
-                            views["btemp"]?.text = "حرارة البطارية\n${b.temp} °C"
-                            views["brem"]?.text = "المتبقي\n%.1f Ah".format(java.util.Locale.US, b.remaining)
+                            views["bdiff"]?.text = "Cell difference\n%.3f V".format(java.util.Locale.US, b.diff)
+                            views["btemp"]?.text = "Battery temperature\n${b.temp} °C"
+                            views["brem"]?.text = "Remaining\n%.1f Ah".format(java.util.Locale.US, b.remaining)
                         }
                         // No BMS on this phone: show what the PC reads.
                         val pcSoc = data?.optString("bsoc", "") ?: ""
@@ -163,13 +163,13 @@ class MainActivity : Activity() {
                         line.text = when {
                             b != null -> "%.2f V   |   %.2f A".format(java.util.Locale.US, b.volt, b.amp)
                             pcSoc.isNotEmpty() -> "${data?.optString("bvolt", "—")}   |   ${data?.optString("bcur", "—")}"
-                            else -> "البطارية"
+                            else -> "Battery"
                         }
                         state.text = listOf(BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n")
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'
-                            if (now != onMains) toast(if (now) "رجعت الكهرباء" else "انقطعت الكهرباء")
+                            if (now != onMains) toast(if (now) "Mains back" else "Mains lost")
                             onMains = now
                         }
                         val bad = f.length >= 4 && (f[0] == '1' || f[1] == '1' || f[3] == '1')

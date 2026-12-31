@@ -54,6 +54,8 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 
 - v9: v8 showed no BMS data (cause unknown); added status line on phone, new UI.
 
+- v27 (not built or tested): English only, Windows 11 style UI (Home and Settings pages, light/dark), cell difference alert only above 0.10 V for 2 minutes.
+
 ## Log
 | Date | Done | Left |
 |---|---|---|
@@ -77,3 +79,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | owner sent ViewPower screens and asked for all of it. v24: more options, battery count, defaults, PC shutdown rules, purchase info (not built) | build; test shutdown with 'sleep' first and UPS-off last |
 | 2026-12-31 | v25: merged tray icon and fixes (not built) | build and test; verify UPS setting commands |
 | 2026-12-31 | v26: Windows 11 style tray battery (not built) | build and test |
+| 2026-12-31 | v27: English UI, Windows 11 layout, calmer cell alert (not built) | build and test |

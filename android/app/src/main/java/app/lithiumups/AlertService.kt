@@ -23,15 +23,30 @@ class AlertService : Service() {
         if (!on) warned.remove(text)
     }
 
+    private var diffSince = 0L
+    private var diffAlarm = false
+
+    // Power cuts make cells differ for a moment: warn above 0.10 V for 2 minutes, clear below 0.07 V.
+    @Synchronized private fun cellDiffHigh(diff: Double): Boolean {
+        val now = System.currentTimeMillis()
+        if (diff < 0.07) { diffSince = 0L; diffAlarm = false }
+        else if (diff <= 0.10) diffSince = 0L
+        else {
+            if (diffSince == 0L) diffSince = now
+            if (now - diffSince >= 120000) diffAlarm = true
+        }
+        return diffAlarm
+    }
+
     // Battery alerts when the PC reads the BMS and this phone does not.
     private fun checkPc(nm: NotificationManager, json: JSONObject) {
         val own = BmsState.data
         if (own != null && System.currentTimeMillis() - own.time < 15000) return
         fun num(key: String) = json.optString(key).substringBefore(' ').toDoubleOrNull()
-        num("bsoc")?.let { check(nm, it <= 20, "شحن البطارية واطي") }
-        num("bdiff")?.let { check(nm, it > 0.05, "فرق الخلايا عالي") }
-        num("btemp")?.let { check(nm, it >= 45, "حرارة البطارية عالية") }
-        num("berr")?.let { check(nm, it > 0, "الـBMS يبلغ عن خطأ، افتح تطبيق JK") }
+        num("bsoc")?.let { check(nm, it <= 20, "Battery charge low") }
+        num("bdiff")?.let { check(nm, cellDiffHigh(it), "High cell voltage difference") }
+        num("btemp")?.let { check(nm, it >= 45, "Battery temperature high") }
+        num("berr")?.let { check(nm, it > 0, "BMS reports a fault, open the JK app") }
     }
 
     private fun startBms(nm: NotificationManager) {
@@ -41,10 +56,10 @@ class AlertService : Service() {
         var sent = 0L
         reader = BmsReader(this, mac) { b ->
             BmsState.data = b
-            check(nm, b.soc <= 20, "شحن البطارية واطي")
-            check(nm, b.diff > 0.05, "فرق الخلايا عالي")
-            check(nm, b.temp >= 45, "حرارة البطارية عالية")
-            check(nm, b.fault, "الـBMS يبلغ عن خطأ، افتح تطبيق JK")
+            check(nm, b.soc <= 20, "Battery charge low")
+            check(nm, cellDiffHigh(b.diff), "High cell voltage difference")
+            check(nm, b.temp >= 45, "Battery temperature high")
+            check(nm, b.fault, "BMS reports a fault, open the JK app")
             if (System.currentTimeMillis() - sent > 2000) {
                 sent = System.currentTimeMillis()
                 thread {
@@ -53,8 +68,8 @@ class AlertService : Service() {
                         val c = URL(url).openConnection() as HttpURLConnection
                         c.connectTimeout = 2000; c.readTimeout = 2000
                         val reply = c.inputStream.bufferedReader().use { it.readText() }
-                        BmsState.pc = if (reply.contains("bad pin")) "الحاسبة رفضت: الـPIN غلط" else ""
-                    } catch (e: Exception) { BmsState.pc = "ما توصل للحاسبة" }
+                        BmsState.pc = if (reply.contains("bad pin")) "PC rejected: wrong PIN" else ""
+                    } catch (e: Exception) { BmsState.pc = "Cannot reach the PC" }
                 }
             }
         }.also { it.start() }
@@ -70,7 +85,7 @@ class AlertService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("watch", "Monitoring", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel("alert", "Alerts", NotificationManager.IMPORTANCE_HIGH))
-        startForeground(1, note("watch", "المراقبة شغالة"))
+        startForeground(1, note("watch", "Monitoring is running"))
         if (running) return START_STICKY
         running = true
         startBms(nm)
@@ -89,13 +104,13 @@ class AlertService : Service() {
                 if (f.length >= 8) {
                     misses = 0
                     fun turned(i: Int) = f[i] == '1' && (last.isEmpty() || last[i] != '1')
-                    if (turned(0)) nm.notify(2, note("alert", "انقطعت الكهرباء"))
-                    if (last.isNotEmpty() && last[0] == '1' && f[0] == '0') nm.notify(2, note("alert", "رجعت الكهرباء"))
-                    if (turned(1)) nm.notify(3, note("alert", "البطارية ضعيفة"))
-                    if (turned(3)) nm.notify(4, note("alert", "عطل باليو بي اس"))
+                    if (turned(0)) nm.notify(2, note("alert", "Mains lost"))
+                    if (last.isNotEmpty() && last[0] == '1' && f[0] == '0') nm.notify(2, note("alert", "Mains back"))
+                    if (turned(1)) nm.notify(3, note("alert", "Battery low"))
+                    if (turned(3)) nm.notify(4, note("alert", "UPS fault"))
                     last = f
                 } else if (++misses == 6) {
-                    nm.notify(5, note("alert", "انقطع الاتصال بالحاسبة أو اليو بي اس"))
+                    nm.notify(5, note("alert", "Lost connection to the PC or UPS"))
                 }
                 Thread.sleep(5000)
             }
@@ -103,5 +118,5 @@ class AlertService : Service() {
         return START_STICKY
     }
 
-    override fun onDestroy() { running = false; reader?.stop(); BmsState.data = null; BmsState.status = "المراقبة متوقفة"; super.onDestroy() }
+    override fun onDestroy() { running = false; reader?.stop(); BmsState.data = null; BmsState.status = "Monitoring stopped"; super.onDestroy() }
 }

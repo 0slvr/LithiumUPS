@@ -18,7 +18,7 @@ data class Bms(val soc: Int, val volt: Double, val amp: Double, val diff: Double
 
 object BmsState {
     @Volatile var data: Bms? = null
-    @Volatile var status = "المراقبة متوقفة"
+    @Volatile var status = "Monitoring stopped"
     @Volatile var pc = ""
 }
 
@@ -49,15 +49,15 @@ class BmsReader(private val context: Context, private val mac: String, private v
 
     private fun connect() {
         try {
-            BmsState.status = if (stage.isEmpty()) "يتصل بالبطارية…"
-                else "يعيد الاتصال… آخر مرة وقف عند: $stage (وصل $bytes بايت)"
+            BmsState.status = if (stage.isEmpty()) "Connecting to battery…"
+                else "Reconnecting… last stopped at: $stage ($bytes bytes received)"
             bytes = 0
             gatt?.close()
             frame.reset()
             last = System.currentTimeMillis()
             val adapter = context.getSystemService(BluetoothManager::class.java).adapter
             gatt = adapter.getRemoteDevice(mac).connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
-        } catch (e: Exception) { gatt = null; step("خطأ: ${e.message}") }
+        } catch (e: Exception) { gatt = null; step("Error: ${e.message}") }
     }
 
     private fun request(command: Int) {
@@ -66,24 +66,24 @@ class BmsReader(private val context: Context, private val mac: String, private v
         byteArrayOf(0xAA.toByte(), 0x55, 0x90.toByte(), 0xEB.toByte(), command.toByte()).copyInto(b)
         b[19] = b.take(19).sumOf { it.toInt() }.toByte()
         c.value = b
-        if (gatt?.writeCharacteristic(c) != true) step("ما انرسل طلب القراءة")
-        else if (bytes == 0) step("انرسل الطلب، ماكو رد")
+        if (gatt?.writeCharacteristic(c) != true) step("Read request not sent")
+        else if (bytes == 0) step("Request sent, no reply")
     }
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) {
-            if (state == BluetoothProfile.STATE_CONNECTED) { step("متصل، ينتظر الخدمات"); g.requestMtu(517) }
-            else step("ما اتصل أو انقطع (كود $status). سد تطبيق JK")
+            if (state == BluetoothProfile.STATE_CONNECTED) { step("Connected, waiting for services"); g.requestMtu(517) }
+            else step("Not connected (code $status). Close the JK app")
         }
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) { g.discoverServices() }
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            val all = g.getService(uuid("ffe0"))?.characteristics?.filter { it.uuid == uuid("ffe1") } ?: run { step("الجهاز ما بيه خدمة JK"); return }
-            val notify = all.firstOrNull { it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0 } ?: run { step("ماكو قناة استلام"); return }
+            val all = g.getService(uuid("ffe0"))?.characteristics?.filter { it.uuid == uuid("ffe1") } ?: run { step("Device has no JK service"); return }
+            val notify = all.firstOrNull { it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0 } ?: run { step("No receive channel"); return }
             write = all.firstOrNull { it.properties and 0x0C != 0 }
             g.setCharacteristicNotification(notify, true)
-            val d = notify.getDescriptor(uuid("2902")) ?: run { step("ماكو إعداد الإشعارات (2902)"); return }
+            val d = notify.getDescriptor(uuid("2902")) ?: run { step("No notification descriptor (2902)"); return }
             d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            if (!g.writeDescriptor(d)) step("ما تفعّل الاستلام")
+            if (!g.writeDescriptor(d)) step("Could not enable receiving")
         }
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
             handler.postDelayed({ request(0x97) }, 300)
@@ -117,10 +117,10 @@ class BmsReader(private val context: Context, private val mac: String, private v
 
     private fun parse(f: ByteArray) {
         if (f[4] != 2.toByte()) return
-        if (f.take(299).sumOf { it.toInt() }.toByte() != f[299]) { step("وصلت بيانات بس الفحص (checksum) غلط"); return }
+        if (f.take(299).sumOf { it.toInt() }.toByte() != f[299]) { step("Data received but checksum failed"); return }
         val b = ByteBuffer.wrap(f).order(ByteOrder.LITTLE_ENDIAN)
         last = System.currentTimeMillis()
-        step("البطارية متصلة")
+        step("Battery connected")
         onData(Bms(f[173].toInt() and 0xFF, b.getInt(150) / 1000.0, b.getInt(158) / 1000.0,
             (b.getShort(76).toInt() and 0xFFFF) / 1000.0,
             maxOf(b.getShort(162).toInt(), b.getShort(164).toInt()) / 10.0,
