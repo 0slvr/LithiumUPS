@@ -1,0 +1,11 @@
+__pycache__/
+*.log
+bin/
+obj/
+.vs/
+build/
+.gradle/
+local.properties
+*.jks
+*.keystore
+.env
