@@ -1,6 +1,10 @@
 # Changelog
 
 ## v62 (not built or tested)
+- Phone: Bluetooth switch on Home is a small chip; battery search moved to Settings.
+- Phone: Bluetooth switch is a card at the top of Home; Settings has only language, alerts switch and UPS settings.
+- Phone: bottom tabs are one rounded bar with a highlighted pill.
+- Phone: UPS options moved to Settings behind a button; Control tab renamed Details.
 - Phone and PC home: segmented gauge, energy flow and cards.
 - PC: same dark/teal colours as the phone; Home has section chips and one list.
 - Phone: dark/teal theme on all pages; All details uses section chips; values keep direction in Arabic.

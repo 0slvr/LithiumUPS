@@ -364,6 +364,7 @@ object Tr {
         "Normal" to "عادي",
         "In use" to "قيد الاستخدام",
         "Output" to "الخرج",
+        "Details" to "التفاصيل",
         "Status" to "الحالة",
         "Charge" to "الشحن",
         "Bypass" to "تجاوز",

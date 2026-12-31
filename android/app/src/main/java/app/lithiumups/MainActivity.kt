@@ -67,6 +67,14 @@ class MainActivity : Activity() {
         v.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_HAND)
     }
 
+    private var afterPermission: () -> Unit = {}
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, grantResults)
+        // Carry on by itself once Bluetooth or location is allowed.
+        val denied = permissions.indices.any { !permissions[it].endsWith("POST_NOTIFICATIONS") && grantResults.getOrNull(it) != PackageManager.PERMISSION_GRANTED }
+        if (code == 2 && permissions.isNotEmpty() && !denied) afterPermission()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.action == KeyEvent.ACTION_UP && closeSettings()) return true
         return super.dispatchKeyEvent(event)
@@ -146,14 +154,13 @@ class MainActivity : Activity() {
         }
 
         val btBox = section("Settings")
-        val phoneBt = CheckBox(this).apply {
-            text = Tr.t("Use this phone's Bluetooth"); setTextColor(Color.WHITE); minHeight = dp(52)
+        val phoneBt = android.widget.Switch(this).apply {
+            text = Tr.t("Use this phone's Bluetooth"); setTextColor(Color.WHITE); textSize = 17f; minHeight = dp(52)
             isChecked = prefs.getBoolean("phoneBt", false)
             pointerIcon = PointerIcon.getSystemIcon(this@MainActivity, PointerIcon.TYPE_HAND)
-            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("phoneBt", on).apply() }
         }
-        btBox.addView(phoneBt, gap())
         val mac = field(btBox, "BMS MAC (found automatically)", "mac")
+        mac.visibility = View.GONE // found automatically
         btBox.addView(TextView(this).apply { text = "Language / اللغة"; setTextColor(Color.WHITE) }, gap())
         val languages = android.widget.RadioGroup(this)
         listOf("English", "العربية").forEachIndexed { index, name ->
@@ -221,8 +228,8 @@ class MainActivity : Activity() {
             val missing = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }.toMutableList()
             if (missing.isNotEmpty()) {
                 if (Build.VERSION.SDK_INT >= 33) missing += "android.permission.POST_NOTIFICATIONS"
-                requestPermissions(missing.toTypedArray(), 1)
-                toast("Allow the permissions, then tap again")
+                afterPermission = { startMonitoring() }
+                requestPermissions(missing.toTypedArray(), 2)
                 return
             }
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
@@ -231,14 +238,35 @@ class MainActivity : Activity() {
             prefs.edit().putBoolean("monitor", true).apply()
             startForegroundService(Intent(this, AlertService::class.java))
         }
-        button(btBox, "Search again", accent) {
+        // Phone Bluetooth: a small chip, since many people do not need it.
+        phoneBt.text = if (Tr.arabic) "بلوتوث الموبايل" else "Phone Bluetooth"
+        phoneBt.textSize = 13f; phoneBt.minHeight = dp(48); phoneBt.switchPadding = dp(8)
+        val btCard = column().apply { background = shape(panel); setPadding(dp(14), 0, dp(10), 0) }
+        btCard.addView(phoneBt, LinearLayout.LayoutParams(-2, -2))
+        ui.addView(btCard, 0, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+        (ui.getChildAt(1).layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
+        val alerts = android.widget.Switch(this).apply {
+            text = if (Tr.arabic) "التنبيهات ومراقبة البطارية" else "Alerts and battery monitoring"
+            setTextColor(Color.WHITE); textSize = 16f; minHeight = dp(52)
+            isChecked = prefs.getBoolean("monitor", true)
+        }
+        btBox.addView(alerts, gap())
+        button(btBox, if (Tr.arabic) "البحث عن البطارية من جديد" else "Search for the battery again", Color.rgb(44, 46, 54)) {
             mac.setText("")
             startMonitoring()
         }
-        button(btBox, "Start monitoring", accent) { startMonitoring() }
-        button(btBox, "Stop monitoring", Color.rgb(44, 46, 54)) {
-            prefs.edit().putBoolean("monitor", false).apply()
-            stopService(Intent(this, AlertService::class.java))
+        alerts.setOnCheckedChangeListener { _, on ->
+            if (on) startMonitoring()
+            else {
+                prefs.edit().putBoolean("monitor", false).apply()
+                stopService(Intent(this, AlertService::class.java))
+            }
+        }
+        phoneBt.setOnCheckedChangeListener { _, on ->
+            prefs.edit().putBoolean("phoneBt", on).apply()
+            val monitoring = prefs.getBoolean("monitor", true)
+            if (on && !alerts.isChecked) alerts.isChecked = true // its listener starts monitoring
+            else if (on || monitoring) startMonitoring()
         }
 
         // The control key comes from the account, so there is nothing to type.
@@ -475,14 +503,15 @@ class MainActivity : Activity() {
         val detailsView = DetailsView(this)
         detailsBox.addView(detailsView, gap())
 
-        // Set once, then out of the way: manual settings stay hidden until asked for.
-        val manual = listOf(phoneBt, mac) + (0 until btBox.childCount).map { btBox.getChildAt(it) }
-            .filter { it is Button }
-        manual.forEach { it.visibility = View.GONE }
-        button(btBox, "Advanced settings", Color.rgb(44, 46, 54)) {
-            val show = if (phoneBt.visibility == View.GONE) View.VISIBLE else View.GONE
-            manual.forEach { it.visibility = show }
+        // UPS options live in Settings, closed until asked for.
+        button(btBox, if (Tr.arabic) "إعدادات UPS" else "UPS settings", Color.rgb(44, 46, 54)) {
+            val show = controlBox.visibility == View.GONE
+            controlBox.visibility = if (show) View.VISIBLE else View.GONE
+            if (show) loadOptions()
         }
+        settings.removeView(controlBox)
+        controlBox.visibility = View.GONE
+        btBox.addView(controlBox, gap())
         // Alerts start by themselves the first time; "Stop monitoring" is remembered.
         if (!prefs.contains("monitor")) startMonitoring()
 
@@ -491,19 +520,23 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(4), dp(16), dp(24))
             boxes.forEach { settings.removeView(it); addView(it, gap()) }
         }
-        val pages = listOf(ui, page(cloudBox), page(controlBox, detailsBox), page(btBox))
+        val pages = listOf(ui, page(cloudBox), page(detailsBox), page(btBox))
         val tabs = row()
         val tabButtons = mutableListOf<Button>()
         var current = 0
         fun show(index: Int) {
             current = index
-            if (index == 2) loadOptions()
             pages.forEachIndexed { i, p -> p.visibility = if (i == index) View.VISIBLE else View.GONE }
-            tabButtons.forEachIndexed { i, b -> b.setTextColor(if (i == index) Color.rgb(125, 255, 195) else Color.LTGRAY) }
+            tabButtons.forEachIndexed { i, b ->
+                interactive(b, if (i == index) Color.rgb(125, 255, 195) else panel)
+                b.setTextColor(if (i == index) Color.rgb(6, 43, 27) else Color.LTGRAY)
+            }
         }
-        listOf("Home", "Account", "Control", "Settings").forEachIndexed { index, name ->
+        listOf("Home", "Account", "Details", "Settings").forEachIndexed { index, name ->
             val b = button(tabs, name, panel, share()) { show(index) }
             b.textSize = 12f
+            b.minHeight = dp(48); b.minimumHeight = dp(48); b.minWidth = 0; b.minimumWidth = 0
+            b.stateListAnimator = null; b.setPadding(0, 0, 0, 0); b.maxLines = 1
             tabButtons.add(b)
         }
         review.setOnClickListener { show(2) }
@@ -524,7 +557,8 @@ class MainActivity : Activity() {
         setContentView(column().apply {
             setBackgroundColor(bg); fitsSystemWindows = true
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(tabs, LinearLayout.LayoutParams(-1, -2))
+            tabs.background = shape(panel); tabs.setPadding(dp(2), dp(6), dp(2), dp(6))
+            addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(6), dp(16), dp(10)) })
         })
         show(0)
         poll = {
