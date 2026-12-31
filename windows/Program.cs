@@ -11,7 +11,25 @@ Application.Run(new MainForm());
 static class Ups
 {
     // Megatec/Q1 over USB HID. Read-only.
-    public static Dictionary<string, string>? Read()
+    static readonly object Gate = new();
+
+    // Only: "Q" beeper toggle, "T" 10 s battery test, "CT" cancel test.
+    public static void Send(string command)
+    {
+        lock (Gate)
+        {
+            var dev = DeviceList.Local.GetHidDeviceOrNull(0x0665, 0x5161) ?? throw new IOException("UPS not found");
+            using var s = dev.Open();
+            s.WriteTimeout = 1500;
+            var data = new byte[dev.GetMaxOutputReportLength()];
+            Encoding.ASCII.GetBytes(command + "\r").CopyTo(data, 1);
+            s.Write(data);
+        }
+    }
+
+    public static Dictionary<string, string>? Read() { lock (Gate) return ReadOnce(); }
+
+    static Dictionary<string, string>? ReadOnce()
     {
         var dev = DeviceList.Local.GetHidDeviceOrNull(0x0665, 0x5161);
         if (dev == null) return null;
@@ -49,9 +67,9 @@ static class Ups
         if (b[3] == '1') status += ", UPS FAULT";
         return new()
         {
-            ["in"] = p[0] + " V", ["out"] = p[2] + " V", ["load"] = p[3] + " %",
+            ["in"] = p[0] + " V", ["out"] = p[2] + " V", ["load"] = p[3].TrimStart('0').PadLeft(1, '0') + " %",
             ["freq"] = p[4] + " Hz", ["temp"] = p[6] + " °C", ["status"] = status,
-            ["batt"] = bv.ToString("0.00", c) + " V"
+            ["flags"] = b, ["batt"] = bv.ToString("0.00", c) + " V"
         };
     }
 }
@@ -65,13 +83,107 @@ class MainForm : Form
         ("batt", "Battery voltage | فولتية البطارية"), ("status", "Status | الحالة")
     };
     readonly Dictionary<string, Label> values = new();
-    readonly Label footer = new() { Dock = DockStyle.Bottom, Height = 48, TextAlign = ContentAlignment.MiddleCenter };
+    readonly Label footer = new() { Dock = DockStyle.Bottom, Height = 72, TextAlign = ContentAlignment.MiddleCenter };
     volatile string json = "{}";
+    readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "LithiumUPS", Visible = true };
+    readonly Panel chart = new() { Dock = DockStyle.Bottom, Height = 130 };
+    readonly List<(float V, float Load)> history = new();
+    readonly FlowLayoutPanel buttons = new() { Dock = DockStyle.Bottom, Height = 84, Padding = new Padding(8) };
+    string flags = "";
+    DateTime lastLog;
+    bool exiting;
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    void Button(string text, string command)
+    {
+        var b = new Button { Text = text, AutoSize = true, ForeColor = Color.Black, BackColor = Color.Gainsboro };
+        b.Click += async (_, _) =>
+        {
+            if (MessageBox.Show(text + "?", "LithiumUPS", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            try { await Task.Run(() => Ups.Send(command)); }
+            catch (Exception e) { MessageBox.Show(e.Message); }
+        };
+        buttons.Controls.Add(b);
+    }
+
+    void Setup()
+    {
+        Button("Beeper | الصافرة", "Q");
+        Button("Test 10s | فحص", "T");
+        Button("Cancel test | إلغاء", "CT");
+        using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
+        var auto = new CheckBox { Text = "Start with Windows | تشغيل ويا الويندوز", AutoSize = true, Checked = key.GetValue("LithiumUPS") != null };
+        auto.CheckedChanged += (_, _) =>
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
+            if (auto.Checked) k.SetValue("LithiumUPS", "\"" + Application.ExecutablePath + "\"");
+            else k.DeleteValue("LithiumUPS", false);
+        };
+        buttons.Controls.Add(auto);
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Open | فتح", null, (_, _) => Restore());
+        menu.Items.Add("Exit | خروج", null, (_, _) => { exiting = true; Close(); });
+        tray.ContextMenuStrip = menu;
+        tray.DoubleClick += (_, _) => Restore();
+        FormClosing += (_, e) =>
+        {
+            if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
+            else tray.Visible = false;
+        };
+        chart.Paint += (_, e) =>
+        {
+            e.Graphics.DrawString("Last hour: input V (blue, 0-260), load % (orange)", Font, Brushes.Gray, 8, 4);
+            Line(e.Graphics, Pens.DeepSkyBlue, h => h.V / 260);
+            Line(e.Graphics, Pens.Orange, h => h.Load / 100);
+        };
+    }
+
+    void Line(Graphics g, Pen pen, Func<(float V, float Load), float> value)
+    {
+        for (int i = 1; i < history.Count; i++)
+        {
+            float X(int n) => n * chart.Width / 1800f;
+            float Y(int n) => chart.Height - 4 - Math.Clamp(value(history[n]), 0, 1) * (chart.Height - 30);
+            g.DrawLine(pen, X(i - 1), Y(i - 1), X(i), Y(i));
+        }
+    }
+
+    void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
+
+    void Alert(string text) => tray.ShowBalloonTip(5000, "LithiumUPS", text, ToolTipIcon.Warning);
+
+    void Track(Dictionary<string, string>? d)
+    {
+        var now = d?["flags"] ?? "";
+        if (flags != "" && now == "") Alert("UPS connection lost | انقطع الاتصال");
+        if (d == null) { flags = ""; return; }
+        bool Turned(int i) => now[i] == '1' && (flags == "" || flags[i] != '1');
+        if (Turned(0)) Alert("Mains lost | انقطعت الكهرباء");
+        if (flags != "" && flags[0] == '1' && now[0] == '0') Alert("Mains back | رجعت الكهرباء");
+        if (Turned(1)) Alert("Battery low | البطارية ضعيفة");
+        if (Turned(3)) Alert("UPS fault | عطل باليو بي اس");
+        flags = now;
+        var c = CultureInfo.InvariantCulture;
+        float Num(string k) => float.TryParse(d[k].Split(' ')[0], NumberStyles.Float, c, out var x) ? x : 0;
+        history.Add((Num("in"), Num("load")));
+        if (history.Count > 1800) history.RemoveAt(0);
+        chart.Invalidate();
+        if (DateTime.Now - lastLog < TimeSpan.FromMinutes(1)) return;
+        lastLog = DateTime.Now;
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LithiumUPS");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, $"history-{DateTime.Now:yyyy-MM}.csv"),
+                string.Create(c, $"{DateTime.Now:s},{Num("in")},{Num("out")},{Num("load")},{Num("temp")},{Num("batt")},{now}\n"));
+        }
+        catch (IOException) { }
+    }
 
     public MainForm()
     {
         Text = "LithiumUPS";
-        ClientSize = new Size(560, 440);
+        ClientSize = new Size(600, 760);
         BackColor = Color.FromArgb(18, 20, 24);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 11);
@@ -86,7 +198,10 @@ class MainForm : Form
             grid.Controls.Add(v);
         }
         Controls.Add(grid);
+        Controls.Add(chart);
+        Controls.Add(buttons);
         Controls.Add(footer);
+        Setup();
         Shown += (_, _) =>
         {
             _ = Task.Run(Serve);
@@ -102,6 +217,7 @@ class MainForm : Form
             try { data = await Task.Run(Ups.Read); } catch (Exception) { }
             if (IsDisposed) return;
             foreach (var f in Fields) values[f.Key].Text = data?[f.Key] ?? "—";
+            Track(data);
             json = JsonSerializer.Serialize(data ?? new());
             var ip = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork);
             footer.Text = (data == null ? "UPS not connected" : "UPS connected") + "\nPC IP: " + string.Join(" , ", ip);

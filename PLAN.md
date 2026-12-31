@@ -26,7 +26,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - `prototype/nut_falcon.py`: reference reader.
 
 ## Full feature list
-- [ ] Live UPS readings on Windows and Android (coded, untested)
+- [x] Live UPS readings on Windows and Android (tested by owner, 2026-12-31)
 - [ ] Tray icon, start with Windows, auto-discovery of the PC
 - [ ] Alerts: mains lost, low battery, fault, high temperature
 - [ ] History and charts
@@ -38,8 +38,8 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
-- Stage: live UPS readings. Code written, **not built or tested**.
-- Next: check the release build, compare readings with the UPS, then tray and alerts, then JK BMS (needs JK model and firmware).
+- Added, **not yet built or tested**: tray, start with Windows, alerts, 1 h chart, CSV history (Documents\\LithiumUPS), beeper and 10 s test buttons (Windows only, confirmed by user), red status on phone.
+- Next: test those; then pairing token, phone commands and notifications, PC discovery, JK BMS (needs model and firmware).
 
 ## Log
 | Date | Done | Left |

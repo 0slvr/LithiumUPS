@@ -51,6 +51,9 @@ class MainActivity : Activity() {
                     } catch (e: Exception) { null }
                     runOnUiThread {
                         for ((key, name) in fields) views[key]?.text = "$name: ${data?.optString(key, "—") ?: "—"}"
+                        val f = data?.optString("flags", "") ?: ""
+                        val bad = f.length >= 4 && (f[0] == '1' || f[1] == '1' || f[3] == '1')
+                        views["status"]?.setTextColor(if (bad) Color.RED else Color.WHITE)
                     }
                     Thread.sleep(2000)
                 }
