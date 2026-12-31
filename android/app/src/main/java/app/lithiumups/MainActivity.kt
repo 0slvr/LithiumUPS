@@ -139,30 +139,6 @@ class MainActivity : Activity() {
             return box
         }
 
-        val pcBox = section("PC connection")
-        val input = field(pcBox, "PC IP (192.168.x.x)", "ip", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        input.addTextChangedListener(object : android.text.TextWatcher {
-            override fun afterTextChanged(s: android.text.Editable) {
-                ip = s.toString().trim(); prefs.edit().putString("ip", ip).apply()
-            }
-            override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
-        })
-        button(pcBox, "Find PC", accent) {
-            thread {
-                try {
-                    java.net.DatagramSocket().use { s ->
-                        s.broadcast = true; s.soTimeout = 3000
-                        val q = "LITHIUMUPS?".toByteArray()
-                        s.send(java.net.DatagramPacket(q, q.size, java.net.InetAddress.getByName("255.255.255.255"), 8766))
-                        val r = java.net.DatagramPacket(ByteArray(64), 64)
-                        s.receive(r)
-                        if (String(r.data, 0, r.length) == "LITHIUMUPS") runOnUiThread { input.setText(r.address.hostAddress) }
-                    }
-                } catch (e: Exception) { toast("PC not found") }
-            }
-        }
-
         val btBox = section("Settings")
         val phoneBt = CheckBox(this).apply {
             text = Tr.t("Use this phone's Bluetooth"); setTextColor(Color.WHITE); minHeight = dp(52)
@@ -227,13 +203,10 @@ class MainActivity : Activity() {
         }
         button(cloudBox, "Sign out", Color.rgb(55, 65, 81)) { Cloud.signOut(this); showAccount(); toast("Done") }.tag = "out"
         showAccount()
-        val pinBox = section("UPS control")
-        pinBox.addView(label(13f, Color.LTGRAY).apply { text = Tr.t("Control works on home Wi-Fi only") }, gap())
-        val pin = field(pinBox, "PIN", "pin", InputType.TYPE_CLASS_NUMBER)
+        val controlBox = section("UPS control")
 
         fun startMonitoring() {
-            prefs.edit().putString("mac", mac.text.toString().trim().uppercase())
-                .putString("pin", pin.text.toString().trim()).apply()
+            prefs.edit().putString("mac", mac.text.toString().trim().uppercase()).apply()
             val wanted = mutableListOf<String>()
             if (prefs.getBoolean("phoneBt", false)) {
                 if (Build.VERSION.SDK_INT >= 31) wanted += listOf("android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN")
@@ -262,54 +235,93 @@ class MainActivity : Activity() {
             stopService(Intent(this, AlertService::class.java))
         }
 
-        for ((name, cmd) in listOf("10-second test" to "T", "Cancel test" to "CT")) {
-            button(pinBox, name, accent) {
-                val code = pin.text.toString().trim()
-                prefs.edit().putString("pin", code).apply()
-                AlertDialog.Builder(this).setMessage(Tr.t("$name?"))
-                    .setNegativeButton(Tr.t("No"), null)
-                    .setPositiveButton(Tr.t("Yes")) { _, _ ->
-                        thread {
-                            try {
-                                val c = URL("http://$ip:8765/cmd?c=$cmd&pin=$code").openConnection() as HttpURLConnection
-                                c.connectTimeout = 3000; c.readTimeout = 5000
-                                toast(JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("result"))
-                            } catch (e: Exception) { toast("Connection failed") }
-                        }
-                    }.show()
-            }
-        }
-
-        // UPS options; the PC decides what the phone may change.
+        // The control key comes from the account, so there is nothing to type.
         fun request(path: String, done: (JSONObject) -> Unit) {
-            val code = pin.text.toString().trim()
-            prefs.edit().putString("pin", code).apply()
             thread {
+                fun send(): JSONObject? {
+                    val key = prefs.getString("pin", "") ?: ""
+                    if (key.isEmpty()) return null // never send a guess: the PC locks after 10 wrong keys
+                    val c = URL("http://$ip:8765/$path&pin=$key").openConnection() as HttpURLConnection
+                    c.connectTimeout = 3000; c.readTimeout = 20000
+                    return JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                }
+                fun refused(r: JSONObject?) = r == null || r.optString("result").contains("pin", true)
                 try {
-                    val c = URL("http://$ip:8765/$path&pin=$code").openConnection() as HttpURLConnection
-                    c.connectTimeout = 3000; c.readTimeout = 8000
-                    val reply = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-                    runOnUiThread { if (!isFinishing) done(reply) }
-                } catch (e: Exception) { toast("Connection failed") }
+                    var reply = send()
+                    if (refused(reply)) { Cloud.get(this, 0); reply = send() }
+                    val result = reply
+                    if (result == null || refused(result)) toast("Sign in to the same account on the PC and phone")
+                    else runOnUiThread { if (!isFinishing) done(result) }
+                } catch (e: Exception) { toast("Control works on home Wi-Fi only") }
             }
         }
-        val names = mapOf("A" to "Buzzer", "B" to "Alarm on battery", "P" to "Alarm on bypass",
-            "R" to "Auto restart", "C" to "Cold start", "D" to "Battery check", "L" to "Site fault detection")
-        button(pinBox, "UPS options", accent) {
+        // UPS options; the PC decides what the phone may change.
+        val names = mapOf("E" to "ECO mode", "N" to "Advanced ECO", "A" to "Buzzer", "B" to "Alarm on battery", "P" to "Alarm on bypass",
+            "R" to "Auto restart", "C" to "Cold start", "D" to "Battery check", "S" to "Deep discharge protection",
+            "O" to "Bypass when off", "F" to "Forbid bypass", "G" to "Green mode", "V" to "Converter mode",
+            "L" to "Site fault detection", "J" to "Programmable outlets", "W" to "Limited runtime on battery")
+        val warnings = mapOf("E" to "Output comes straight from mains.", "N" to "Inverter turns off; switching to battery is slower.",
+            "S" to "Turning it off can damage the battery.", "O" to "Output stays live while the UPS is off.",
+            "F" to "Output cuts on overload or fault.", "G" to "May cut output when load is low.", "V" to "Changes output frequency.",
+            "J" to "May turn outlets off on battery.", "W" to "May cut output after a set time.")
+        val values = listOf("HEL" to "ECO voltage - Min", "HEH" to "ECO voltage - Max",
+            "FREL" to "ECO frequency - Min", "FREH" to "ECO frequency - Max",
+            "PLV" to "Bypass voltage - Min", "PHV" to "Bypass voltage - Max",
+            "PSF" to "Bypass frequency - Min", "PGF" to "Bypass frequency - Max",
+            "BATN" to "Batteries in series", "BATGN" to "Parallel groups")
+        fun loadOptions() {
+            optionsBox.removeAllViews()
             request("opt?") { reply ->
                 val options = reply.optJSONObject("options")
                 if (options == null) toast(reply.optString("result"))
                 else {
-                    val codes = options.keys().asSequence().toList()
-                    val rows = codes.map { Tr.t("${names[it] ?: it}: ${if (options.getBoolean(it)) "On" else "Off"}") }.toTypedArray()
-                    AlertDialog.Builder(this).setTitle(Tr.t("UPS options")).setItems(rows) { _, i ->
-                        val on = options.getBoolean(codes[i])
-                        AlertDialog.Builder(this).setMessage(Tr.t("Turn ${if (on) "off" else "on"}") + " " + Tr.t(names[codes[i]] ?: codes[i]) + "?")
+                    optionsBox.removeAllViews()
+                    fun change(title: String, warning: String, command: String) {
+                        AlertDialog.Builder(this).setTitle(title)
+                            .setMessage((if (warning.isEmpty()) "" else Tr.t(warning) + "\n\n") + Tr.t("Change this setting?"))
                             .setNegativeButton(Tr.t("No"), null)
                             .setPositiveButton(Tr.t("Yes")) { _, _ ->
-                                request("set?c=${if (on) "PD" else "PE"}${codes[i]}") { toast(it.optString("result")) }
+                                request("set?c=$command") { toast(it.optString("result")); loadOptions() }
                             }.show()
-                    }.setNegativeButton(Tr.t("Close"), null).show()
+                    }
+                    for (code in options.keys()) {
+                        val on = options.getBoolean(code)
+                        val name = names[code] ?: code
+                        val text = Tr.t(name) + ": " + Tr.t(if (on) "On" else "Off")
+                        button(optionsBox, text, Color.rgb(55, 65, 81)) {
+                            change(text, warnings[code] ?: "", (if (on) "PD" else "PE") + code)
+                        }
+                    }
+                    val limits = reply.optJSONObject("limits")
+                    for ((command, name) in values) {
+                        if (limits?.has(command) != true) continue
+                        val now = limits.optString(command)
+                        button(optionsBox, Tr.t(name) + ": " + now, Color.rgb(55, 65, 81)) {
+                            val number = EditText(this).apply {
+                                setText(now)
+                                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                            }
+                            AlertDialog.Builder(this).setTitle(Tr.t(name)).setView(number)
+                                .setNegativeButton(Tr.t("Close"), null)
+                                .setPositiveButton(Tr.t("Set")) { _, _ ->
+                                    val v = number.text.toString().toDoubleOrNull()
+                                    val formatted = when {
+                                        v == null -> null
+                                        !(command.startsWith("FRE") || command == "PSF" || command == "PGF") && v % 1.0 != 0.0 -> null
+                                        command == "BATN" -> "%d".format(java.util.Locale.US, v.toInt())
+                                        command == "BATGN" -> "%02d".format(java.util.Locale.US, v.toInt())
+                                        command.startsWith("FRE") || command == "PSF" || command == "PGF" -> "%04.1f".format(java.util.Locale.US, v)
+                                        else -> "%03d".format(java.util.Locale.US, v.toInt())
+                                    }
+                                    val warning = if (command.startsWith("BAT")) "Changes charge and runtime estimates. Your 24 V unit = 2 batteries."
+                                        else "Check the value; it affects equipment protection."
+                                    if (formatted == null) toast("Invalid value") else change(Tr.t(name) + ": " + formatted, warning, command + formatted)
+                                }.show()
+                        }
+                    }
+                    button(optionsBox, "Restore defaults", Color.rgb(55, 65, 81)) {
+                        change(Tr.t("Restore defaults"), "Restores all options and limits. Works only in Standby mode.", "PF")
+                    }
                 }
             }
         }
@@ -362,23 +374,16 @@ class MainActivity : Activity() {
             "s_mot" to "MOSFET temperature cutoff",
             "s_cells" to "Cell count",
             "s_start" to "Balance start voltage") + (1..32).map { "x_cell$it" to "Cell $it" }
-        button(pinBox, "All details", accent) {
-            request("?") { reply ->
-                val text = details.filter { reply.has(it.first) }
-                    .joinToString("\n") { "${Tr.t(it.second)}: ${reply.optString(it.first)}" }
-                AlertDialog.Builder(this).setTitle(Tr.t("All details")).setMessage(text.ifEmpty { "—" })
-                    .setNegativeButton(Tr.t("Close"), null).show()
-            }
-        }
+        val detailsBox = section("All details")
+        val detailsText = label(15f, Color.WHITE).apply { gravity = Gravity.START; text = "—" }
+        detailsBox.addView(detailsText, gap())
 
         // Set once, then out of the way: manual settings stay hidden until asked for.
-        pcBox.visibility = View.GONE
         val manual = listOf(phoneBt, mac) + (0 until btBox.childCount).map { btBox.getChildAt(it) }
             .filter { it is Button }
         manual.forEach { it.visibility = View.GONE }
         button(btBox, "Advanced settings", Color.rgb(55, 65, 81)) {
-            val show = if (pcBox.visibility == View.GONE) View.VISIBLE else View.GONE
-            pcBox.visibility = show
+            val show = if (phoneBt.visibility == View.GONE) View.VISIBLE else View.GONE
             manual.forEach { it.visibility = show }
         }
         // Alerts start by themselves the first time; "Stop monitoring" is remembered.
@@ -389,12 +394,13 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(4), dp(16), dp(24))
             boxes.forEach { settings.removeView(it); addView(it, gap()) }
         }
-        val pages = listOf(ui, page(cloudBox), page(pinBox), page(pcBox, btBox))
+        val pages = listOf(ui, page(cloudBox), page(controlBox, detailsBox), page(btBox))
         val tabs = row()
         val tabButtons = mutableListOf<Button>()
         var current = 0
         fun show(index: Int) {
             current = index
+            if (index == 2) loadOptions()
             pages.forEachIndexed { i, p -> p.visibility = if (i == index) View.VISIBLE else View.GONE }
             tabButtons.forEachIndexed { i, b -> b.setTextColor(if (i == index) Color.rgb(96, 205, 255) else Color.LTGRAY) }
         }
@@ -433,14 +439,21 @@ class MainActivity : Activity() {
                         c.connectTimeout = 2000; c.readTimeout = 2000
                         JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     } catch (e: Exception) { null }
+                    // At home, fetch the control key from the account if it is still missing.
+                    if (home != null && prefs.getString("pin", "").isNullOrEmpty()) Cloud.get(this, 60)
                     // The cloud is used only when the PC is out of reach, once a minute at most.
                     val data = home ?: Cloud.get(this, 60)
                     val cloudNote = if (home != null) "" else if (data != null) Cloud.note(data) else Cloud.problem(this)
                     runOnUiThread {
                         // Learn the PC's address from the account.
                         val cloudIp = if (home == null) data?.optString("ip", "") ?: "" else ""
-                        if (cloudIp.isNotEmpty() && cloudIp != ip && !input.hasFocus()) input.setText(cloudIp)
+                        if (cloudIp.isNotEmpty() && cloudIp != ip) {
+                            ip = cloudIp
+                            prefs.edit().putString("ip", ip).apply()
+                        }
                         for ((key, name) in fields) views[key]?.text = Tr.t("$name\n${data?.optString(key, "—") ?: "—"}")
+                        detailsText.text = details.filter { data?.has(it.first) == true }
+                            .joinToString("\n") { "${Tr.t(it.second)}: ${data?.optString(it.first)}" }.ifEmpty { "—" }
                         val src = data?.optString("bsrc", "") ?: ""
                         // The PC's own Bluetooth wins over this phone's.
                         val b = BmsState.data?.takeIf { src != "pc" && System.currentTimeMillis() - it.time < 15000 }
@@ -461,9 +474,7 @@ class MainActivity : Activity() {
                             estimate.isNotEmpty() -> "Estimated from UPS voltage"
                             else -> "Battery"
                         })
-                        val sources = listOf("psoc" to "PC Bluetooth", "msoc" to "Phone", "usoc" to "UPS estimate")
-                            .joinToString("   |   ") { (k, n) -> "$n: ${data?.optString(k, "—") ?: "—"}" }
-                        info.text = Tr.t(listOf(cloudNote, sources, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n"))
+                        info.text = Tr.t(listOf(cloudNote, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n"))
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'

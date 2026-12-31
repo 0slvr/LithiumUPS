@@ -1,5 +1,14 @@
 # Changelog
 
+## v60 (not built or tested)
+- No PIN to type: the PC sends its control key to the signed-in account and the phone reads it. Control needs the same account on both, and still works on home Wi-Fi only.
+- Phone: removed the PIN box, the "PC connection" section (IP and Find PC; the address comes from the account) and the three-source line on Home.
+- PC: the PIN is no longer shown.
+- Fix: the phone no longer keeps sending a refused key, which locked PC control.
+- Phone: all UPS settings from the PC (16 options, ECO and bypass limits, battery count, restore defaults), each confirmed. New PC build needed.
+- Phone: the Control page shows the UPS options and all details directly, without buttons.
+- Phone: removed the "10-second test" and "Cancel test" buttons.
+
 ## v59 (not built or tested)
 - Phone: tabs (Home, Account, Control, Settings); the account tab shows only what fits the sign-in state.
 

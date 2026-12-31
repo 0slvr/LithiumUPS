@@ -23,6 +23,10 @@ class AlertService : Service() {
         if (!on) warned.remove(text)
     }
 
+    // A refused key is not sent again for 5 minutes: 10 wrong keys lock the PC.
+    @Volatile private var refusedKey = ""
+    @Volatile private var refusedAt = 0L
+
     private var diffSince = 0L
     private var diffAlarm = false
 
@@ -64,11 +68,19 @@ class AlertService : Service() {
                 sent = System.currentTimeMillis()
                 thread {
                     try {
-                        val url = "http://${prefs.getString("ip", "")}:8765/bms?" + b.query(prefs.getString("pin", "") ?: "")
+                        if (prefs.getString("pin", "").isNullOrEmpty()) Cloud.get(this, 60)
+                        val key = prefs.getString("pin", "") ?: ""
+                        if (key.isEmpty()) return@thread
+                        if (key == refusedKey && System.currentTimeMillis() - refusedAt < 300_000) {
+                            Cloud.get(this, 60)
+                            return@thread
+                        }
+                        val url = "http://${prefs.getString("ip", "")}:8765/bms?" + b.query(key)
                         val c = URL(url).openConnection() as HttpURLConnection
                         c.connectTimeout = 2000; c.readTimeout = 2000
                         val reply = c.inputStream.bufferedReader().use { it.readText() }
-                        BmsState.pc = if (reply.contains("bad pin")) "PC rejected: wrong PIN" else ""
+                        if (reply.contains("bad pin")) { refusedKey = key; refusedAt = System.currentTimeMillis(); Cloud.get(this, 60) }
+                        BmsState.pc = if (reply.contains("bad pin")) "Sign in to the same account on the PC and phone" else ""
                     } catch (e: Exception) { BmsState.pc = "Cannot reach the PC" }
                 }
             }

@@ -45,7 +45,7 @@ object Cloud {
 
     fun signOut(context: Context) {
         forget()
-        prefs(context).edit().remove("uid").remove("refresh").apply()
+        prefs(context).edit().remove("uid").remove("refresh").remove("pin").apply()
     }
 
     @Synchronized private fun forget() { token = ""; cached = null; tried = 0 }
@@ -78,7 +78,12 @@ object Cloud {
                 c.connectTimeout = 5000; c.readTimeout = 5000
                 // The record is one JSON string.
                 val value = JSONTokener(c.inputStream.bufferedReader().use { it.readText() }).nextValue()
-                if (value is String) cached = JSONObject(value)
+                if (value is String) {
+                    val record = JSONObject(value)
+                    cached = record
+                    // The PC's control key, readable only by the signed-in owner.
+                    record.optString("pin").takeIf { it.isNotEmpty() }?.let { p.edit().putString("pin", it).apply() }
+                }
             } catch (e: Exception) { }
         }
         return cached?.takeIf { age(it) <= STALE }

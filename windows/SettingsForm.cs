@@ -1,7 +1,7 @@
 using System.Globalization;
 
 // UPS settings (Voltronic PI01). Values come from the UPS; every change is confirmed,
-// answered by the UPS (ACK/NAK) and read back. Not reachable from the phone.
+// answered by the UPS (ACK/NAK) and read back. The phone has the same settings (Program.cs).
 class SettingsForm : Form
 {
     static readonly (char Code, string Name, string Warning)[] Options =

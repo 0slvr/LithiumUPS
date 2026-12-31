@@ -160,7 +160,7 @@ static class CloudSync
         return token;
     }
 
-    public static async void Push(Dictionary<string, string> data)
+    public static async void Push(Dictionary<string, string> data, string key)
     {
         var c = Config;
         if (!c.Enabled || c.Refresh == "") return;
@@ -181,6 +181,7 @@ static class CloudSync
                 small["ip"] = ((IPEndPoint)udp.Client.LocalEndPoint!).Address.ToString();
             }
             catch (SocketException) { }
+            small["pin"] = key; // control key for the owner's phone; the database rules keep it private
             small["t"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
             var body = JsonSerializer.Serialize(JsonSerializer.Serialize(small)); // stored as one short string
             using var reply = await http.PutAsync($"{CloudConfig.Firebase}/users/{c.Uid}.json?auth={await Token(c)}", Json(body));

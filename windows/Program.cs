@@ -660,8 +660,8 @@ partial class MainForm : Form
                 UpdateTray(battery.Concat(sources).ToDictionary(x => x.Key, x => x.Value), data);
                 TrackBattery(battery);
                 json = JsonSerializer.Serialize((data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value));
-                CloudSync.Push(board.Data);
-                footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected") + "  |  PIN: " + pin;
+                CloudSync.Push(board.Data, pin);
+                footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected");
             }
             catch (Exception e) { Program.Log(e); } // skip this round, keep updating
             await Task.Delay(500);
@@ -820,10 +820,43 @@ partial class MainForm : Form
         catch (Exception) { return "{\"result\":\"UPS error\"}"; }
     }
 
-    // Options the phone may change: alarms and start behaviour. Output settings stay on the PC.
-    const string PhoneCodes = "ABPRCDL";
+    // All UPS settings, as on the PC. Needs the key; the phone confirms every change.
+    const string PhoneCodes = "ENABPRCDSOFGVLJW";
 
-    // "/opt?pin=" lists them with their state; "/set?c=PEA&pin=" turns one on (PE) or off (PD).
+    static readonly (string Query, string Min, string Max, string Format, decimal Low, decimal High)[] PhoneLimits =
+    {
+        ("QHE", "HEL", "HEH", "000", 110, 300),
+        ("QFRE", "FREL", "FREH", "00.0", 40, 70),
+        ("QBYV", "PLV", "PHV", "000", 110, 300),
+        ("QBYF", "PSF", "PGF", "00.0", 40, 70),
+    };
+
+    static string[] Words(string reply) => reply.TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    // Returns (min, max), or null. The UPS replies "(maximum minimum".
+    static (decimal Min, decimal Max)? ReadLimit(string query)
+    {
+        var p = Words(Ups.Query(query));
+        var c = CultureInfo.InvariantCulture;
+        return p.Length == 2 && decimal.TryParse(p[0], NumberStyles.Number, c, out var max) && decimal.TryParse(p[1], NumberStyles.Number, c, out var min)
+            ? (min, max) : null;
+    }
+
+    static bool SettingAllowed(string c)
+    {
+        if (c == "PF") return true;
+        if (c.Length == 3 && c[..2] is "PE" or "PD") return PhoneCodes.Contains(c[2]);
+        if (System.Text.RegularExpressions.Regex.IsMatch(c, @"^(BATN[1-9]|BATGN\d\d)\z")) return c != "BATGN00";
+        foreach (var l in PhoneLimits)
+            foreach (var (command, isMin) in new[] { (l.Min, true), (l.Max, false) })
+            {
+                if (!c.StartsWith(command) || !decimal.TryParse(c[command.Length..], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v)) continue;
+                return v >= l.Low && v <= l.High && ReadLimit(l.Query) is var (min, max) && (isMin ? v < max : v > min);
+            }
+        return false;
+    }
+
+    // "/opt?pin=" lists the settings; "/set?c=PEA&pin=" changes one.
     string PhoneOptions(string url)
     {
         var q = Query(url[5..]);
@@ -831,8 +864,7 @@ partial class MainForm : Form
         if (url.StartsWith("/set?"))
         {
             var c = q.GetValueOrDefault("c") ?? "";
-            if (c.Length != 3 || c[..2] is not ("PE" or "PD") || !PhoneCodes.Contains(c[2]))
-                return "{\"result\":\"not allowed from the phone\"}";
+            if (!SettingAllowed(c)) return "{\"result\":\"Invalid value\"}";
             var reply = Ups.Query(c);
             return JsonSerializer.Serialize(new { result = reply.Contains("ACK") ? "done" : "rejected: " + reply });
         }
@@ -847,7 +879,17 @@ partial class MainForm : Form
             if (flags[2..split].Contains(letter)) options[code.ToString()] = true;
             else if (flags[(split + 1)..].Contains(letter)) options[code.ToString()] = false;
         }
-        return JsonSerializer.Serialize(new { result = "ok", options });
+        var limits = new Dictionary<string, decimal>();
+        foreach (var l in PhoneLimits)
+            if (ReadLimit(l.Query) is var (min, max)) { limits[l.Min] = min; limits[l.Max] = max; }
+        // QBV reply: "(voltage count groups percent minutes".
+        var qbv = Words(Ups.Query("QBV"));
+        if (qbv.Length >= 3 && int.TryParse(qbv[1], out var count) && int.TryParse(qbv[2], out var groups))
+        {
+            limits["BATN"] = count;
+            limits["BATGN"] = groups;
+        }
+        return JsonSerializer.Serialize(new { result = "ok", options, limits });
     }
 
     async Task Serve()

@@ -12,6 +12,14 @@ object Tr {
     }
 
     private val words = listOf(
+        "ECO voltage - Min" to "فولتية ECO - الأدنى",
+        "ECO voltage - Max" to "فولتية ECO - الأعلى",
+        "ECO frequency - Min" to "تردد ECO - الأدنى",
+        "ECO frequency - Max" to "تردد ECO - الأعلى",
+        "Bypass voltage - Min" to "فولتية التجاوز - الأدنى",
+        "Bypass voltage - Max" to "فولتية التجاوز - الأعلى",
+        "Bypass frequency - Min" to "تردد التجاوز - الأدنى",
+        "Bypass frequency - Max" to "تردد التجاوز - الأعلى",
         "Cloud: no recent reading" to "السحابة: ماكو قراءة حديثة",
         "Advanced settings" to "إعدادات متقدمة",
         "Control works on home Wi-Fi only" to "التحكم يشتغل بس على واي فاي البيت",
@@ -117,7 +125,7 @@ object Tr {
         "Charging (ECO / bypass)" to "يشحن (ECO / تجاوز)",
         "Not reported by the UPS" to "الجهاز لا يبلّغ عنه",
         "Shut down after a time" to "الإطفاء بعد مدة",
-        "PC rejected: wrong PIN" to "الحاسبة رفضت: PIN خطأ",
+        "Sign in to the same account on the PC and phone" to "سجّل بنفس الحساب على الحاسبة والموبايل",
         "Connecting to battery…" to "جارٍ الاتصال بالبطارية…",
         "Also turn the UPS off" to "إطفاء الـUPS أيضاً",
         "Monitoring is running" to "المراقبة تعمل",

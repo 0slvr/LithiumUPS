@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v60 (not built or tested): PIN replaced by account sync. Test: sign in on both, open the phone at home, open UPS options and All details.
 - v56 (not built or tested): native Google sign-in. release.yml needs the keystore step (added by the owner by hand). Test on both devices.
 - v55 (not built or tested): Google sign-in. Owner sets the OAuth client ID and secret. Test on PC and phone with the same Google account.
 - v54 (not built or tested): Firebase accounts. Owner must set the Web API key in CloudSync.cs and Cloud.kt, enable Email/Password and publish the new rules. Test: create account on PC, sign in on phone, mobile data.
@@ -117,3 +118,5 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2026-12-31 | v57: Google client values moved to secrets | edit release.yml, add secrets, build |
 | 2026-12-31 | v58: Account page and sync status (not built) | build; check the status line |
 | 2026-12-31 | v59: phone tabs (not built) | build and test each tab |
+| 2026-12-31 | v60: account replaces typed PIN, phone UI trimmed (not built) | build and test |
+| 2027-01-01 | v60: owner asked for all UPS settings on the phone (not built) | verify one setting at a time on the device |
