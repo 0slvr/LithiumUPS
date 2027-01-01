@@ -79,18 +79,16 @@ class Board : Panel
     protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); dragging = e.Button == MouseButtons.Left; dragged = false; dragY = e.Y; dragScroll = scroll; }
     protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); dragging = false; }
 
-    public event Action<string>? ModeClicked;
     public event Action? BluetoothClicked;
-    readonly List<(RectangleF Area, string Mode)> modes = new();
-    readonly List<(RectangleF Area, int Index)> tabs = new();
-    int tab;
+    public event Action? ReviewClicked;
+    public readonly List<float> Hz = new(); // the small frequency line, as on the phone
     // Home cards that open their readings.
     readonly List<(RectangleF Area, string Card)> cardAreas = new();
 
     void Open(string card)
     {
         if (card == "bluetooth") { BluetoothClicked?.Invoke(); return; }
-        if (card == "notes") { tab = 3; Invalidate(); return; }
+        if (card == "notes") { ReviewClicked?.Invoke(); return; }
         string L(string en, string ar) => Loc.Arabic ? ar : en;
         var (title, items) = card switch
         {
@@ -99,6 +97,7 @@ class Board : Panel
             "ups" => ("UPS", new[] { ("status", "Status", "الحالة"), ("mode", "Operating mode", "وضع التشغيل"), ("in", "Input", "الدخل"), ("out", "Output", "الخرج"), ("freq", "Frequency", "التردد"), ("temp", "UPS temperature", "حرارة UPS"), ("batt", "UPS battery", "بطارية UPS") }),
             "load" => (L("Load", "الحمل"), new[] { ("load", "Load", "الحمل"), ("out", "Output", "الخرج") }),
             "cells" => (L("Cells", "الخلايا"), Enumerable.Range(1, 32).Select(n => ("x_cell" + n, "Cell " + n, "خلية " + n)).Prepend(("bdiff", "Difference", "الفرق")).ToArray()),
+            "cable" => (L("DC cable (BMS ↔ UPS)", "كيبل DC (BMS ↔ UPS)"), new[] { ("bvolt", "BMS voltage", "فولتية BMS"), ("batt", "UPS voltage", "فولتية UPS"), ("bcur", "Current", "التيار") }),
             "temp" => (L("Temperature", "الحرارة"), new[] { ("btemp", "Battery temperature", "حرارة البطارية"), ("x_t1", "Sensor 1", "حساس 1"), ("x_t2", "Sensor 2", "حساس 2"), ("x_mos", "MOSFET temperature", "حرارة MOSFET"), ("temp", "UPS temperature", "حرارة UPS") }),
             _ => (L("Remaining", "المتبقي"), new[] { ("brem", "Remaining capacity", "السعة المتبقية"), ("x_capacity", "Capacity", "السعة"), ("bsoc", "Charge", "الشحن") })
         };
@@ -149,7 +148,7 @@ class Board : Panel
             ScrollTo(dragScroll + (bar ? (e.Y - dragY) * content / ClientSize.Height : dragY - e.Y));
             return;
         }
-        Cursor = cardAreas.Any(c => c.Area.Contains(e.Location)) || tabs.Any(t => t.Area.Contains(e.Location)) || modes.Any(m => m.Area.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
+        Cursor = cardAreas.Any(c => c.Area.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
     }
 
     // Fonts are reused between repaints: creating dozens on every frame made scrolling heavy.
@@ -161,10 +160,6 @@ class Board : Panel
     {
         base.OnMouseClick(e);
         if (dragged) return;
-        foreach (var (area, index) in tabs.ToArray())
-            if (area.Contains(e.Location)) { tab = index; Invalidate(); return; }
-        foreach (var (area, mode) in modes.ToArray())
-            if (area.Contains(e.Location)) { ModeClicked?.Invoke(mode); return; }
         if (e.Button == MouseButtons.Left)
             foreach (var (area, card) in cardAreas.ToArray())
                 if (area.Contains(e.Location)) { Open(card); return; }
@@ -172,257 +167,33 @@ class Board : Panel
 
     protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); ScrollTo(scroll - e.Delta); }
 
+    static readonly Color Mint = Color.FromArgb(92, 242, 184), Cyan = Color.FromArgb(56, 189, 248), Amber = Color.FromArgb(245, 158, 11),
+        Coral = Color.FromArgb(251, 113, 133), Purple = Color.FromArgb(157, 140, 255), Dim = Color.FromArgb(94, 109, 132);
+
+    static Color Hex(int rgb) => Color.FromArgb(unchecked((int)0xFF000000) | rgb);
+
+    float? N(string k) => float.TryParse(Data.GetValueOrDefault(k, "").Replace("≈", "").Trim().Split(' ')[0],
+        System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    // The phone's Home page (home.html), in the same order and proportions.
+    // Everything is drawn in one 360 unit wide column, then scaled to the window.
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        string V(string k) => Data.GetValueOrDefault(k, "—");
-        // Mirrors the home page in Arabic.
-        float X(float x, float w) => Loc.Arabic ? ClientSize.Width - x - w : x;
-        void Text(string t, float px, Color c, float x, float y, float w, bool bold = false)
-        {
-            var font = Cached(Loc.Arabic ? (bold ? "Segoe UI Semibold" : "Segoe UI") : bold ? "Segoe UI Variable Display Semib" : "Segoe UI Variable Text", px);
-            TextRenderer.DrawText(g, Loc.T(t), font, new Rectangle((int)X(x, w), (int)y, (int)w, (int)(px * 1.6f)), c, TextFormatFlags.EndEllipsis | Loc.Flags(Loc.T(t)));
-        }
-        void Card(RectangleF r)
-        {
-            r.X = X(r.X, r.Width);
-            using var path = new GraphicsPath();
-            float d = 20 * DeviceDpi / 96f;
-            path.AddArc(r.X, r.Y, d, d, 180, 90);
-            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            using var fill = new SolidBrush(Theme.Card);
-            using var pen = new Pen(Theme.Dark ? Theme.Card : Theme.Stroke);
-            g.FillPath(fill, path);
-            g.DrawPath(pen, path);
-        }
-        float s = DeviceDpi / 96f, gap = 8 * s, x0 = 20 * s, width = ClientSize.Width - 40 * s, y = 16 * s - scroll;
-        Text("Home", 26 * s, Theme.Ink, x0, y, width, true);
-        var chipArea = new RectangleF(X(x0 + width - 190 * s, 190 * s), y, 190 * s, 38 * s);
-        global::Ui.Box(g, chipArea, Theme.Card, Theme.Card, 18 * s);
-        TextRenderer.DrawText(g, Loc.T(Data.GetValueOrDefault("bsrc") == "pc" ? (Loc.Arabic ? "البلوتوث متصل" : "Bluetooth connected") : (Loc.Arabic ? "البلوتوث" : "Bluetooth")),
-            Cached(Loc.Face, 13 * s), Rectangle.Round(chipArea), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        y += 48 * s;
-
-        // Same layout as the phone: warnings first, used by the banner and the Notes list.
-        string L(string en, string ar) => Loc.Arabic ? ar : en;
-        float? N(string k) => float.TryParse(V(k).Split(' ')[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
-        var notes = new List<(string, string)>();
-        if (Data.ContainsKey("x_alarms") && V("x_alarms") != "None") notes.Add((L("BMS alarm", "إنذار BMS"), V("x_alarms")));
-        if (N("bdiff") > 0.03f) notes.Add((L("Cells unbalanced", "الخلايا غير متوازنة"), V("bdiff")));
-        if (N("s_cut") < 0) notes.Add((L("Charging allowed below 0 °C", "الشحن مسموح تحت الصفر"), V("s_cut")));
-        if (N("s_cot") > 60) notes.Add((L("Charge heat cutoff is high", "حد حرارة الشحن عالي"), V("s_cot")));
-        if (N("s_chg") > N("s_capset")) notes.Add((L("Charge current above 1C", "تيار الشحن عالي"), V("s_chg")));
-        // Same as the phone: segmented gauge, energy flow, cards, warnings.
-        var src = V("bsrc");
-        var look = Power.Look(Data, Data.ContainsKey("status") ? Data : null);
-        void Mid(string t, float px, Color c, float cx, float cy, float w) => TextRenderer.DrawText(g, Loc.T(t), Cached(Loc.Face, px),
-            new Rectangle((int)(cx - w / 2), (int)(cy - px), (int)w, (int)(px * 2)), c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        float s = DeviceDpi / 96f;
+        float k = Math.Max(0.5f, Math.Min(ClientSize.Width - 32 * s, 540 * s) / 360f);
+        float ox = (ClientSize.Width - 360 * k) / 2, oy = 8 * s - scroll;
         cardAreas.Clear();
-        cardAreas.Add((chipArea, "bluetooth"));
-        // One column in the phone's order: status banner, drawing, battery card, four tiles.
-        float side = Math.Min(width, 520 * s), k = side / 358f, start = x0 + (width - side) / 2;
-        void Wide(float left, Action draw, params (RectangleF R, string Card)[] hits)
-        {
-            float px = X(left, side);
-            foreach (var h in hits) cardAreas.Add((new RectangleF(px + h.R.X * k, y + h.R.Y * k, h.R.Width * k, h.R.Height * k), h.Card));
-            var state = g.Save();
-            g.TranslateTransform(px, y);
-            g.ScaleTransform(k, k);
-            draw();
-            g.Restore(state);
-        }
-        var grey = Theme.Muted;
-        Color Heat(string key, float warm, float hot, float cold = float.MinValue) => N(key) is not float t ? Theme.Ink
-            : t >= hot ? Color.FromArgb(251, 113, 133) : t >= warm ? Color.FromArgb(245, 158, 11)
-            : t < cold ? Color.FromArgb(56, 189, 248) : Theme.Accent;
-        var green = Theme.Accent;
-        // GDI+ text, because it follows the scaling above.
-        void T(string t, float cx, float cy, float px, Color c, bool bold = false)
-        {
-            using var brush = new SolidBrush(c);
-            using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString(Loc.T(t), Cached(bold ? "Segoe UI Semibold" : "Segoe UI", px), brush, cx, cy, format);
-        }
-        void Box(float bx, float by, float bw, float bh, Color c, float radius = 18) =>
-            global::Ui.Box(g, new RectangleF(bx, by, bw, bh), c, c, radius);
 
-        var banner = new RectangleF(start, y, side, 44 * s);
-        global::Ui.Box(g, banner, Theme.Card, Theme.Card, 14 * s);
-        var health = !look.Ups ? "—" : look.Fault ? L("Fault", "خطر") : look.OnBattery ? L("Battery", "بطارية") : look.Bypass ? "Bypass" : L("OK", "سليم");
-        var line = V("line") == "—" ? "" : "  •  " + Loc.T(V("line"));
-        Mid(Loc.T(V("status")) + line + "  •  " + health, 14 * s, look.Fill(Theme.Accent), x0 + width / 2, y + 22 * s, side);
-        y += 44 * s + gap;
-        Wide(start, () =>
-        {
-            // Flat: mains, UPS and load in a row, the battery under the UPS.
-            using (var flow = new Pen(look.Ups && !look.OnBattery ? look.Fill(green) : Theme.Stroke, 4) { DashStyle = DashStyle.Dot })
-            {
-                g.DrawLine(flow, 108, 95, 250, 95);
-                g.DrawLine(flow, 179, 160, 179, 232);
-            }
-            void Node(float left, string name, string value)
-            {
-                float nx = Loc.Arabic ? 358 - left - 108 : left;
-                Box(nx, 40, 108, 112, Theme.Card);
-                T(name, nx + 54, 70, 13, grey); T(value, nx + 54, 106, 19, Theme.Ink, true);
-            }
-            Node(0, L("Mains", "الوطنية"), V("in"));
-            Node(250, L("Load", "الحمل"), V("load"));
-            Box(119, 28, 120, 136, Theme.Card);
-            T("UPS", 179, 52, 15, look.Fill(Theme.Accent), true);
-            T(L("Output", "الإخراج"), 179, 82, 12, grey); T(V("out"), 179, 105, 19, Theme.Ink, true);
-            T(V("temp"), 179, 140, 13, Heat("temp", 40, 50));
-            Box(0, 232, 358, 96, Theme.Card);
-            float left1 = Loc.Arabic ? 268 : 90, left2 = Loc.Arabic ? 90 : 268;
-            T(src == "ups" ? "≈ " + V("usoc") : V("bsoc"), left1, 268, 30, Theme.Ink, true); T(L("Battery", "البطارية"), left1, 303, 12, grey);
-            T(V("brem"), left2, 268, 22, Theme.Ink, true); T(L("Remaining", "المتبقي"), left2, 303, 12, grey);
-        }, (new RectangleF(0, 30, 119, 170), "mains"), (new RectangleF(119, 20, 120, 180), "ups"),
-           (new RectangleF(239, 30, 119, 170), "load"), (new RectangleF(0, 240, 358, 85), "remaining"));
+        var state = g.Save();
+        g.TranslateTransform(ox, oy);
+        g.ScaleTransform(k, k);
+        float height = DrawHome(g, (x, y, w, h, card) => cardAreas.Add((new RectangleF(ox + x * k, oy + y * k, w * k, h * k), card)));
+        g.Restore(state);
 
-        y += 336 * k + gap;
-        Wide(start, () =>
-        {
-            float? volts = N("bvolt"), amps = N("bcur"), capacity = N("x_capacity"), remaining = N("brem");
-            var eta = L("Battery", "البطارية");
-            if (amps > 0.05f && capacity - remaining > 0.05f)
-            {
-                var minutes = (int)Math.Round((capacity!.Value - remaining!.Value) / amps!.Value * 60);
-                eta = Loc.Arabic ? $"للامتلاء: {minutes / 60} س {minutes % 60} د" : $"Full in {minutes / 60} h {minutes % 60} min";
-            }
-            Box(0, 0, 358, 132, Theme.Card);
-            T(L("Battery", "البطارية") + "  LiFePO4", 179, 20, 16, Theme.Ink, true);
-            T(eta == L("Battery", "البطارية") ? look.Title : Loc.T(look.Title) + "  •  " + eta, 179, 40, 11, Theme.Accent);
-            Box(14, 52, 330, 8, Theme.Stroke, 4);
-            float percent = Math.Clamp((float)(look.Soc ?? 0), 0, 100);
-            if (percent > 2) Box(14, 52, 3.3f * percent, 8, look.Fill(Theme.Accent), 4);
-            var chips = new[] { (L("Voltage", "الفولتية"), V("bvolt")), (L("Current", "التيار"), V("bcur")),
-                (L("Power", "القدرة"), volts != null && amps != null ? (volts.Value * amps.Value).ToString("0") + " W" : "—") };
-            for (int i = 0; i < 3; i++)
-            {
-                float bx = 14 + (Loc.Arabic ? 2 - i : i) * 112.7f;
-                Box(bx, 70, 104.6f, 50, Theme.Window, 12);
-                T(chips[i].Item2, bx + 52, 86, 16, Theme.Ink, true);
-                T(chips[i].Item1, bx + 52, 107, 11, grey);
-            }
-            void Tile(int i, Color accent, string name, string value, string note, Color? ink = null)
-            {
-                float bx = (i % 2 == 0) != Loc.Arabic ? 0 : 184, by = 142 + i / 2 * 101;
-                Box(bx, by, 174, 96, Theme.Card);
-                Box(bx + 12, by + 12, 10, 24, accent, 4);
-                T(name, bx + 96, by + 24, 13, grey);
-                T(value, bx + 87, by + 55, 22, ink ?? Theme.Ink, true);
-                T(note, bx + 87, by + 80, 11, grey);
-            }
-            var cells = Enumerable.Range(1, 32).Count(n => Data.ContainsKey("x_cell" + n));
-            Tile(0, Color.FromArgb(143, 180, 255), L("Frequency", "التردد"), V("freq"), V("line") == "—" ? "" : V("line"));
-            Tile(1, green, L("Cell balance", "توازن الخلايا"), V("bdiff"), cells > 0 ? cells + L(" cells", " خلايا") : "");
-            float? bms = N("bvolt"), ups = N("batt");
-            Tile(2, Color.FromArgb(157, 140, 255), L("BMS / UPS voltage gap", "فرق الفولتية BMS / UPS"),
-                bms != null && ups != null ? "Δ " + Math.Abs(bms.Value - ups.Value).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " V" : "—",
-                "UPS " + V("batt"));
-            Tile(3, Color.FromArgb(255, 184, 107), L("Temperature (cells / MOS)", "الحرارة (خلايا / MOS)"), V("btemp") + " / " + V("x_mos"), "", Heat("btemp", 40, 45, 5));
-        }, (new RectangleF(0, 0, 358, 132), "battery"),
-           (new RectangleF(Loc.Arabic ? 184 : 0, 142, 174, 96), "mains"), (new RectangleF(Loc.Arabic ? 0 : 184, 142, 174, 96), "cells"),
-           (new RectangleF(Loc.Arabic ? 184 : 0, 243, 174, 96), "battery"), (new RectangleF(Loc.Arabic ? 0 : 184, 243, 174, 96), "temp"));
-        y += 339 * k + gap;
-
-        if (notes.Count > 0)
-        {
-            var area = new RectangleF(x0, y, width, 48 * s);
-            var back = Color.FromArgb(42, 33, 16);
-            global::Ui.Box(g, area, back, back, 14 * s);
-            Mid(Loc.Arabic ? "تحتاج مراجعة: " + notes.Count : "Needs review: " + notes.Count, 15 * s, Color.FromArgb(255, 197, 107), x0 + width / 2, y + 24 * s, width);
-            cardAreas.Add((area, "notes"));
-            y += 48 * s + gap;
-        }
-
-        // Operating mode, changed directly from here.
-        Card(new RectangleF(x0, y, width, 84 * s));
-        Text("Operating mode", 13 * s, Theme.Muted, x0 + 16 * s, y + 8 * s, width - 32 * s);
-        modes.Clear();
-        var names = new[] { "Normal", "ECO", "Converter" };
-        float mw = (width - 32 * s - 2 * gap) / 3;
-        for (int i = 0; i < 3; i++)
-        {
-            var area = new RectangleF(X(x0 + 16 * s + i * (mw + gap), mw), y + 34 * s, mw, 38 * s);
-            bool active = V("mode") == names[i];
-            global::Ui.Box(g, area, active ? Theme.Accent : Theme.Window, active ? Theme.Accent : Theme.Stroke, 12 * s);
-            var font = Cached(Loc.Face, 14 * s);
-            TextRenderer.DrawText(g, Loc.T(names[i]), font, Rectangle.Round(area), active ? global::Ui.OnAccent : Theme.Ink,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            if (Data.ContainsKey("status")) modes.Add((area, names[i]));
-        }
-        y += 84 * s + gap;
-
-        // The three battery sources side by side; the one in use has the accent border.
-        var list = new[] { ("pc", "psoc", "PC Bluetooth"), ("phone", "msoc", "Phone (backup)"), ("ups", "usoc", "UPS estimate") };
-        float sw = (width - 2 * gap) / 3;
-        for (int i = 0; i < 3; i++)
-        {
-            var (id, field, name) = list[i];
-            float x = x0 + i * (sw + gap);
-            cardAreas.Add((new RectangleF(X(x, sw), y, sw, 82 * s), id == "ups" ? "ups" : "battery"));
-            Card(new RectangleF(x, y, sw, 82 * s));
-            bool used = src == id;
-            if (used) { using var mark = new Pen(Theme.Accent, 2 * s); using var ring = global::Ui.Round(new RectangleF(X(x, sw) + s, y + s, sw - 2 * s, 80 * s), 18 * s); g.DrawPath(mark, ring); }
-            var note = used ? "In use" : "Not available";
-            if (!used && Percent(V(field)) is float other)
-                note = Percent(V(src == "ups" ? "usoc" : "bsoc")) is float now ? $"{other - now:+0;-0;0}% vs. in use" : "Available";
-            Text(name, 13 * s, Theme.Muted, x + 12 * s, y + 8 * s, sw - 16 * s);
-            Text((id == "ups" && V(field) != "—" ? "≈ " : "") + V(field), 22 * s, Theme.Ink, x + 12 * s, y + 30 * s, sw - 16 * s, true);
-            Text(note, 12 * s, used ? Theme.Accent : Theme.Muted, x + 12 * s, y + 58 * s, sw - 16 * s);
-        }
-        y += 82 * s + gap;
-
-        static float? Percent(string t) => float.TryParse(t.Split(' ')[0], out var p) ? p : null;
-
-        (string, string)[] Pick(params (string Key, string En, string Ar)[] items) => items.Select(r => (L(r.En, r.Ar), V(r.Key))).ToArray();
-        var sections = new[] {
-            (L("Battery", "البطارية"), Pick(("bvolt", "Voltage", "الفولتية"), ("bcur", "Current", "التيار"), ("brem", "Remaining capacity", "السعة المتبقية"), ("btemp", "Battery temperature", "حرارة البطارية"), ("x_health", "Health", "الصحة"), ("x_mos", "MOSFET temperature", "حرارة MOSFET"))),
-            (L("Cells", "الخلايا"), Enumerable.Range(1, 32).Where(n => Data.ContainsKey("x_cell" + n)).Select(n => (L("Cell ", "خلية ") + n, V("x_cell" + n))).Prepend((L("Difference", "الفرق"), V("bdiff"))).ToArray()),
-            ("UPS", Pick(("in", "Input", "الدخل"), ("out", "Output", "الخرج"), ("load", "Load", "الحمل"), ("batt", "UPS battery", "بطارية UPS"), ("freq", "Frequency", "التردد"), ("temp", "UPS temperature", "حرارة UPS"), ("line", "Input source (estimate)", "مصدر الدخل (تقدير)"), ("linestat", "Last minute", "آخر دقيقة"))),
-            (L("Notes", "ملاحظات") + (notes.Count > 0 ? $" ({notes.Count})" : ""), notes.ToArray()) };
-        tabs.Clear();
-        float chip = (width - 3 * gap) / 4;
-        for (int i = 0; i < sections.Length; i++)
-        {
-            var area = new RectangleF(X(x0 + i * (chip + gap), chip), y, chip, 40 * s);
-            global::Ui.Box(g, area, i == tab ? Theme.Accent : Theme.Card, i == tab ? Theme.Accent : Theme.Stroke, 12 * s);
-            TextRenderer.DrawText(g, sections[i].Item1, Cached(Loc.Face, 13 * s), Rectangle.Round(area), i == tab ? global::Ui.OnAccent : Theme.Ink,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            tabs.Add((area, i));
-        }
-        y += 40 * s + gap;
-        var shown = sections[tab].Item2;
-        float high = Math.Max(1, shown.Length) * 30 * s + 16 * s;
-        Card(new RectangleF(x0, y, width, high));
-        if (shown.Length == 0) Text(L("No notes", "ماكو ملاحظات"), 13 * s, Theme.Muted, x0 + 16 * s, y + 12 * s, width - 32 * s);
-        for (int i = 0; i < shown.Length; i++)
-        {
-            float ry = y + 12 * s + i * 30 * s;
-            Text(shown[i].Item1, 13 * s, Theme.Muted, x0 + 16 * s, ry, width / 2);
-            Text(shown[i].Item2, 13 * s, Theme.Ink, x0 + width / 2, ry, width / 2 - 16 * s);
-        }
-        y += high + gap;
-
-        float ch = Math.Max(140 * s, Height - (y + scroll) - 12 * s);
-        Card(new RectangleF(x0, y, width, ch));
-        Text("Last hour: input voltage (blue), load (orange)", 12 * s, Theme.Muted, x0 + 16 * s, y + 8 * s, width - 32 * s);
-        void Line(Color color, Func<(float V, float Load), float> value)
-        {
-            if (History.Count < 2) return;
-            using var pen = new Pen(color, 1.5f * s);
-            g.DrawLines(pen, History.Select((h, i) => new PointF(x0 + 12 * s + i * (width - 24 * s) / (History.Count - 1),
-                y + ch - 8 * s - Math.Clamp(value(h), 0, 1) * (ch - 36 * s))).ToArray());
-        }
-        Line(Theme.Accent, h => h.V / 260);
-        Line(Color.Orange, h => h.Load / 100);
-
-        content = y + ch + 12 * s + scroll;
+        content = height * k + 20 * s;
         if (scroll > Math.Max(0, content - ClientSize.Height)) ScrollTo(scroll);
         if (content > ClientSize.Height)
         {
@@ -431,5 +202,370 @@ class Board : Panel
             var bar = new RectangleF(Loc.Arabic ? 5 * s : ClientSize.Width - 11 * s, top + 4 * s, 6 * s, thumb - 8 * s);
             global::Ui.Box(g, bar, Theme.Stroke, Theme.Stroke, 6 * s);
         }
+    }
+
+    // Text placed by its left, centre or right edge (-1, 0, 1), vertically centred on cy.
+    static void Str(Graphics g, string t, float x, float cy, float px, Color c, int align = 0, bool bold = false)
+    {
+        var font = Cached(bold ? "Segoe UI Semibold" : "Segoe UI", px);
+        using var format = (StringFormat)StringFormat.GenericTypographic.Clone();
+        format.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.NoClip | StringFormatFlags.MeasureTrailingSpaces;
+        if (Loc.HasArabic(t)) format.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+        var size = g.MeasureString(t, font, PointF.Empty, format);
+        format.Alignment = StringAlignment.Center;
+        format.LineAlignment = StringAlignment.Center;
+        using var brush = new SolidBrush(c);
+        g.DrawString(t, font, brush, x - align * size.Width / 2, cy, format);
+    }
+
+    static float Measure(Graphics g, string t, float px, bool bold = false) =>
+        g.MeasureString(t, Cached(bold ? "Segoe UI Semibold" : "Segoe UI", px), PointF.Empty, StringFormat.GenericTypographic).Width;
+
+    // Draws the column and returns its height in design units.
+    float DrawHome(Graphics g, Action<float, float, float, float, string> hit)
+    {
+        string V(string key) => Data.GetValueOrDefault(key, "—");
+        string L(string en, string ar) => Loc.Arabic ? ar : en;
+        // "Start" and "end" follow the language, as the phone page does.
+        float At(float x, float w = 0) => Loc.Arabic ? 360 - x - w : x;
+        int start = Loc.Arabic ? 1 : -1, end = -start;
+
+        var look = Power.Look(Data, Data.ContainsKey("status") ? Data : null);
+        bool ups = look.Ups, onBattery = look.OnBattery, fault = look.Fault, bypass = look.Bypass, low = look.Low;
+        var main = fault ? Coral : !ups ? Dim : onBattery ? Cyan : bypass ? Purple : Mint;
+        var grid = !ups ? Dim : onBattery ? Coral : Mint;
+        var cells = Enumerable.Range(1, 32).Where(n => N("x_cell" + n) != null).Select(n => N("x_cell" + n)!.Value).ToList();
+        float? diff = N("bdiff");
+        bool uneven = diff >= 0.1f;
+        float? volts = N("bvolt"), amps = N("bcur"), batt = N("batt");
+        var soc = Data.ContainsKey("bsoc") ? V("bsoc").Replace(" ", "") : Data.ContainsKey("usoc") ? "≈ " + V("usoc").Replace(" ", "") : "—";
+        var line = Data.ContainsKey("line") ? Loc.T(V("line")) : "";
+        var stateText = Loc.T(look.Title);
+        var eta = "";
+        if (amps > 0.05f && N("x_capacity") - N("brem") > 0.05f)
+        {
+            var minutes = (int)Math.Round((N("x_capacity")!.Value - N("brem")!.Value) / amps!.Value * 60);
+            eta = Loc.Arabic ? $"للامتلاء: {minutes / 60} س {minutes % 60} د" : $"Full in {minutes / 60} h {minutes % 60} min";
+        }
+
+        void Card(float x, float y, float w, float h, Color? edge = null, float d = 40) =>
+            global::Ui.Box(g, new RectangleF(x, y, w, h), Theme.Card, edge ?? Theme.Stroke, d);
+
+        // Header: name, then UPS, BMS and BT chips with their dots.
+        float y = 0;
+        Str(g, "Power Falcon • JK BMS", At(0), y + 12, 14, Theme.Ink, start, true);
+        float px = 360;
+        var pills = new[] {
+            ("BT", Data.GetValueOrDefault("bsrc") == "pc" ? Cyan : Dim),
+            ("BMS", cells.Count > 0 || Data.ContainsKey("bvolt") ? (fault || uneven ? Coral : Mint) : Dim),
+            ("UPS", main) };
+        foreach (var (name, dot) in pills)
+        {
+            float w = Measure(g, name, 10.5f, true) + 31;
+            px -= w;
+            Card(At(px, w), y + 1, w, 22, null, 22);
+            Str(g, name, At(px, w) + 9, y + 12, 10.5f, Theme.Muted, -1, true);
+            using var brush = new SolidBrush(dot);
+            g.FillEllipse(brush, At(px, w) + w - 16, y + 8.5f, 7, 7);
+            if (name == "BT") hit(At(px, w), y, w, 24, "bluetooth");
+            px -= 5;
+        }
+        y += 34;
+
+        // Status banner.
+        var tint = Color.FromArgb((main.R * 16 + 7 * 84) / 100, (main.G * 16 + 9 * 84) / 100, (main.B * 16 + 13 * 84) / 100);
+        global::Ui.Box(g, new RectangleF(0, y, 360, 36), tint, main, 36);
+        var health = !ups ? "—" : fault ? L("Fault", "خطر") : onBattery ? L("Battery", "بطارية") : bypass ? "Bypass" : L("OK", "سليم");
+        Str(g, stateText + (line == "" ? "" : " • " + line), At(14), y + 18, 12.5f, Theme.Ink, start, true);
+        Str(g, health, At(346), y + 18, 12.5f, Theme.Ink, end, true);
+        y += 46;
+
+        // Hero card: the drawing, then charge and remaining capacity.
+        const float k = 350f / 344f, art = 232 * k;
+        Card(0, y, 360, art + 68);
+        float top = y + 10;
+        var state = g.Save();
+        g.TranslateTransform(5, top);
+        g.ScaleTransform(k, k);
+        g.TranslateTransform(-8, -2);
+        DrawScene(g, V, main, grid, cells, uneven, ups, onBattery, fault, low, soc, amps, volts, batt);
+        g.Restore(state);
+        void Part(float sx, float sy, float sw, float sh, string card) => hit(5 + (sx - 8) * k, top + (sy - 2) * k, sw * k, sh * k, card);
+        Part(30, 26, 72, 86, "mains");
+        Part(142, 14, 76, 100, "ups");
+        Part(258, 22, 74, 92, "load");
+        Part(168, 114, 68, 24, "cable");
+        Part(114, 140, 132, 90, "cells");
+        float row = top + art - 8;
+        Str(g, soc, At(13), row + 16, 27, Theme.Ink, start, true);
+        Str(g, L("Battery", "البطارية"), At(13), row + 42, 10.8f, Theme.Muted, start);
+        Str(g, V("brem"), At(347), row + 10, 14, Theme.Ink, end, true);
+        Str(g, L("Remaining", "المتبقي"), At(347), row + 28, 10.8f, Theme.Muted, end);
+        if (eta != "") Str(g, eta, At(347), row + 43, 10.8f, Theme.Muted, end);
+        hit(At(8, 110), row, 110, 52, "battery");
+        hit(At(242, 110), row, 110, 52, "remaining");
+        y += art + 68 + 10;
+
+        // Battery card.
+        Card(0, y, 360, 112);
+        Str(g, L("Battery", "البطارية") + "  " + (cells.Count > 0 ? cells.Count + "S " : "") + "LiFePO4", At(13), y + 22, 14.5f, Theme.Ink, start, true);
+        var mode = !ups ? "—" : onBattery ? "Battery" : bypass ? "Bypass" : "Online";
+        float mw = Measure(g, mode, 10.5f, true) + 20;
+        Card(At(347 - mw, mw), y + 11, mw, 22, null, 22);
+        Str(g, mode, At(347 - mw, mw) + mw / 2, y + 22, 10.5f, Theme.Muted, 0, true);
+        global::Ui.Box(g, new RectangleF(13, y + 40, 334, 8), Hex(0x090D14), Theme.Stroke, 8);
+        float percent = Math.Clamp(look.Soc ?? 0, 0, 100);
+        if (percent > 2)
+        {
+            float w = 334 * percent / 100;
+            var fill = low ? Coral : onBattery ? Amber : Mint;
+            global::Ui.Box(g, new RectangleF(At(13 + 0, w), y + 40, w, 8), fill, fill, 8);
+        }
+        var three = new[] { (L("Voltage", "الفولتية"), V("bvolt")), (L("Current", "التيار"), V("bcur")),
+            (L("Power", "القدرة"), volts != null && amps != null ? (volts.Value * amps.Value).ToString("0") + " W" : "—") };
+        for (int i = 0; i < 3; i++)
+        {
+            float x = At(13 + i * 113.7f, 106.6f);
+            global::Ui.Box(g, new RectangleF(x, y + 57, 106.6f, 45), Hex(0x090D14), Theme.Stroke, 26);
+            Str(g, three[i].Item2, x + 53, y + 72, 14.5f, Theme.Ink, 0, true);
+            Str(g, three[i].Item1, x + 53, y + 90, 10.8f, Theme.Muted);
+        }
+        hit(0, y, 360, 112, "battery");
+        y += 122;
+
+        // Four tiles, two in a row.
+        void Tile(int i, Color accent, string name, string note, bool bad, string card, Action<float, float>? value = null, string text = "")
+        {
+            float x = At(i % 2 * 184.5f, 175.5f), ty = y + i / 2 * 101;
+            if (bad) accent = Coral;
+            Card(x, ty, 175.5f, 92, bad ? Coral : null);
+            float edge = Loc.Arabic ? x + 175.5f - 16 : x + 12;
+            global::Ui.Box(g, new RectangleF(edge, ty + 11, 4, 70), accent, accent, 4);
+            float tx = Loc.Arabic ? x + 175.5f - 25 : x + 25;
+            Str(g, name, tx, ty + 19, name.Length > 24 ? 9.6f : 10.8f, Theme.Muted, start);
+            if (value != null) value(tx, ty + 40); else Str(g, text, tx, ty + 40, 16.5f, Theme.Ink, start, true);
+            if (note != "") Str(g, note, tx, ty + 60, 10, Dim, start);
+            hit(x, ty, 175.5f, 92, card);
+        }
+        float? hz = N("freq");
+        Tile(0, Mint, L("Frequency", "التردد"), line, ups && onBattery, "mains", null, V("freq"));
+        if (ups && hz != null && Hz.Count > 1)
+        {
+            float x = At(0, 175.5f) + (Loc.Arabic ? 12 : 25);
+            using var pen = new Pen(Mint, 1.6f);
+            g.DrawLines(pen, Hz.Select((f, i) => new PointF(x + i * 138f / (Hz.Count - 1),
+                y + 77 - Math.Clamp(f - 50, -2, 2) * 3)).ToArray());
+        }
+        Tile(1, Cyan, L("Cell balance", "توازن الخلايا"),
+            cells.Count > 0 ? cells.Min().ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + " – " +
+                cells.Max().ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + " V" : "",
+            uneven, "cells", null, V("bdiff"));
+        Tile(2, Purple, L("BMS / UPS voltage gap", "فرق الفولتية BMS / UPS"), "UPS " + V("batt"), false, "cable", null,
+            volts != null && batt != null ? "Δ " + Math.Abs(volts.Value - batt.Value).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " V" : "—");
+        Color Heat(float? t, float warm, float hot, float cold) => t == null ? Theme.Ink : t >= hot ? Coral : t >= warm ? Amber : t < cold ? Cyan : Mint;
+        var hc = Heat(N("btemp"), 40, 45, 5);
+        var hm = Heat(N("x_mos"), 60, 70, 0);
+        var heat = hc == Coral || hm == Coral ? Coral : hc == Amber || hm == Amber ? Amber : hc == Cyan || hm == Cyan ? Cyan
+            : N("btemp") == null && N("x_mos") == null ? Dim : Mint;
+        Tile(3, heat, L("Temperature (cells / MOS)", "الحرارة (خلايا / MOS)"), "", N("x_mos") >= N("s_mot"), "temp", (tx, ty) =>
+        {
+            var parts = new[] { (V("btemp"), hc), (" / ", Theme.Ink), (V("x_mos"), hm) };
+            float total = parts.Sum(p => Measure(g, p.Item1, 15, true) + 2);
+            float x = Loc.Arabic ? tx - total : tx;
+            foreach (var (text, color) in parts)
+            {
+                Str(g, text, x, ty, 15, color, -1, true);
+                x += Measure(g, text, 15, true) + 2;
+            }
+        });
+        y += 193;
+
+        // Warnings, by the same limits as the phone's Details page.
+        int count = 0;
+        if (Data.ContainsKey("x_alarms") && V("x_alarms") != "None") count++;
+        if (diff > 0.03f) count++;
+        if (N("s_cut") < 0) count++;
+        if (N("s_cot") > 60) count++;
+        if (N("s_chg") > N("s_capset")) count++;
+        if (count > 0)
+        {
+            y += 10;
+            var back = Color.FromArgb(42, 33, 16);
+            global::Ui.Box(g, new RectangleF(0, y, 360, 44), back, Theme.Stroke, 40);
+            Str(g, Loc.Arabic ? "تحتاج مراجعة: " + count : "Needs review: " + count, 180, y + 22, 14, Color.FromArgb(255, 197, 107));
+            hit(0, y, 360, 44, "notes");
+            y += 44;
+        }
+        return y;
+    }
+
+    // The isometric drawing of home.html, with the same coordinates.
+    static void DrawScene(Graphics g, Func<string, string> V, Color main, Color grid, List<float> cells, bool uneven,
+        bool ups, bool onBattery, bool fault, bool low, string soc, float? amps, float? volts, float? batt)
+    {
+        PointF[] Points(string list) => list.Split(' ').Select(p => p.Split(',')).Select(p => new PointF(
+            float.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture),
+            float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+        void Poly(string list, Color fill, Color? edge = null, float width = 0.8f)
+        {
+            var points = Points(list);
+            using var brush = new SolidBrush(fill);
+            g.FillPolygon(brush, points);
+            if (edge is not Color c) return;
+            using var pen = new Pen(c, width) { LineJoin = LineJoin.Round };
+            g.DrawPolygon(pen, points);
+        }
+        void Line(float x1, float y1, float x2, float y2, Color c, float width, bool round = true)
+        {
+            using var pen = new Pen(c, width);
+            if (round) pen.StartCap = pen.EndCap = LineCap.Round;
+            g.DrawLine(pen, x1, y1, x2, y2);
+        }
+        // Still dashes: the app redraws only when a reading changes.
+        void Flow(float x1, float y1, float x2, float y2, bool on, Color c)
+        {
+            using var pen = new Pen(on ? c : Color.FromArgb(46, c), 2.3f) { DashCap = DashCap.Round };
+            pen.StartCap = pen.EndCap = LineCap.Round;
+            pen.DashPattern = new[] { 4 / 2.3f, 8 / 2.3f };
+            g.DrawLine(pen, x1, y1, x2, y2);
+        }
+        // SVG text: x is the anchor, y the baseline; long values are squeezed into "fit".
+        void Svg(string t, float x, float y, float size, Color c, float fit = 0)
+        {
+            using var path = new GraphicsPath();
+            using var family = new FontFamily("Segoe UI");
+            path.AddString(t, family, (int)FontStyle.Bold, size, PointF.Empty, StringFormat.GenericTypographic);
+            var box = path.GetBounds();
+            float squeeze = fit > 0 && box.Width > fit ? fit / box.Width : 1;
+            float baseline = size * family.GetCellAscent(FontStyle.Bold) / family.GetEmHeight(FontStyle.Bold);
+            using var move = new Matrix();
+            move.Translate(x, y - baseline);
+            move.Scale(squeeze, 1);
+            move.Translate(-(box.X + box.Width / 2), 0);
+            path.Transform(move);
+            using var brush = new SolidBrush(c);
+            g.FillPath(brush, path);
+        }
+        // translate(x,y) matrix(0.8944, slope, 0, 1): text lying on a slanted face.
+        void Face(float x, float y, float slope, Action draw)
+        {
+            var saved = g.Save();
+            g.TranslateTransform(x, y);
+            using (var skew = new Matrix(0.8944f, slope, 0, 1, 0, 0)) g.MultiplyTransform(skew);
+            draw();
+            g.Restore(saved);
+        }
+        // Each part is enlarged around its own centre.
+        void Unit(float cx, float cy, float fromY, Action draw)
+        {
+            var saved = g.Save();
+            g.TranslateTransform(cx, cy);
+            g.ScaleTransform(1.22f, 1.22f);
+            g.TranslateTransform(-cx, -fromY);
+            draw();
+            g.Restore(saved);
+        }
+        var ink = Theme.Ink;
+        var shadow = (int a) => Color.FromArgb(a, Hex(0x05080D));
+
+        // Diamond base.
+        var ground = g.Save();
+        g.TranslateTransform(0, -28.5f);
+        g.ScaleTransform(1, 1.25f);
+        Poly("180,198 348,114 348,121 180,205", Hex(0x090D14));
+        Poly("180,198 12,114 12,121 180,205", Hex(0x06090E));
+        Poly("180,28 348,114 180,198 12,114", Hex(0x0C121C), Hex(0x1C2533), 1);
+        foreach (var (x1, y1, x2, y2) in new[] { (96f, 71f, 264f, 156f), (264f, 71f, 96f, 156f), (138f, 49f, 306f, 135f), (54f, 92f, 222f, 177f), (222f, 49f, 54f, 135f) })
+            Line(x1, y1, x2, y2, Hex(0x152030), 0.8f, false);
+        g.Restore(ground);
+
+        Flow(98, 76, 147, 70, ups && !onBattery, grid);
+        Flow(213, 70, 262, 76, ups && (float.TryParse(V("load").Split(' ')[0], out var load) && load > 0), main);
+
+        // DC cable between the battery and the UPS.
+        Line(180, 102, 180, 144, Hex(0x1F2A3C), 7.2f);
+        Flow(180, 144, 180, 102, Math.Abs(amps ?? 0) > 0.05f, amps > 0 ? Mint : Cyan);
+        global::Ui.Box(g, new RectangleF(188, 114, 44, 13.5f), Hex(0x090D14), Purple, 8);
+        Svg(volts != null && batt != null ? "Δ" + Math.Abs(volts.Value - batt.Value).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "V" : "—",
+            210, 123.2f, 7.2f, Hex(0xDFD9FF), 40);
+
+        // Mains box.
+        Unit(66, 68, 68, () =>
+        {
+            Poly("66,94 96,79 66,64 36,79", shadow(166));
+            Poly("66,34 94,48 66,62 38,48", Hex(0x233045), Hex(0x334561));
+            Poly("38,48 66,62 66,89 38,75", Hex(0x151F2E), Hex(0x243147));
+            Poly("66,62 94,48 94,75 66,89", Hex(0x0E141F), Hex(0x1F2B3D));
+            Poly("42,54 62,64 62,82 42,72", Hex(0x070A10), grid, 0.7f);
+            Face(52, 68, 0.4472f, () =>
+            {
+                Svg(!ups ? "—" : onBattery ? (Loc.Arabic ? "مقطوع" : "Lost") : V("in"), 0, -2.2f, 6.6f, ink, 19);
+                Svg(!ups || onBattery ? "—" : V("freq"), 0, 5.5f, 5.6f, grid, 19);
+            });
+            using var pen = new Pen(grid, 1.3f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawBeziers(pen, new PointF[] { new(70, 72), new(72.7f, 68.7f), new(75, 68.7f), new(77, 72), new(79, 75.3f), new(81, 75.3f), new(83, 72),
+                new(85, 68.7f), new(87, 67.5f), new(89, 67) });
+            Line(70, 62, 90, 52, grid, 1.8f);
+        });
+
+        // Tower UPS.
+        Unit(180, 68, 68, () =>
+        {
+            Poly("180,104 215,86 180,68 145,86", shadow(178));
+            Poly("180,22 209,36 180,50 151,36", Hex(0x263348), Hex(0x3A4C6A), 0.9f);
+            Poly("151,36 180,50 180,98 151,84", Hex(0x151E2C), Hex(0x243248));
+            Poly("180,50 209,36 209,84 180,98", Hex(0x0E141F), Hex(0x1E293B));
+            Poly("155,43 176,53.5 176,90 155,79.5", Hex(0x070A10), Hex(0x26344A), 0.7f);
+            Poly("157.5,48.5 173.5,56.5 173.5,70.5 157.5,62.5", Hex(0x0B1F1A), main);
+            Face(165.5f, 59.5f, 0.4472f, () => Svg(V("out"), 0, 2.4f, 6.8f, main, 15));
+            using (var pen = new Pen(main, 1.5f)) g.DrawEllipse(pen, 161.9f, 73.9f, 7.2f, 7.2f);
+            Line(186, 56, 203, 47.5f, Hex(0x202C3F), 1.2f);
+            Line(186, 63, 203, 54.5f, Hex(0x202C3F), 1.2f);
+            var temp = float.TryParse(V("temp").Split(' ')[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var t)
+                ? t >= 50 ? Coral : t >= 40 ? Amber : t < 0 ? Cyan : Mint : Theme.Muted;
+            Face(194.5f, 75.5f, -0.4472f, () => Svg(V("temp"), 0, 2.2f, 6.8f, temp));
+        });
+
+        // Load: the PC monitor.
+        Unit(294, 68, 68, () =>
+        {
+            Poly("294,94 324,79 294,64 264,79", shadow(166));
+            Poly("294,60 320,73 294,86 268,73", Hex(0x212D40), Hex(0x31415A));
+            Poly("268,73 294,86 294,93 268,80", Hex(0x141D2B));
+            Poly("294,86 320,73 320,80 294,93", Hex(0x0D131D));
+            Poly("274,42 314,24 314,56 274,74", Hex(0x1A2434), Hex(0x334561), 0.9f);
+            Poly("277,45 311,29.5 311,53.5 277,69", Hex(0x081A28), Cyan, 0.7f);
+            Face(294, 49.2f, -0.4472f, () =>
+            {
+                Svg(V("load"), 0, -1.8f, 8.2f, ink);
+                Svg("LOAD", 0, 6.2f, 5.6f, Cyan);
+            });
+        });
+
+        // 24 V battery pack.
+        Unit(180, 185, 155, () =>
+        {
+            Poly("180,192 246,159 180,126 114,159", shadow(184));
+            Poly("180,118 234,145 180,172 126,145", Hex(0x233045), Hex(0x384A68), 0.9f);
+            Poly("126,145 180,172 180,192 126,165", Hex(0x141D2B), Hex(0x243147));
+            Poly("180,172 234,145 234,165 180,192", Hex(0x0D131D), Hex(0x202C3F));
+            Poly("131,149.5 175,171.5 175,186.5 131,164.5", Hex(0x060A10), Hex(0x223045), 0.7f);
+            float high = cells.Count > 0 ? cells.Max() : 0;
+            for (int i = 0; i < 8; i++)
+            {
+                var color = i >= cells.Count ? Dim : uneven && cells[i] == high ? Coral : low ? Amber : Mint;
+                float x = 133.5f + i * 5.2f, cy = 153.2f + i * 2.6f;
+                using var brush = new SolidBrush(color);
+                g.FillPolygon(brush, new PointF[] { new(x, cy), new(x + 3.8f, cy + 1.9f), new(x + 3.8f, cy + 10.9f), new(x, cy + 9) });
+            }
+            Poly("184,171.5 230,148.5 230,164.5 184,187.5", Hex(0x060A10), Mint, 0.7f);
+            Face(207, 168, -0.4472f, () =>
+            {
+                Svg(soc, -12, 2.6f, 8.4f, ink, 23);
+                Svg(V("bvolt"), 12, 2.3f, 6.4f, Mint, 22);
+            });
+            using var dot = new SolidBrush(fault ? Coral : cells.Count > 0 ? Mint : Dim);
+            g.FillEllipse(dot, 223.5f, 140.5f, 5, 5);
+        });
     }
 }

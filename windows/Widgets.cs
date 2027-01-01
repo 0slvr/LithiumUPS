@@ -70,30 +70,21 @@ class Btn : Button
         var back = Parent?.BackColor ?? Theme.Window;
         g.Clear(back);
         float s = DeviceDpi / 96f;
-        var fill = Primary ? Theme.Accent : Nav ? (Selected || hover ? Theme.Card : back) : hover ? Theme.Stroke : Theme.Card;
-        var edge = Primary || Nav ? fill : Theme.Stroke;
-        if (Focused && ShowFocusCues) edge = Theme.Ink;
-        Ui.Box(g, new RectangleF(0.5f, 0.5f, Width - 2, Height - 2), fill, edge);
-        if (Nav && Selected)
-        {
-            using var mark = new SolidBrush(Theme.Accent);
-            g.FillRectangle(mark, Loc.Arabic ? Width - 6 * s : 2 * s, Height / 2f - 9 * s, 3 * s, 18 * s);
-        }
-        if (Icon != "")
-        {
-            using var icons = new Font(IconFace, 16 * s, GraphicsUnit.Pixel);
-            var spot = new Rectangle(Loc.Arabic ? Width - (int)(42 * s) : (int)(14 * s), 0, (int)(28 * s), Height);
-            TextRenderer.DrawText(g, Icon, icons, spot, Selected ? Theme.Accent : Theme.Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        }
-        var area = Nav ? new Rectangle(Loc.Arabic ? 0 : (int)(48 * s), 0, Width - (int)(48 * s), Height) : ClientRectangle;
         if (Nav)
         {
-            // Move toward the icon rather than cut the word.
-            int need = TextRenderer.MeasureText(Loc.T(Text), Font).Width;
-            if (need > area.Width) area = new Rectangle(Loc.Arabic ? 0 : Width - need, 0, need, Height);
+            // Phone tabs: a mint pill for the open page, plain text for the others.
+            if (Selected || hover) Ui.Box(g, new RectangleF(0.5f, 0.5f, Width - 2, Height - 2), Selected ? Theme.Accent : Theme.Card, Focused && ShowFocusCues ? Theme.Ink : Selected ? Theme.Accent : Theme.Card, Height - 3);
+            TextRenderer.DrawText(g, Loc.T(Text), Font, ClientRectangle, Selected ? Color.FromArgb(6, 43, 27) : Color.LightGray,
+                Selected ? Theme.Accent : hover ? Theme.Card : back,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | (Loc.HasArabic(Loc.T(Text)) ? TextFormatFlags.RightToLeft : 0));
+            return;
         }
-        TextRenderer.DrawText(g, Loc.T(Text), Font, area, !Enabled ? Theme.Muted : Primary ? Ui.OnAccent : Theme.Ink,
-            TextFormatFlags.VerticalCenter | (Nav ? Loc.Flags(Loc.T(Text)) : TextFormatFlags.HorizontalCenter | (Loc.HasArabic(Loc.T(Text)) ? TextFormatFlags.RightToLeft : 0)));
+        var fill = Primary ? Theme.Accent : hover ? Theme.Stroke : Theme.Card;
+        var edge = Primary ? fill : Theme.Stroke;
+        if (Focused && ShowFocusCues) edge = Theme.Ink;
+        Ui.Box(g, new RectangleF(0.5f, 0.5f, Width - 2, Height - 2), fill, edge);
+        TextRenderer.DrawText(g, Loc.T(Text), Font, ClientRectangle, !Enabled ? Theme.Muted : Primary ? Ui.OnAccent : Theme.Ink,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | (Loc.HasArabic(Loc.T(Text)) ? TextFormatFlags.RightToLeft : 0));
     }
 }
 

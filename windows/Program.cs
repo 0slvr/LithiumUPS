@@ -417,7 +417,7 @@ partial class MainForm : Form
     {
         var now = d?["flags"] ?? "";
         if (flags != "" && now == "") Alert("UPS connection lost");
-        if (d == null) { flags = ""; return; }
+        if (d == null) { flags = ""; board.Hz.Clear(); return; }
         bool Turned(int i) => now[i] == '1' && (flags == "" || flags[i] != '1');
         if (Turned(0)) Alert("Mains lost");
         if (flags != "" && flags[0] == '1' && now[0] == '0') Alert("Mains back");
@@ -431,6 +431,8 @@ partial class MainForm : Form
             lastPoint = DateTime.UtcNow;
             board.History.Add((Num("in"), Num("load")));
             if (board.History.Count > 1800) board.History.RemoveAt(0);
+            board.Hz.Add(Num("freq"));
+            if (board.Hz.Count > 30) board.Hz.RemoveAt(0);
         }
         if (DateTime.Now - lastLog < TimeSpan.FromMinutes(1)) return;
         lastLog = DateTime.Now;
@@ -501,7 +503,13 @@ partial class MainForm : Form
             sub.Visible = true;
             Chip(chips[3]);
         };
-        board.ModeClicked += async m => await SetMode(m);
+        // "Needs review" opens Details, as on the phone.
+        board.ReviewClicked += () =>
+        {
+            items.ForEach(i => { i.Selected = i == items[1]; i.Invalidate(); });
+            sub.Visible = false;
+            Open("Details");
+        };
         Controls.Add(board);
         Controls.Add(options);
         Controls.Add(subBar);
@@ -598,29 +606,6 @@ partial class MainForm : Form
         if (!f.StartsWith("(E") || split < 2) return "";
         var on = f[2..split];
         return on.Contains('v') ? "Converter" : on.Contains('e') ? "ECO" : "Normal";
-    }
-
-    async Task SetMode(string wanted)
-    {
-        if (wanted == mode) return;
-        var warning = wanted switch
-        {
-            "ECO" => "Output comes straight from the input.",
-            "Converter" => "Output frequency is fixed. The UPS may accept this only in standby.",
-            _ => "The inverter feeds the output."
-        };
-        if (Loc.Show($"Switch to {wanted} mode?\n{warning}", "LithiumUPS", MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        var commands = wanted == "ECO" ? new[] { "PDV", "PEE" } : wanted == "Converter" ? new[] { "PDE", "PEV" } : new[] { "PDE", "PDV" };
-        var (reply, now) = await Task.Run(() =>
-        {
-            var last = "";
-            foreach (var c in commands) last = Ups.Query(c);
-            return (last, ReadMode());
-        });
-        mode = now;
-        lastMode = DateTime.UtcNow;
-        if (now != wanted) Loc.Show("The UPS did not change mode. Reply: " + reply);
     }
 
     static string Title()

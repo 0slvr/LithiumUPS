@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v101 (not built or tested): PC Home drawn like the phone, with the isometric drawing. Not compiled in this session (no .NET). Test: build, both languages, resize, every tap area, Bluetooth chip, Needs review, tabs. Next: Details and Settings pages.
 - v100 (not built or tested): PC Home and tabs in the phone order. Test: both languages, resize, every card and tab. Next: one Settings page.
 - v99 (not built or tested): PC clipping fixes, compact Details, raw data removed. Test: menu, General, Details tabs in both languages.
 - 2027-01-02: owner tested v98, all working (JBD and NUT have no hardware to test).

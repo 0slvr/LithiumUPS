@@ -1,5 +1,9 @@
 # Changelog
 
+## v101 (not built or tested)
+- PC Home redrawn to match the phone: header chips, status banner, the isometric drawing (GDI+, still dashes), charge row, battery card, four tiles, "Needs review", pill tabs.
+- PC Home no longer has mode buttons (ECO / Converter stay in Settings, UPS), battery source cards, reading tabs or the hour chart. Details and Settings pages are unchanged.
+
 ## v100 (not built or tested)
 - PC arranged like the phone: tabs at the bottom, Home in one column (banner, drawing, battery card, tiles: frequency, cell balance, BMS/UPS gap, temperature). PC-only parts stay below. Settings pages are not merged yet.
 
