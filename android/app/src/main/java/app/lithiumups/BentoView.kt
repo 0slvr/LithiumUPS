@@ -5,24 +5,42 @@ import android.graphics.*
 import android.view.MotionEvent
 import android.view.View
 
-// Energy flow and three cards under the gauge. Missing readings show a dash.
+// 3D energy flow, charging card and four tiles. Missing readings show a dash.
 class BentoView(context: Context) : View(context) {
     private var all: Map<String, String> = mapOf()
     private var mains = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     var onTap: (String) -> Unit = {}
+    private var pressedArea: RectF? = null
 
-    // Same 340-unit grid as onDraw.
+    private fun area(x: Float, y: Float): RectF {
+        val column = (x / 119.4f).toInt().coerceIn(0, 2)
+        val top = if (y < 573f) 472f else 573f
+        val left = if (x < 179f) 0f else 184f
+        return when {
+            y < 210f -> RectF(column * 119.4f, 20f, (column + 1) * 119.4f, 200f)
+            y < 330f -> RectF(0f, 210f, 358f, 325f)
+            y < 472f -> RectF(0f, 330f, 358f, 462f)
+            else -> RectF(left, top, left + 174f, top + 96f)
+        }
+    }
+
+    // Same 358 x 674 grid as onDraw.
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { pressedArea = area(e.x * 358f / width, e.y * 358f / width); invalidate() }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { pressedArea = null; invalidate() }
+        }
         if (e.action == MotionEvent.ACTION_UP) {
-            val x = e.x * 340f / width
-            val y = e.y * 340f / width
-            val third = (x / (340f / 3)).toInt().coerceIn(0, 2)
+            val x = e.x * 358f / width
+            val y = e.y * 358f / width
+            val left = x < 179f
             onTap(when {
-                y < 96f -> listOf("mains", "ups", "load")[if (Tr.arabic) 2 - third else third]
-                x < 194f -> "cells"
-                y < 175f -> "temp"
-                else -> "remaining"
+                y < 210f -> if (x < 119f) "mains" else if (x < 239f) "ups" else "load"
+                y < 330f -> "remaining"
+                y < 472f -> "battery"
+                y < 573f -> if (left != Tr.arabic) "temp" else "cells"
+                else -> if (left != Tr.arabic) "battery" else "mains"
             })
             performClick()
         }
@@ -33,53 +51,91 @@ class BentoView(context: Context) : View(context) {
 
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
-        setMeasuredDimension(width, width * 250 / 340)
+        setMeasuredDimension(width, width * 674 / 358)
     }
 
     private fun s(en: String, ar: String) = if (Tr.arabic) ar else en
-    private fun v(key: String) = all[key] ?: "—"
+    private fun v(key: String) = all[key]?.takeIf { it.isNotEmpty() } ?: "—"
 
     override fun onDraw(canvas: Canvas) {
-        canvas.scale(width / 340f, width / 340f)
-        fun box(x: Float, y: Float, w: Float, h: Float, color: Int) {
+        canvas.scale(width / 358f, width / 358f)
+        val panel = Color.rgb(20, 27, 43); val dark = Color.rgb(15, 21, 36)
+        val mint = Color.rgb(125, 255, 195); val grey = Color.rgb(154, 166, 188)
+        fun poly(color: Int, vararg p: Float) {
             paint.style = Paint.Style.FILL; paint.color = color
-            canvas.drawRoundRect(x, y, x + w, y + h, 22f, 22f, paint)
+            val path = Path(); path.moveTo(p[0], p[1])
+            for (i in 2 until p.size step 2) path.lineTo(p[i], p[i + 1])
+            path.close(); canvas.drawPath(path, paint)
         }
-        fun text(t: String, x: Float, y: Float, size: Float, color: Int) {
+        fun cube(x: Float, y: Float, a: Float, h: Float, top: Int, l: Int, r: Int) {
+            val q = a / 2
+            poly(l, x - a, y, x, y + q, x, y + q + h, x - a, y + h)
+            poly(r, x, y + q, x + a, y, x + a, y + h, x, y + q + h)
+            poly(top, x, y - q, x + a, y, x, y + q, x - a, y)
+        }
+        fun card(x: Float, y: Float, w: Float, h: Float, color: Int) {
+            paint.style = Paint.Style.FILL; paint.color = color
+            canvas.drawRoundRect(x, y, x + w, y + h, 18f, 18f, paint)
+        }
+        fun text(t: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE) {
             paint.style = Paint.Style.FILL; paint.color = color; paint.textSize = size; paint.textAlign = Paint.Align.CENTER
             canvas.drawText(t, x, y, paint)
         }
-        val panel = Color.rgb(17, 19, 28); val mint = Color.rgb(125, 255, 195); val ink = Color.rgb(6, 43, 27)
-        box(0f, 0f, 340f, 92f, panel)
-        if (mains) {
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = mint
-            paint.pathEffect = DashPathEffect(floatArrayOf(4f, 8f), (System.currentTimeMillis() / 80 % 12).toFloat())
-            canvas.drawLine(82f, 36f, 140f, 36f, paint); canvas.drawLine(200f, 36f, 258f, 36f, paint)
-            paint.pathEffect = null
-            postInvalidateDelayed(100)
+
+        // Scene: mains, UPS, load and battery as isometric blocks.
+        poly(panel, 179f, 140f, 354f, 228f, 179f, 316f, 4f, 228f)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 4f; paint.strokeCap = Paint.Cap.ROUND
+        paint.color = if (mains) mint else Color.rgb(58, 72, 106)
+        paint.pathEffect = DashPathEffect(floatArrayOf(2f, 10f), if (mains) 12f - (System.currentTimeMillis() / 80 % 12) else 0f)
+        canvas.drawLine(62f, 196f, 131f, 162f, paint); canvas.drawLine(227f, 162f, 296f, 196f, paint)
+        canvas.drawLine(179f, 214f, 179f, 250f, paint)
+        paint.pathEffect = null
+        if (mains) postInvalidateDelayed(100)
+        val top = Color.rgb(74, 90, 124); val l = Color.rgb(51, 65, 95); val r = Color.rgb(37, 48, 74)
+        cube(62f, 115f, 34f, 50f, top, l, r)
+        cube(179f, 110f, 48f, 80f, top, l, r)
+        cube(296f, 115f, 34f, 50f, top, l, r)
+        poly(mint, 142f, 142f, 170f, 156f, 170f, 178f, 142f, 164f)
+        cube(179f, 255f, 44f, 34f, Color.rgb(165, 255, 214), Color.rgb(63, 207, 142), Color.rgb(41, 165, 110))
+        text(s("Mains", "الوطنية"), 62f, 68f, 12f, grey); text(v("in"), 62f, 86f, 16f)
+        text("UPS  " + v("temp"), 179f, 40f, 12f, grey); text(s("Output ", "الإخراج ") + v("out"), 179f, 62f, 15f)
+        text(s("Load", "الحمل"), 296f, 68f, 12f, grey); text(v("load"), 296f, 86f, 16f)
+        text(v("soc"), 68f, 274f, 30f); text(s("Battery", "البطارية"), 68f, 292f, 12f, grey)
+        text(v("brem"), 292f, 272f, 19f); text(s("Remaining", "المتبقي"), 292f, 292f, 12f, grey)
+
+        // Charging card.
+        card(0f, 330f, 358f, 132f, panel)
+        text(v("eta"), 179f, 356f, 18f)
+        text(v("state"), 179f, 374f, 11f, mint)
+        card(14f, 382f, 330f, 8f, Color.rgb(42, 52, 74))
+        val percent = v("soc").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 100) ?: 0
+        if (percent > 0) card(14f, 382f, 3.3f * percent, 8f, mint)
+        listOf(s("Voltage", "الفولتية") to v("volt"), s("Current", "التيار") to v("amp"), s("Power", "القدرة") to v("watt"))
+            .forEachIndexed { i, item ->
+                val column = if (Tr.arabic) 2 - i else i
+                val x = 14f + column * 112.7f
+                card(x, 400f, 104.6f, 50f, dark)
+                text(item.second, x + 52.3f, 422f, 16f); text(item.first, x + 52.3f, 440f, 11f, grey)
+            }
+
+        // Four equal tiles.
+        fun tile(i: Int, color: Int, name: String, value: String, note: String) {
+            val x = if ((i % 2 == 0) != Tr.arabic) 0f else 184f
+            val y = 472f + (i / 2) * 101f
+            card(x, y, 174f, 96f, panel)
+            card(x + 12f, y + 12f, 10f, 24f, color)
+            text(name, x + 96f, y + 29f, 13f, grey)
+            text(value, x + 87f, y + 62f, 22f)
+            text(note, x + 87f, y + 82f, 11f, color)
         }
-        // Mains on the reading side: right in Arabic, left in English.
-        val nodes = listOf(v("in") to s("Mains", "الوطنية"), "UPS" to v("temp"), v("load") to s("Load", "الحمل"))
-        nodes.forEachIndexed { i, node ->
-            val x = if (Tr.arabic) 286f - i * 116f else 54f + i * 116f
-            paint.style = Paint.Style.FILL; paint.color = Color.rgb(28, 31, 46); canvas.drawCircle(x, 36f, 27f, paint)
-            text(node.first, x, 40f, 11f, Color.WHITE); text(node.second, x, 80f, 11f, Color.LTGRAY)
-        }
-        box(0f, 100f, 190f, 150f, mint)
-        text(s("Cells", "الخلايا"), 95f, 122f, 13f, ink)
-        text(v("bdiff"), 95f, 152f, 24f, ink)
-        val cells = (1..32).mapNotNull { all["x_cell$it"]?.substringBefore(' ')?.toDoubleOrNull() }
-        cells.forEachIndexed { i, volt ->
-            val w = 166f / cells.size
-            paint.color = if (volt < 2.8 || volt > 3.55) Color.rgb(200, 60, 60) else ink
-            val top = 236f - ((volt - 2.5) / 1.15).coerceIn(0.1, 1.0).toFloat() * 66f
-            canvas.drawRoundRect(12f + i * w + 1, top, 12f + (i + 1) * w - 1, 236f, 4f, 4f, paint)
-        }
-        box(198f, 100f, 142f, 71f, panel)
-        text(s("Temperature", "الحرارة"), 269f, 124f, 12f, Color.LTGRAY)
-        text(v("btemp"), 269f, 153f, 20f, Color.WHITE)
-        box(198f, 179f, 142f, 71f, Color.rgb(143, 123, 255))
-        text(s("Remaining", "المتبقي"), 269f, 203f, 12f, Color.BLACK)
-        text(v("brem"), 269f, 232f, 20f, Color.BLACK)
+        val cells = (1..32).count { all["x_cell$it"] != null }
+        val diff = all["bdiff"]?.substringBefore(' ')?.toDoubleOrNull()
+        tile(0, Color.rgb(255, 184, 107), s("Temperature", "الحرارة"), v("btemp"), "")
+        tile(1, mint, if (cells > 0) "$cells " + s("cells", "خلايا") else s("Cells", "الخلايا"), v("bdiff"),
+            if (diff == null) "" else if (diff <= 0.03) s("Balanced", "متوازنة") else s("Check balance", "افحص التوازن"))
+        tile(2, Color.rgb(255, 143, 177), s("Health", "صحة البطارية"), v("x_health"),
+            all["x_cycles"]?.let { "$it " + s("cycles", "دورة") } ?: "")
+        tile(3, Color.rgb(143, 180, 255), s("Mains input", "فولتية الوطنية"), v("in"), v("mainsNote"))
+        pressedArea?.let { paint.style = Paint.Style.FILL; paint.color = Color.argb(40, 255, 255, 255); canvas.drawRoundRect(it, 18f, 18f, paint) }
     }
 }

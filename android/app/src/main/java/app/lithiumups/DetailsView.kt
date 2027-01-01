@@ -16,7 +16,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
     private val red = Color.rgb(240, 90, 90)
     private val amber = Color.rgb(252, 185, 0)
     private val green = Color.rgb(108, 203, 95)
-    private val card = Color.rgb(17, 19, 28)
+    private val card = Color.rgb(20, 27, 43)
     private var items: List<Pair<String, String>> = listOf()
     private var all: Map<String, String> = mapOf()
     private val teal = Color.rgb(125, 255, 195)
@@ -36,7 +36,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
     private fun s(en: String, ar: String) = if (Tr.arabic) ar else en
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun num(key: String) = all[key]?.trim()?.substringBefore(' ')?.toDoubleOrNull()
-    private fun back(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(12).toFloat() }
+    private fun back(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(18).toFloat() }
     private fun tint(c: Int) = Color.argb(48, Color.red(c), Color.green(c), Color.blue(c))
     private fun text(value: String, size: Float = 14f, color: Int = Color.WHITE) = TextView(context).apply {
         text = value; textSize = size; setTextColor(color); gravity = Gravity.START
@@ -169,7 +169,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
                     addView(text(Tr.t(name), 13f, Color.LTGRAY), LayoutParams(0, -2, 1f))
                     addView(text("\u2068" + Tr.t(all[key]!!) + "\u2069", 14f).apply { gravity = Gravity.END }, LayoutParams(0, -2, 1f))
                 })
-                addView(View(context).apply { setBackgroundColor(Color.rgb(55, 57, 66)) }, LayoutParams(-1, 1))
+                addView(View(context).apply { setBackgroundColor(Color.rgb(42, 52, 74)) }, LayoutParams(-1, 1))
             }
         }, gap())
     }

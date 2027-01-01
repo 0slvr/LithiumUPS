@@ -53,7 +53,7 @@ class MainActivity : Activity() {
         val fromY = touchY
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; isClickable = true; alpha = 0f
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(28, 31, 46)); cornerRadius = 24 * d }
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(42, 52, 74)); cornerRadius = 24 * d }
             setPadding(dp(24), dp(20), dp(24), dp(20))
         }
         fun line(t: String, size: Float, color: Int) = card.addView(TextView(this).apply {
@@ -110,7 +110,7 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun shape(color: Int, stroke: Int = 0) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(14).toFloat()
+        setColor(color); cornerRadius = dp(18).toFloat()
         if (stroke != 0) setStroke(dp(2), stroke)
     }
 
@@ -145,9 +145,9 @@ class MainActivity : Activity() {
         Tr.load(this)
         window.decorView.layoutDirection = if (Tr.arabic) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         ip = prefs.getString("ip", "") ?: ""
-        val bg = Color.rgb(7, 8, 13)
+        val bg = Color.rgb(10, 14, 24)
         window.statusBarColor = bg; window.navigationBarColor = bg
-        val panel = Color.rgb(17, 19, 28)
+        val panel = Color.rgb(20, 27, 43)
         val accent = Color.rgb(13, 122, 104)
 
         fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -187,7 +187,9 @@ class MainActivity : Activity() {
         hero.addView(battery, LinearLayout.LayoutParams(-1, dp(190)))
         listOf(state, soc, line, info).forEach { hero.addView(it) }
         ui.addView(hero)
-        soc.visibility = View.GONE // the gauge shows it
+        // The 3D view shows these; only the connection notes stay visible here.
+        listOf(battery, state, soc, line).forEach { it.visibility = View.GONE }
+        hero.background = null; hero.setPadding(0, 0, 0, 0)
         val bento = BentoView(this)
         ui.addView(bento, gap())
         val review = label(15f, Color.rgb(255, 197, 107)).apply { background = shape(Color.rgb(42, 33, 16)); visibility = View.GONE; setPadding(dp(12), dp(14), dp(12), dp(14)) }
@@ -201,6 +203,7 @@ class MainActivity : Activity() {
                 r.addView(v, share())
             }
             if (pair.size == 1) r.addView(View(this), share())
+            r.visibility = View.GONE // all of these are under Details
             ui.addView(r, gap().apply { leftMargin = -dp(4); rightMargin = -dp(4) })
         }
 
@@ -273,7 +276,7 @@ class MainActivity : Activity() {
                     override fun onError(e: GetCredentialException) { toast("Google sign-in failed") }
                 })
         }
-        button(cloudBox, "Sign out", Color.rgb(44, 46, 54)) { Cloud.signOut(this); showAccount(); toast("Done") }.tag = "out"
+        button(cloudBox, "Sign out", Color.rgb(42, 52, 74)) { Cloud.signOut(this); showAccount(); toast("Done") }.tag = "out"
         showAccount()
         val controlBox = section("UPS control")
 
@@ -302,7 +305,16 @@ class MainActivity : Activity() {
         phoneBt.textSize = 13f; phoneBt.minHeight = dp(48); phoneBt.switchPadding = dp(8)
         val btCard = column().apply { background = shape(panel); setPadding(dp(14), 0, dp(10), 0) }
         btCard.addView(phoneBt, LinearLayout.LayoutParams(-2, -2))
-        ui.addView(btCard, 0, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+        val btChip = label(14f, Color.rgb(125, 255, 195)).apply {
+            interactive(this, panel); minHeight = dp(44); setPadding(dp(16), 0, dp(16), 0)
+            text = if (Tr.arabic) "البلوتوث" else "Bluetooth"
+            setOnClickListener {
+                (btCard.parent as? android.view.ViewGroup)?.removeView(btCard)
+                android.app.AlertDialog.Builder(this@MainActivity).setView(btCard)
+                    .setPositiveButton(if (Tr.arabic) "إغلاق" else "Close", null).show()
+            }
+        }
+        ui.addView(btChip, 0, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
         (ui.getChildAt(1).layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
         val alerts = android.widget.Switch(this).apply {
             text = if (Tr.arabic) "التنبيهات ومراقبة البطارية" else "Alerts and battery monitoring"
@@ -427,7 +439,7 @@ class MainActivity : Activity() {
                     // Update the buttons in place so the list never jumps.
                     fun item(id: String, text: String, action: () -> Unit) {
                         val old = optionsBox.findViewWithTag<Button>(id)
-                        if (old == null) button(optionsBox, text, Color.rgb(44, 46, 54), action = action).tag = id
+                        if (old == null) button(optionsBox, text, Color.rgb(42, 52, 74), action = action).tag = id
                         else { old.text = Tr.t(text); old.setOnClickListener { action() } }
                     }
                     fun change(title: String, warning: String, command: String) {
@@ -644,7 +656,7 @@ class MainActivity : Activity() {
         }
 
         // UPS options live in Settings, closed until asked for.
-        button(btBox, if (Tr.arabic) "إعدادات UPS" else "UPS settings", Color.rgb(44, 46, 54)) {
+        button(btBox, if (Tr.arabic) "إعدادات UPS" else "UPS settings", Color.rgb(42, 52, 74)) {
             val show = controlBox.visibility == View.GONE
             controlBox.visibility = if (show) View.VISIBLE else View.GONE
             if (show) loadOptions()
@@ -738,7 +750,6 @@ class MainActivity : Activity() {
                         if (b != null) { all.putAll(BmsState.cells); all.putAll(BmsState.settings); all.putAll(BmsState.info) }
                         detailsView.show(details, all)
                         latest = all
-                        bento.show(all, data?.optString("flags", "")?.startsWith("0") == true)
                         val count = detailsView.notes
                         review.visibility = if (count > 0) View.VISIBLE else View.GONE
                         review.text = if (Tr.arabic) "تحتاج مراجعة: $count" else "Needs review: $count"
@@ -792,6 +803,24 @@ class MainActivity : Activity() {
                             low -> "On battery, low"
                             else -> "On battery"
                         })
+                        // Everything the 3D view draws, with a dash for anything missing.
+                        val shown = all.toMutableMap()
+                        shown["soc"] = soc.text.toString()
+                        shown["state"] = state.text.toString()
+                        if (volts != null) shown["volt"] = "%.2f V".format(java.util.Locale.US, volts)
+                        if (rate != null) shown["amp"] = "%.2f A".format(java.util.Locale.US, rate)
+                        if (volts != null && rate != null) shown["watt"] = "%.0f W".format(java.util.Locale.US, volts * rate)
+                        val capacity = number(all["x_capacity"])
+                        val left = number(all["brem"])
+                        shown["eta"] = if (rate != null && rate > 0.05 && capacity != null && left != null && capacity - left > 0.05) {
+                            val minutes = Math.round((capacity - left) / rate * 60)
+                            if (Tr.arabic) "للامتلاء: ${minutes / 60} س ${minutes % 60} د" else "Full in ${minutes / 60} h ${minutes % 60} min"
+                        } else if (Tr.arabic) "البطارية" else "Battery"
+                        if (f.isNotEmpty()) shown["mainsNote"] = if (f[0] == '0') { if (Tr.arabic) "موجودة" else "On" } else { if (Tr.arabic) "مقطوعة" else "Lost" }
+                        bento.show(shown, f.startsWith("0"))
+                        btChip.text = if (b != null) { if (Tr.arabic) "البلوتوث متصل" else "Bluetooth connected" }
+                            else if (phoneBt.isChecked) { if (Tr.arabic) "البلوتوث يبحث" else "Bluetooth on" }
+                            else { if (Tr.arabic) "البلوتوث مطفي" else "Bluetooth off" }
                         battery.show(percent, if (fault) '!' else if (charging) 'c' else if (!hasUps) '?' else ' ',
                             when {
                                 fault -> Color.rgb(232, 72, 72)

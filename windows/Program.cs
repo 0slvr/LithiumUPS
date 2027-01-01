@@ -479,6 +479,13 @@ partial class MainForm : Form
             nav.Controls.Add(item);
         }
         subBar = sub;
+        // The Bluetooth chip on Home opens Settings, PC page.
+        board.BluetoothClicked += () =>
+        {
+            items.ForEach(i => { i.Selected = i == items[2]; i.Invalidate(); });
+            sub.Visible = true;
+            Chip(chips[3]);
+        };
         board.ModeClicked += async m => await SetMode(m);
         Controls.Add(board);
         Controls.Add(options);

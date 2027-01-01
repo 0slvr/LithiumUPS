@@ -1,5 +1,11 @@
 # Changelog
 
+## v79 (not built or tested)
+- PC Home: wide layout with the 3D scene, charging card and four tiles.
+- Press feedback on the Bluetooth chip and Home cards; dialogs match the app.
+- Phone Home: 3D energy flow, new charging card and four tiles; Bluetooth chip opens its settings.
+- Same colours and card corners on Details, Settings, pop-ups and the PC app (dark theme).
+
 ## v77 (not built or tested)
 - Home (phone and PC) shows charging speed: W, %/h and a rough time to full.
 
