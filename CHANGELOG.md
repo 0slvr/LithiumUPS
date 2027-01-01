@@ -1,6 +1,27 @@
 # Changelog
 
+## v96 (not built or tested)
+- A reading with no listed name now still shows on phone Details and PC details (DEVICES-PLAN phase 0).
+- Phone Settings: Raw data, with share. PC: Export readings to the desktop. The control key and PC address are left out.
+
+## v95 (not built or tested; update PC and phone together)
+- Phone to PC: the phone now sends cells, BMS protection settings and BMS information, not just 7 values.
+- Away from home: UPS warnings, fault and mode, and BMS alarms, switches, health and cell voltages, as far as the 1000-character database limit allows.
+- Phone UPS tab: input source, its last-minute figures, and the charge estimated from UPS voltage.
+- UI-PLAN.md added (interface work postponed).
+
+## v94 (not built or tested; needs the new PC program and phone app)
+- Load now comes from QGS: on the owner's UPS in ECO, Q1 said 0 % while QGS said 16 %.
+- Rated watts come from QMD (800 W), not volts x amps (704 W); affects estimates.
+- Buzzer shows the setting (On/Off) instead of "Buzzer sounding".
+- UPS warnings show names instead of codes, and appear under "Needs attention".
+- Last fault is read only when the UPS reports a fault (PC and phone).
+- Phone: 10-second battery test and cancel, with confirmation; a refused test says why.
+- Phone: rated output and serial number on the UPS tab; new mode names in Arabic.
+- Phone: the low battery and cell difference sliders now also drive the Home "low" state and the Details warning.
+
 ## v93 (not built or tested)
+- UPS tab: mode, warnings, output current and frequency, DC voltage, UPS estimates, flags, model, rating and firmware (needs the new PC program).
 - Phone Settings: new Log section (events recorded by monitoring) with search, filters, share and clear.
 - PC UPS settings: "Scan UPS" saves the replies to read-only queries to ups-scan.txt on the desktop.
 - Android: release build with R8 and resource shrinking (needs the new release.yml).

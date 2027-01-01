@@ -116,6 +116,15 @@ class AlertService : Service() {
                         val url = "http://${prefs.getString("ip", "")}:8765/bms?" + b.query(key)
                         val c = URL(url).openConnection() as HttpURLConnection
                         c.connectTimeout = 2000; c.readTimeout = 2000
+                        // Everything else the BMS said, so the PC shows as much as this phone.
+                        val more = JSONObject()
+                        for (map in listOf(BmsState.cells, BmsState.settings, BmsState.info))
+                            for ((k, v) in map) if (k.startsWith("x_") || k.startsWith("s_") || k.startsWith("i_")) more.put(k, v)
+                        val bytes = more.toString().toByteArray()
+                        c.requestMethod = "POST"; c.doOutput = true
+                        c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                        c.setFixedLengthStreamingMode(bytes.size)
+                        c.outputStream.use { it.write(bytes) }
                         val reply = c.inputStream.bufferedReader().use { it.readText() }
                         if (reply.contains("bad pin")) { refusedKey = key; refusedAt = System.currentTimeMillis(); Cloud.get(this, 60) }
                         BmsState.pc = if (reply.contains("bad pin")) "Sign in to the same account on the PC and phone" else ""

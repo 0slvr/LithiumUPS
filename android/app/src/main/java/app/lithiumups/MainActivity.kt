@@ -105,6 +105,11 @@ class MainActivity : Activity() {
         "bsoc" to "Charge", "bvolt" to "BMS voltage", "bcur" to "Current", "bdiff" to "Cell difference",
         "btemp" to "Battery temperature", "brem" to "Remaining")
 
+    // Never shown or shared.
+    private val secret = setOf("pin", "ip", "t")
+    // Used by the app itself, not readings to list.
+    private val appOnly = secret + setOf("flags", "bnom", "watts", "bsrc", "psoc", "msoc", "mode", "berr")
+
     private var closeSettings: () -> Boolean = { false }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -476,6 +481,25 @@ class MainActivity : Activity() {
             "BATN" to "Batteries in series", "BATGN" to "Parallel groups")
         val optionsBox = column()
         controlBox.addView(optionsBox, gap())
+        // The PC checks the key and refuses the test on battery or with a low battery.
+        controlBox.addView(TextView(this).apply {
+            text = Tr.t("Battery test"); textSize = 13f; setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(dp(4), dp(10), dp(4), dp(2))
+        })
+        val tests = row()
+        for ((name, command) in listOf("10-second test" to "T", "Cancel test" to "CT")) {
+            button(tests, name, Color.rgb(9, 13, 20), LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(6), dp(3), 0) }) {
+                AlertDialog.Builder(this).setTitle(Tr.t(name)).setMessage(Tr.t("Send this to the UPS?"))
+                    .setNegativeButton(Tr.t("No"), null)
+                    .setPositiveButton(Tr.t("Yes")) { _, _ ->
+                        request("cmd?c=$command") {
+                            toast(it.optString("result"))
+                            EventLog.add(this, "UPS", name, it.optString("result"))
+                        }
+                    }.show()
+            }
+        }
+        controlBox.addView(tests)
         fun loadOptions() {
             request("opt?") { reply ->
                 val options = reply.optJSONObject("options")
@@ -576,6 +600,27 @@ class MainActivity : Activity() {
             "freq" to "Frequency",
             "temp" to "UPS temperature",
             "batt" to "UPS battery",
+            "line" to "Input source (estimate)",
+            "linestat" to "Last minute",
+            "usoc" to "Charge from UPS voltage",
+            "u_mode" to "UPS mode",
+            "u_warn" to "UPS warnings",
+            "u_outfreq" to "Output frequency",
+            "u_outamp" to "Output current",
+            "u_bus" to "Internal DC voltage",
+            "infault" to "Input voltage at last fault",
+            "u_pct" to "Charge (UPS estimate)",
+            "u_mins" to "Runtime (UPS estimate)",
+            "u_count" to "Batteries in series",
+            "u_test" to "Battery test",
+            "u_shutdown" to "Scheduled shutdown",
+            "u_beeper" to "Buzzer",
+            "u_fault" to "UPS fault code",
+            "u_model" to "Model",
+            "u_rating" to "Rated power",
+            "u_outrating" to "Rated output",
+            "u_serial" to "Serial number",
+            "u_fw" to "Firmware",
             "#Battery" to "Battery",
             "bsoc" to "Charge",
             "bvolt" to "BMS voltage",
@@ -711,6 +756,7 @@ class MainActivity : Activity() {
 
         // Tapping a Home card lists the readings behind it.
         var latest: Map<String, String> = mapOf()
+        var raw: Map<String, String> = mapOf() // everything received, known or not
         fun open(card: String) {
             val (title, keys) = when (card) {
                 "battery" -> "Battery" to listOf("bsoc", "bvolt", "bcur", "x_power", "x_health", "x_cycles", "x_chgstate", "x_charge", "x_discharge")
@@ -743,6 +789,14 @@ class MainActivity : Activity() {
         if (!prefs.contains("monitor")) startMonitoring()
 
         val logBox = section("Log")
+        button(logBox, "Raw data", Color.rgb(18, 25, 36)) {
+            val text = raw.toSortedMap().entries.joinToString("\n") { it.key + " = " + it.value }
+            AlertDialog.Builder(this).setTitle(Tr.t("Raw data")).setMessage(text.ifEmpty { "—" })
+                .setNegativeButton(Tr.t("Close"), null)
+                .setPositiveButton(Tr.t("Share")) { _, _ ->
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                }.show()
+        }
         (logBox.getChildAt(0) as TextView).text = if (Tr.arabic) "السجل" else "Log"
         button(logBox, "Open log", Color.rgb(18, 25, 36)) { LogScreen.open(this) }
             .text = if (Tr.arabic) "فتح السجل" else "Open log"
@@ -844,7 +898,20 @@ class MainActivity : Activity() {
                         val all = mutableMapOf<String, String>()
                         for ((key, _) in details) if (data?.has(key) == true) all[key] = data.optString(key)
                         if (b != null) { all.putAll(BmsState.cells); all.putAll(BmsState.settings); all.putAll(BmsState.info) }
-                        detailsView.show(details, all)
+                        // A reading nobody listed yet (a new device type) still shows, under its own key.
+                        val everything = mutableMapOf<String, String>()
+                        data?.keys()?.forEach { if (it !in secret) everything[it] = data.optString(it) }
+                        everything.putAll(all)
+                        raw = everything
+                        val known = details.map { it.first }.toSet()
+                        val extras = everything.keys.filter { it !in known && it !in appOnly && !it.startsWith("_") }.sorted()
+                        val (bmsExtra, upsExtra) = extras.partition { it.startsWith("x_") || it.startsWith("s_") || it.startsWith("i_") }
+                        fun named(keys: List<String>) = keys.map { it to (everything["_n_$it"] ?: it) }
+                        val rows = details.toMutableList()
+                        if (upsExtra.isNotEmpty()) rows.addAll(rows.indexOfFirst { it.first == "#Battery" }, named(upsExtra))
+                        if (bmsExtra.isNotEmpty()) rows.addAll(rows.indexOfFirst { it.first == "#Cells" }, named(bmsExtra))
+                        for (key in extras) all[key] = everything.getValue(key)
+                        detailsView.show(rows, all)
                         latest = all
                         val count = detailsView.notes
                         review.visibility = if (count > 0) View.VISIBLE else View.GONE
@@ -892,7 +959,7 @@ class MainActivity : Activity() {
                         val bypass = hasUps && !onBattery && f[2] == '1'
                         // Mains present means charging, even when the percentage is not rising.
                         val charging = if (hasUps) !onBattery else (amps ?: 0.0) > 0.05
-                        val low = (hasUps && f[1] == '1') || ((b?.soc ?: pcSoc.takeWhile { it.isDigit() }.toIntOrNull()) ?: 100) <= 20
+                        val low = (hasUps && f[1] == '1') || ((b?.soc ?: pcSoc.takeWhile { it.isDigit() }.toIntOrNull()) ?: 100) <= prefs.getInt("socLimit", 20)
                         state.text = Tr.t(when {
                             fault -> "Fault"
                             charging -> if (bypass) "Charging (ECO / bypass)" else if (hasUps) "Charging (mains on)" else "Charging"

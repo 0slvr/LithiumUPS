@@ -38,6 +38,10 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v96 (not built or tested): phase 0 of DEVICES-PLAN.md, partly. Test: Details looks as before, Raw data on phone, Export readings on PC.
+- v95 (not built or tested): fuller data path. Test: phone Bluetooth on and PC Bluetooth off, then check PC Details cells and settings; on mobile data check cells and UPS warnings.
+- Interface work is postponed: see UI-PLAN.md.
+- v94 (not built or tested): fixes checked against the NUT Voltronic protocol and ups-scan.txt. Test: load in ECO against the UPS screen, buzzer setting, 10 s test and cancel from the phone, UPS tab, both sliders.
 - v92 (not built or tested): fuller Home details. Test: every part and card, live update, both languages.
 - v91 (not built or tested): purple Bypass on Home. Test: ECO on and off, time estimate while charging.
 - v90 (not built or tested): temperature colours on Home and Details (phone only; PC not changed).
@@ -164,3 +168,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - v91: Bypass colour, Remaining label.
 - v92: more readings on tap.
 - v93: larger Home drawing on the phone (not built or tested).
+| 2027-01-02 | v94: load from QGS, UPS readings and battery test on phone | build and test |

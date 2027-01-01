@@ -39,8 +39,13 @@ static class CloudSync
 {
     static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(8) };
     static readonly string[] Keys = { "flags", "status", "line", "in", "load", "temp", "batt", "usoc", "bsoc", "bvolt", "bcur", "bdiff", "btemp", "brem", "berr", "bsrc", "out", "freq", "psoc", "msoc" };
+    // Added away from home, most useful first, only while the record stays under the database limit.
+    static readonly string[] Extra = new[] { "u_warn", "u_fault", "u_mode", "u_pct", "u_mins", "x_alarms", "x_charge", "x_discharge",
+            "x_mos", "x_health", "x_cycles", "x_capacity" }
+        .Concat(Enumerable.Range(1, 32).Select(i => "x_cell" + i))
+        .Concat(new[] { "u_beeper", "u_outamp", "u_outfreq", "infault", "x_chgstate" }).ToArray();
     // A change in one of these is sent at once; everything else waits for the 5 minute heartbeat.
-    static readonly string[] Important = { "flags", "line", "bsoc", "berr" };
+    static readonly string[] Important = { "flags", "line", "bsoc", "berr", "u_warn", "u_fault" };
 
     public static volatile CloudConfig Config = CloudConfig.Load();
 
@@ -183,6 +188,13 @@ static class CloudSync
             catch (SocketException) { }
             small["pin"] = key; // control key for the owner's phone; the database rules keep it private
             small["t"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+            // The database rule refuses 1000 characters or more.
+            foreach (var k in Extra)
+            {
+                if (!data.TryGetValue(k, out var value)) continue;
+                small[k] = k.StartsWith("x_cell") ? value.Split('|')[0].Trim() : value; // voltage only
+                if (JsonSerializer.Serialize(small).Length >= 990) small.Remove(k);
+            }
             var body = JsonSerializer.Serialize(JsonSerializer.Serialize(small)); // stored as one short string
             using var reply = await http.PutAsync($"{CloudConfig.Firebase}/users/{c.Uid}.json?auth={await Token(c)}", Json(body));
             reply.EnsureSuccessStatusCode();

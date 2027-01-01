@@ -98,6 +98,29 @@ class AdvancedForm : Form
         }
     }
 
+    static readonly HashSet<string> Internal = new() { "flags", "bnom", "watts", "bsrc", "mode", "berr", "freq" };
+    bool otherAdded;
+    static readonly Dictionary<string, string> OtherNames = new()
+    {
+        ["line"] = "Input source (estimate)", ["linestat"] = "Last minute", ["usoc"] = "UPS estimate",
+        ["psoc"] = "PC Bluetooth", ["msoc"] = "Phone (backup)"
+    };
+
+    // A reading nobody listed yet (a new device type) still shows, under its own key. "u_" repeats the queries above.
+    void AddUnknown(Dictionary<string, string> live)
+    {
+        foreach (var key in live.Keys.Where(k => !values.ContainsKey(k) && !charts.ContainsKey(k) && !Internal.Contains(k)
+            && !k.StartsWith("u_") && !k.StartsWith('_')).OrderBy(k => k).ToArray())
+        {
+            building = 0;
+            if (!otherAdded) { Group("Other readings"); otherAdded = true; }
+            var value = new Label { Size = new Size(330, 36) };
+            values[key] = value;
+            list.Controls.Add(new Row(live.GetValueOrDefault("_n_" + key) ?? OtherNames.GetValueOrDefault(key) ?? key, value));
+            tabOf[list.Controls[^1]] = building;
+        }
+    }
+
     // Only the chosen tab, and only what has a reading.
     void Filter()
     {
@@ -129,6 +152,7 @@ class AdvancedForm : Form
         Estimate(live);
         list.SuspendLayout(); // apply all readings, then lay out once
         shown = live;
+        AddUnknown(live);
         foreach (var (key, chart) in charts)
             chart.Add(live.GetValueOrDefault(key) ?? "—");
         foreach (var (key, label) in values)
@@ -212,15 +236,17 @@ class AdvancedForm : Form
         var w = Clean(r.GetValueOrDefault("QWS"));
         if (w.Length >= 32 && w.All(x => x is '0' or '1'))
         {
-            var names = new Dictionary<int, string> { [0] = "Battery disconnected", [2] = "Line and neutral reversed", [5] = "Unstable input frequency",
-                [6] = "Battery overcharged", [7] = "Battery low", [8] = "Overload", [10] = "EPO active", [12] = "Over temperature",
-                [13] = "Charger fault", [55] = "Replace battery", [61] = "EEPROM error" };
-            var on = Enumerable.Range(0, w.Length).Where(i => w[i] == '1').Select(i => names.GetValueOrDefault(i) ?? "Warning code " + i).ToArray();
+            var on = Enumerable.Range(0, w.Length).Where(i => w[i] == '1').Select(i => Ups.WarningNames.GetValueOrDefault(i) ?? "Warning code " + i).ToArray();
             d["w_list"] = on.Length == 0 ? "None" : string.Join(" / ", on);
         }
 
+        // QFS answers rubbish without a fault: trust it only when QGS bit 6 is set.
         var f = Parts("QFS");
-        if (f.Length > 0) d["f_last"] = f[0] == "OK" ? "None" : "Fault code " + f[0];
+        if (g.Length >= 12 && g[11].Length == 12)
+        {
+            if (g[11][5] != '1') d["f_last"] = "None";
+            else if (f.Length > 0) d["f_last"] = f[0] == "OK" ? "None" : "Fault code " + f[0];
+        }
 
         foreach (var (query, key) in new[] { ("QHE", "V"), ("QFRE", "Hz"), ("QBYV", "V"), ("QBYF", "Hz") })
         {

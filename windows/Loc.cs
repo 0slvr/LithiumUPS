@@ -9,6 +9,16 @@ static class Loc
 
     static readonly (string En, string Ar)[] Words =
     {
+        ("Other readings", "قراءات أخرى"),
+        ("Export readings", "تصدير القراءات"),
+        ("Diagnostics", "التشخيص"),
+        ("Maintenance switch cover open", "غطاء مفتاح الصيانة مفتوح"),
+        ("Phase sequence incorrect", "ترتيب الأطوار غلط"),
+        ("Neutral not connected", "النيوترل غير موصول"),
+        ("Unable to turn on UPS", "تعذر تشغيل UPS"),
+        ("Remote auto shutdown", "إطفاء تلقائي عن بعد"),
+        ("Site fault", "خلل بالتأسيس"),
+        ("Fan alarm", "خلل بالمروحة"),
         ("Scan UPS", "فحص UPS"),
         ("Saved to the desktop:", "انحفظ على سطح المكتب:"),
         ("Smart sleep voltage", "فولتية السكون الذكي"),

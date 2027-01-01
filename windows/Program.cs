@@ -157,6 +157,17 @@ partial class MainForm : Form
         Section("UPS", UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"));
         Section("Input source (teach while it is running)", Teach("Grid"), Teach("Generator"),
             Action("Forget", (_, _) => SourceDetector.Forget()));
+        // Every reading as received, to help add devices that are not supported yet.
+        Section("Diagnostics", Action("Export readings", (_, _) =>
+        {
+            try
+            {
+                var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "lithiumups-readings.txt");
+                File.WriteAllLines(path, board.Data.OrderBy(x => x.Key).Select(x => x.Key + " = " + x.Value));
+                Loc.Show("Saved to the desktop:" + " lithiumups-readings.txt");
+            }
+            catch (Exception e) { Loc.Show(e.Message); }
+        }));
         Section("Phone connection", footer);
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open", null, (_, _) => Restore());
@@ -794,7 +805,7 @@ partial class MainForm : Form
         return false;
     }
 
-    string ReceiveBms(string query)
+    string ReceiveBms(string query, string body)
     {
         var q = Query(query);
         if (!PinOk(q.GetValueOrDefault("pin"))) return "{\"result\":\"bad pin\"}";
@@ -803,6 +814,15 @@ partial class MainForm : Form
             ("d", "bdiff", " V"), ("t", "btemp", " °C"), ("r", "brem", " Ah"), ("e", "berr", "") })
             if (q.TryGetValue(from, out var value) && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
                 next[to] = value + unit;
+        // Cells, protection settings and BMS information, as the phone read them.
+        try
+        {
+            if (body.Length > 0 && JsonSerializer.Deserialize<Dictionary<string, string>>(body) is { } more)
+                foreach (var (key, value) in more)
+                    if (value is { Length: <= 100 } && System.Text.RegularExpressions.Regex.IsMatch(key, @"^[xsi]_[a-z0-9_]{1,20}\z"))
+                        next[key] = value;
+        }
+        catch (JsonException) { } // the basic values still count
         phoneAt = DateTime.UtcNow;
         phoneBms = next;
         return "{}";
@@ -832,7 +852,11 @@ partial class MainForm : Form
     string HandleRequest(string request)
     {
         var parts = request.Split(' ');
-        if (parts.Length > 1 && parts[1].StartsWith("/bms?")) return ReceiveBms(parts[1][5..]);
+        if (parts.Length > 1 && parts[1].StartsWith("/bms?")) 
+        {
+            int body = request.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            return ReceiveBms(parts[1][5..], body < 0 ? "" : request[(body + 4)..]);
+        }
         if (parts.Length > 1 && (parts[1].StartsWith("/opt?") || parts[1].StartsWith("/set?"))) return PhoneOptions(parts[1]);
         if (parts.Length < 2 || !parts[1].StartsWith("/cmd?")) return json;
         var q = Query(parts[1][5..]);
@@ -840,6 +864,7 @@ partial class MainForm : Form
         if (!PinOk(q.GetValueOrDefault("pin")) || c is not ("Q" or "T" or "CT"))
             return "{\"result\":\"rejected: check PIN\"}";
         try { Ups.Send(c); return "{\"result\":\"sent\"}"; }
+        catch (IOException e) { return JsonSerializer.Serialize(new { result = e.Message }); } // says why it was refused
         catch (Exception) { return "{\"result\":\"UPS error\"}"; }
     }
 
@@ -928,9 +953,24 @@ partial class MainForm : Form
                 {
                     var stream = client.GetStream();
                     stream.ReadTimeout = stream.WriteTimeout = 2000;
-                    var request = new byte[2048];
-                    int n = stream.Read(request);
-                    var body = Encoding.UTF8.GetBytes(HandleRequest(Encoding.ASCII.GetString(request, 0, n)));
+                    // A POST from the phone carries the whole BMS reading, so read until the body is complete.
+                    var request = new byte[16384];
+                    int n = 0, need = -1;
+                    while (n < request.Length)
+                    {
+                        int got = stream.Read(request, n, request.Length - n);
+                        if (got <= 0) break;
+                        n += got;
+                        int end = request.AsSpan(0, n).IndexOf("\r\n\r\n"u8);
+                        if (end < 0) continue;
+                        if (need < 0)
+                        {
+                            var length = System.Text.RegularExpressions.Regex.Match(Encoding.ASCII.GetString(request, 0, end), @"(?i)content-length:\s*(\d{1,5})");
+                            need = end + 4 + (length.Success ? int.Parse(length.Groups[1].Value) : 0);
+                        }
+                        if (n >= need) break;
+                    }
+                    var body = Encoding.UTF8.GetBytes(HandleRequest(Encoding.UTF8.GetString(request, 0, n)));
                     stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
                     stream.Write(body);
                 }

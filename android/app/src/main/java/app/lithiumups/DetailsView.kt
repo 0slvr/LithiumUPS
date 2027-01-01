@@ -64,7 +64,11 @@ class DetailsView(context: Context) : LinearLayout(context) {
         }
         if (all["x_charge"] == "Off") add(true, "x_charge", "#Battery", "Charge switch is off", "مفتاح الشحن مطفي")
         if (all["x_discharge"] == "Off") add(true, "x_discharge", "#Battery", "Discharge switch is off", "مفتاح التفريغ مطفي")
-        num("bdiff")?.let { if (it > 0.03) add(it > 0.1, "bdiff", "#Battery", "Cells are unbalanced: $it V", "الخلايا غير متوازنة: $it V") }
+        // The same limit as the slider in Settings, the colours and the alert.
+        val limit = context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getInt("diffLimit", 100) / 1000.0
+        num("bdiff")?.let { if (it >= limit) add(true, "bdiff", "#Battery", "Cells are unbalanced: $it V", "الخلايا غير متوازنة: $it V") }
+        all["u_warn"]?.takeIf { it != "None" }?.let { add(false, "u_warn", "#UPS", "UPS warning: $it", "تحذير من الـUPS: ${Tr.t(it)}") }
+        all["u_fault"]?.let { add(true, "u_fault", "#UPS", it, Tr.t(it)) }
         for (key in listOf("btemp", "x_mos", "temp")) num(key)?.let {
             if (it > 45) add(it > 60, key, if (key == "temp") "#UPS" else "#Battery", "High temperature: $it °C", "حرارة عالية: $it °C")
         }
@@ -204,7 +208,9 @@ class DetailsView(context: Context) : LinearLayout(context) {
                 // 3D scene in the same style as Home.
                 addView(Scene3D(context, false, value("status"), (num("in") ?: 0.0) > 50,
                     listOf(s("Input", "الداخل") to value("in"), s("Output", "الخارج") to value("out"), s("Load", "الحمل") to value("load"))), gap())
-                section(s("Readings", "القراءات"), rest.filter { it.first !in setOf("status", "in", "out", "load") })
+                val device = setOf("u_model", "u_rating", "u_outrating", "u_serial", "u_fw")
+                section(s("Readings", "القراءات"), rest.filter { it.first !in setOf("status", "in", "out", "load") && it.first !in device })
+                section(s("Device", "الجهاز"), rest.filter { it.first in device })
             }
             else -> {
                 addView(Scene3D(context, true, value("i_model"), all["x_alarms"] == "None",
