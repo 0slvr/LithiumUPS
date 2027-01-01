@@ -1,6 +1,8 @@
 # Changelog
 
 ## v93 (not built or tested)
+- Phone Settings: new Log section (events recorded by monitoring) with search, filters, share and clear.
+- PC UPS settings: "Scan UPS" saves the replies to read-only queries to ups-scan.txt on the desktop.
 - Android: release build with R8 and resource shrinking (needs the new release.yml).
 - Phone Home: larger, taller drawing.
 - Phone Home: removed the "Tap any part" and "UPS • Out" line above the drawing.

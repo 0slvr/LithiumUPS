@@ -295,7 +295,7 @@ class MainActivity : Activity() {
                 })
         }
         button(cloudBox, "Sign out", Color.rgb(18, 25, 36), LinearLayout.LayoutParams(-1, dp(44))) {
-            Cloud.signOut(this); showAccount(); toast("Done")
+            Cloud.signOut(this); showAccount(); toast("Done"); EventLog.add(this, "Settings", "Signed out")
         }.apply { tag = "out"; textSize = 13f; minHeight = 0; minimumHeight = 0 }
         showAccount()
         val controlBox = section("UPS control")
@@ -518,7 +518,7 @@ class MainActivity : Activity() {
                             .setMessage((if (warning.isEmpty()) "" else Tr.t(warning) + "\n\n") + Tr.t("Change this setting?"))
                             .setNegativeButton(Tr.t("No"), null)
                             .setPositiveButton(Tr.t("Yes")) { _, _ ->
-                                request("set?c=$command") { toast(it.optString("result")); loadOptions() }
+                                request("set?c=$command") { toast(it.optString("result")); EventLog.add(this, "Settings", "UPS setting: $title", it.optString("result")); loadOptions() }
                             }.show()
                     }
                     header("Modes", "الأوضاع")
@@ -742,6 +742,11 @@ class MainActivity : Activity() {
         // Alerts start by themselves the first time; "Stop monitoring" is remembered.
         if (!prefs.contains("monitor")) startMonitoring()
 
+        val logBox = section("Log")
+        (logBox.getChildAt(0) as TextView).text = if (Tr.arabic) "السجل" else "Log"
+        button(logBox, "Open log", Color.rgb(18, 25, 36)) { LogScreen.open(this) }
+            .text = if (Tr.arabic) "فتح السجل" else "Open log"
+
         // One page per tab, so each screen holds one kind of thing.
         fun page(vararg boxes: View) = column().apply {
             setPadding(dp(16), dp(4), dp(16), dp(24))
@@ -750,7 +755,7 @@ class MainActivity : Activity() {
         (btBox.getChildAt(0) as TextView).apply {
             text = if (Tr.arabic) "عام" else "General"; setTextColor(Color.rgb(92, 242, 184))
         }
-        val pages = listOf(ui, page(detailsBox), page(cloudBox, btBox, controlBox))
+        val pages = listOf(ui, page(detailsBox), page(cloudBox, btBox, logBox, controlBox))
         val tabs = row()
         val tabButtons = mutableListOf<Button>()
         var current = 0

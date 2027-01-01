@@ -62,6 +62,9 @@ class SettingsForm : Form
         if (IsDisposed) return;
         list.SuspendLayout(); // lay out once, not after every row
         foreach (var old in list.Controls.Cast<Control>().ToArray()) old.Dispose();
+        var scan = new Btn { Text = Loc.T("Scan UPS"), Size = new Size(160, 36) };
+        scan.Click += async (_, _) => await Scan();
+        list.Controls.Add(scan);
         list.Heading("Options");
 
         var flags = replies["QFLAG"];
@@ -124,6 +127,28 @@ class SettingsForm : Form
 
         list.ResumeLayout(true);
         list.Enabled = true;
+    }
+
+    // Asks the UPS every known read-only question and saves the answers. Nothing is changed.
+    static readonly string[] ReadCommands =
+        { "QPI", "QMD", "QRI", "QMF", "QVFW", "QGS", "QMOD", "QWS", "QBV", "QFLAG", "Q1", "QS", "F", "I", "QHE", "QFRE", "QBYV", "QBYF" };
+
+    async Task Scan()
+    {
+        list.Enabled = false;
+        var lines = await Task.Run(() => ReadCommands.Select(q => q + ": " + Ups.Query(q)).ToArray());
+        if (IsDisposed) return;
+        list.Enabled = true;
+        try
+        {
+            var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "ups-scan.txt");
+            File.WriteAllLines(file, lines);
+            Loc.Show(Loc.T("Saved to the desktop:") + " ups-scan.txt");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Loc.Show(string.Join("\n", lines));
+        }
     }
 
     async Task Apply(string name, string warning, string command)

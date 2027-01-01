@@ -42,7 +42,12 @@ svg{width:100%;display:block;direction:ltr}#scene{width:calc(100% + 16px);margin
 #back{position:absolute;top:8px;right:10px;display:none;font:700 12px system-ui;color:var(--mint);background:#121924;border:1px solid var(--mint);border-radius:99px;padding:5px 14px;z-index:3}
 #pop{display:none;margin:4px 0 12px;background:var(--d);border:1px solid var(--bh);border-radius:14px;padding:9px 11px;font-size:11.5px;color:var(--m);line-height:1.5}
 #pop b{display:block;color:var(--t)}
-[data-c]:focus-visible,#back:focus-visible{outline:2px solid #5cf2b8;outline-offset:2px}
+[data-c]:focus,#back:focus{outline:none}
+/* Keyboard selection: light up the thing itself instead of drawing a box around it. */
+body.kb .u:focus polygon[stroke],body.kb .u:focus rect[stroke]{stroke:#5cf2b8;stroke-width:1.4}
+body.kb .card:focus,body.kb .pill:focus,body.kb #back:focus{border-color:#5cf2b8}
+body.kb .card:focus,body.kb [data-c="battery"]:not(.card):focus,body.kb [data-c="remaining"]:focus{background:#13202a;border-radius:14px}
+body.kb .card:focus{border-radius:20px}
 </style></head><body>
 <div class="row"><b class="n" style="font-size:14px">Power Falcon • JK BMS</b><span>
 <span class="pill">UPS <span class="dot" id="dUps"></span></span> <span class="pill">BMS <span class="dot" id="dBms"></span></span> <span class="pill u" data-c="bt">BT <span class="dot" id="dBt"></span></span></span></div>
@@ -258,7 +263,9 @@ document.addEventListener('click',e=>{
 });
 // Keyboard: Tab moves between parts and cards, Enter or Space opens, Esc goes back.
 document.querySelectorAll('[data-c]').forEach(e=>{e.setAttribute('tabindex','0');e.setAttribute('role','button')});
+document.addEventListener('pointerdown',()=>document.body.classList.remove('kb'));
 document.addEventListener('keydown',e=>{
+ if(e.key==='Tab')document.body.classList.add('kb');
  if(e.key==='Escape')return zoom(null);
  if(e.key!=='Enter'&&e.key!==' ')return;
  const t=e.target.closest&&e.target.closest('[data-c]');

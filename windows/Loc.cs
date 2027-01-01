@@ -9,6 +9,8 @@ static class Loc
 
     static readonly (string En, string Ar)[] Words =
     {
+        ("Scan UPS", "فحص UPS"),
+        ("Saved to the desktop:", "انحفظ على سطح المكتب:"),
         ("Smart sleep voltage", "فولتية السكون الذكي"),
         ("Float voltage (RFV)", "فولتية التعويم (RFV)"),
         ("Discharge low temperature cutoff", "قطع حرارة التفريغ الواطئة"),

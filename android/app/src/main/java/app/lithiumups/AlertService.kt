@@ -19,8 +19,42 @@ class AlertService : Service() {
 
     // One notification per event; used by both the phone's BMS and the PC's.
     @Synchronized private fun check(nm: NotificationManager, on: Boolean, text: String) {
-        if (on && warned.add(text)) nm.notify(text.hashCode(), note("alert", text))
-        if (!on) warned.remove(text)
+        if (on && warned.add(text)) { nm.notify(text.hashCode(), note("alert", text)); log("Battery", text) }
+        if (!on && warned.remove(text)) log("Battery", "Ended: $text")
+    }
+
+    // The readings at the moment of an event, shown under it in the log.
+    @Volatile private var readings = ""
+    private fun log(kind: String, text: String) = EventLog.add(this, kind, text, readings)
+
+    private val seen = mutableMapOf<String, String>()
+    // Logs a value only when it changes; the first value after a start is not an event.
+    private fun changed(key: String, value: String, kind: String, text: () -> String) {
+        val old = seen.put(key, value)
+        if (old != null && old != value) log(kind, text())
+    }
+
+    private fun track(json: JSONObject?, atHome: Boolean) {
+        val prefs = getSharedPreferences("MainActivity", MODE_PRIVATE)
+        val own = BmsState.data?.takeIf { System.currentTimeMillis() - it.time < 15000 }
+        val soc = own?.soc?.toString() ?: json?.optString("bsoc", "")?.filter { it.isDigit() } ?: ""
+        val volts = own?.let { "%.2f V".format(java.util.Locale.US, it.volt) } ?: json?.optString("bvolt", "") ?: ""
+        val load = json?.optString("load", "") ?: ""
+        readings = listOf(if (soc.isEmpty()) "" else "$soc%", volts, load.let { if (it.isEmpty()) "" else "Load $it" })
+            .filter { it.isNotEmpty() }.joinToString(" • ")
+        if (!prefs.getString("ip", "").isNullOrEmpty())
+            changed("pc", atHome.toString(), "Connection") { if (atHome) "PC connected" else "PC not reachable" }
+        if (prefs.getBoolean("phoneBt", false))
+            changed("bt", (own != null).toString(), "Connection") { "Bluetooth battery " + if (own != null) "connected" else "disconnected" }
+        val values = mutableMapOf<String, String>()
+        json?.keys()?.forEach { values[it] = json.optString(it) }
+        if (own != null) { values.putAll(BmsState.cells); values.putAll(BmsState.settings) }
+        for ((key, value) in values) when {
+            key == "x_charge" -> changed(key, value, "Battery") { "Charge switch: $value" }
+            key == "x_discharge" -> changed(key, value, "Battery") { "Discharge switch: $value" }
+            key == "x_alarms" -> changed(key, value, "Battery") { "BMS alarm: $value" }
+            key.startsWith("s_") -> changed(key, value, "Settings") { "BMS setting changed: ${key.removePrefix("s_")} = $value" }
+        }
     }
 
     // A refused key is not sent again for 5 minutes: 10 wrong keys lock the PC.
@@ -118,18 +152,21 @@ class AlertService : Service() {
                 } catch (e: Exception) { null }
                 // In the background the cloud is read every 5 minutes at most.
                 val json = home ?: Cloud.get(this, 300)
+                track(json, home != null)
                 if (json != null) checkPc(nm, json)
                 val f = json?.optString("flags", "") ?: ""
                 if (f.length >= 8) {
                     misses = 0
                     fun turned(i: Int) = f[i] == '1' && (last.isEmpty() || last[i] != '1')
-                    if (turned(0)) nm.notify(2, note("alert", "Mains lost"))
-                    if (last.isNotEmpty() && last[0] == '1' && f[0] == '0') nm.notify(2, note("alert", "Mains back"))
-                    if (turned(1)) nm.notify(3, note("alert", "Battery low"))
-                    if (turned(3)) nm.notify(4, note("alert", "UPS fault"))
+                    if (turned(0)) { nm.notify(2, note("alert", "Mains lost")); log("Power", "Mains lost") }
+                    if (last.isNotEmpty() && last[0] == '1' && f[0] == '0') { nm.notify(2, note("alert", "Mains back")); log("Power", "Mains back") }
+                    if (turned(1)) { nm.notify(3, note("alert", "Battery low")); log("Battery", "Battery low") }
+                    if (turned(3)) { nm.notify(4, note("alert", "UPS fault")); log("UPS", "UPS fault") }
+                    changed("bypass", f[2].toString(), "UPS") { if (f[2] == '1') "Bypass on" else "Bypass off" }
                     last = f
                 } else if (++misses == 6) {
                     nm.notify(5, note("alert", "Lost connection to the PC or UPS"))
+                    log("Connection", "Lost connection to the PC or UPS")
                 }
                 Thread.sleep(if (home == null) 60000 else 5000)
             }
