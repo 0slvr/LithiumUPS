@@ -13,7 +13,6 @@ class Chart : Row
     public Chart(string key, string title) : base(title, new Control { Size = Size.Empty })
     {
         (this.key, this.title) = (key, title);
-        Height = 120;
         if (!history.ContainsKey(key)) history[key] = new();
     }
 
@@ -33,13 +32,13 @@ class Chart : Row
         g.Clear(Parent?.BackColor ?? Theme.Window);
         Ui.Box(g, new RectangleF(0, 0, Width - 1, Height - 1), Theme.Card, Theme.Stroke);
         float s = DeviceDpi / 96f;
-        var head = new Rectangle((int)(16 * s), (int)(8 * s), Width - (int)(32 * s), (int)(28 * s));
+        var head = new Rectangle((int)(16 * s), 0, Width - (int)(32 * s), Height);
         var name = Loc.T(title);
-        TextRenderer.DrawText(g, name, Font, head, Theme.Muted, Loc.Flags(name) | TextFormatFlags.VerticalCenter);
-        using var big = new Font(Font.FontFamily, Font.Size + 4, FontStyle.Bold);
+        TextRenderer.DrawText(g, name, Font, head, Theme.Ink, Loc.Flags(name) | TextFormatFlags.VerticalCenter);
+        using var big = new Font(Font, FontStyle.Bold);
         TextRenderer.DrawText(g, text, big, head, Theme.Ink, TextFormatFlags.VerticalCenter | (Loc.Arabic ? TextFormatFlags.Left : TextFormatFlags.Right));
 
-        var area = new RectangleF(16 * s, 44 * s, Width - 32 * s, Height - 56 * s);
+        var area = new RectangleF(Width * (Loc.Arabic ? 0.28f : 0.47f), 12 * s, Width * 0.25f, Height - 24 * s);
         var good = history[key].Where(p => !double.IsNaN(p.V)).ToList();
         if (good.Count == 0) return;
         double low = good.Min(p => p.V), high = good.Max(p => p.V);

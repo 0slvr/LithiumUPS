@@ -38,6 +38,9 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v100 (not built or tested): PC Home and tabs in the phone order. Test: both languages, resize, every card and tab. Next: one Settings page.
+- v99 (not built or tested): PC clipping fixes, compact Details, raw data removed. Test: menu, General, Details tabs in both languages.
+- 2027-01-02: owner tested v98, all working (JBD and NUT have no hardware to test).
 - 2027-01-02: v98 PC code type-checks against the real WinForms libraries (HidSharp, SerialPort and WinRT Bluetooth stubbed). Android Kotlin compiled up to v97 (not changed in v98). Neither is a release build.
 - v98 (not built or tested): flat PC Home. Test: both languages, narrow window, card clicks, ECO, no UPS, no BMS.
 - v97 (not built or tested): JBD on the phone, NUT client on PC. Test: JK still connects; a real JBD; a real NUT server; PC still reads the Falcon. JBD is on PC Bluetooth too. Next: UI-PLAN.md.

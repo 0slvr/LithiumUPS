@@ -25,7 +25,7 @@ class AdvancedForm : Form
         RightToLeft = Loc.Direction;
         Group("UPS (live)", ("status", "Status"), ("q_mode", "Operating mode"), ("in", "Input voltage"), ("infault", "Input fault voltage"),
             ("g_infreq", "Input frequency"), ("out", "Output voltage"), ("g_outfreq", "Output frequency"), ("g_current", "Output current"),
-            ("load", "Load"), ("temp", "UPS temperature"), ("batt", "UPS battery"), ("flags", "Status bits"));
+            ("load", "Load"), ("temp", "UPS temperature"), ("batt", "UPS battery"));
         Group("UPS readings", ("g_pbus", "Positive bus voltage"), ("g_nbus", "Negative bus voltage"), ("g_pbat", "Positive battery voltage"),
             ("g_nbat", "Negative battery voltage"), ("g_temp", "Max temperature"), ("v_capacity", "Battery capacity (UPS)"),
             ("v_remain", "Remaining time (UPS)"), ("v_series", "Batteries in series"), ("v_groups", "Parallel groups"));
@@ -38,15 +38,12 @@ class AdvancedForm : Form
             ("brem", "Remaining capacity"), ("x_capacity", "Rated capacity"), ("x_health", "Battery health"),
             ("x_cycles", "Charge cycles"), ("x_cycled", "Total cycled capacity"), ("x_runtime", "BMS running time"),
             ("btemp", "Battery temperature"), ("x_t1", "Sensor 1"), ("x_t2", "Sensor 2"), ("x_mos", "MOSFET temperature"),
-            ("x_charge", "Charge switch"), ("x_discharge", "Discharge switch"), ("x_balance", "Balance current"),
-            ("x_errors", "Error bits"));
+            ("x_charge", "Charge switch"), ("x_discharge", "Discharge switch"), ("x_balance", "Balance current"));
         Group("Cells (voltage, wire resistance)", new[] { ("bdiff", "Cell difference"), ("x_avg", "Average cell"), ("x_high", "Highest cell"), ("x_low", "Lowest cell") }
             .Concat(Enumerable.Range(1, 32).Select(i => ("x_cell" + i, "Cell " + i))).ToArray());
         building = 0;
         Group("Estimates (not measured)", ("e_watts", "Output power (estimate)"), ("e_va", "Output apparent power (estimate)"), ("e_runtime", "Runtime (estimate)"));
         Group("UPS limits and firmware", ("QHE", "ECO voltage limits"), ("QFRE", "ECO frequency limits"), ("QBYV", "Bypass voltage limits"), ("QBYF", "Bypass frequency limits"));
-        Group("Raw replies (for diagnosis)", ("QGS", "QGS"), ("QMOD", "Mode code"), ("F", "Rating"), ("QRI", "Rated information"),
-            ("QMD", "Model data"), ("QBV", "Battery data"), ("QFLAG", "Option flags"), ("QWS", "QWS"), ("QFS", "QFS"));
         building = 2;
         Group("BMS information", ("i_model", "BMS model"), ("i_hw", "Hardware version"), ("i_sw", "Software version"), ("i_uptime", "Device uptime"), ("i_poweron", "Power on count"), ("i_date", "Manufacturing date"), ("i_serial", "Serial number"), ("i_uart1", "UART1 protocol"), ("i_can", "CAN protocol"), ("i_lcdtrig", "Buzzer trigger (code)"), ("i_lcdon", "Buzzer trigger value"), ("i_lcdoff", "Buzzer release value"), ("i_period", "Data store period"));
         Group("BMS protection settings (read only)", ("s_uvp", "Cell undervoltage cutoff"), ("s_uvpr", "Undervoltage recovery"), ("s_ovp", "Cell overvoltage cutoff"), ("s_ovpr", "Overvoltage recovery"), ("s_baltrig", "Balance trigger difference"), ("s_off", "Power off voltage"), ("s_chg", "Max charge current"), ("s_dis", "Max discharge current"), ("s_bal", "Max balance current"), ("s_cot", "Charge high temperature cutoff"), ("s_dot", "Discharge high temperature cutoff"), ("s_cut", "Charge low temperature cutoff"), ("s_mot", "MOSFET temperature cutoff"), ("s_cells", "Cell count"), ("s_start", "Balance start voltage"), ("s_soc100", "SOC 100% voltage"), ("s_soc0", "SOC 0% voltage"), ("s_rcv", "Charge request voltage (RCV)"), ("s_chgdelay", "Charge overcurrent delay"), ("s_chgrec", "Charge overcurrent recovery"), ("s_disdelay", "Discharge overcurrent delay"), ("s_disrec", "Discharge overcurrent recovery"), ("s_scprec", "Short circuit recovery"), ("s_cotr", "Charge high temperature recovery"), ("s_dotr", "Discharge high temperature recovery"), ("s_cutr", "Charge low temperature recovery"), ("s_motr", "MOSFET temperature recovery"), ("s_swchg", "Charging allowed"), ("s_swdis", "Discharging allowed"), ("s_swbal", "Balancer"), ("s_capset", "Set capacity"), ("s_scpdelay", "Short circuit delay"), ("s_sleepv", "Smart sleep voltage"), ("s_rfv", "Float voltage (RFV)"), ("s_dutp", "Discharge low temperature cutoff"), ("s_dutpr", "Discharge low temperature recovery"), ("s_addr", "Device address"), ("s_precharge", "Precharge time"), ("s_heaton", "Heating start temperature"), ("s_heatoff", "Heating stop temperature"), ("s_sleeph", "Smart sleep time"), ("s_heat", "Heating enabled"), ("s_notemp", "Temperature sensors disabled"), ("s_lcd", "Display always on"), ("s_spchg", "Special charger"), ("s_sleep", "Smart sleep"), ("s_store", "Timed stored data"), ("s_float", "Charging float mode"), ("s_wr1", "Set wire resistance 1"), ("s_wr2", "Set wire resistance 2"), ("s_wr3", "Set wire resistance 3"), ("s_wr4", "Set wire resistance 4"), ("s_wr5", "Set wire resistance 5"), ("s_wr6", "Set wire resistance 6"), ("s_wr7", "Set wire resistance 7"), ("s_wr8", "Set wire resistance 8"), ("s_wr9", "Set wire resistance 9"), ("s_wr10", "Set wire resistance 10"), ("s_wr11", "Set wire resistance 11"), ("s_wr12", "Set wire resistance 12"), ("s_wr13", "Set wire resistance 13"), ("s_wr14", "Set wire resistance 14"), ("s_wr15", "Set wire resistance 15"), ("s_wr16", "Set wire resistance 16"), ("s_wr17", "Set wire resistance 17"), ("s_wr18", "Set wire resistance 18"), ("s_wr19", "Set wire resistance 19"), ("s_wr20", "Set wire resistance 20"), ("s_wr21", "Set wire resistance 21"), ("s_wr22", "Set wire resistance 22"), ("s_wr23", "Set wire resistance 23"), ("s_wr24", "Set wire resistance 24"), ("s_wr25", "Set wire resistance 25"), ("s_wr26", "Set wire resistance 26"), ("s_wr27", "Set wire resistance 27"), ("s_wr28", "Set wire resistance 28"), ("s_wr29", "Set wire resistance 29"), ("s_wr30", "Set wire resistance 30"), ("s_wr31", "Set wire resistance 31"), ("s_wr32", "Set wire resistance 32"));
@@ -98,7 +95,7 @@ class AdvancedForm : Form
         }
     }
 
-    static readonly HashSet<string> Internal = new() { "flags", "bnom", "watts", "bsrc", "mode", "berr", "freq" };
+    static readonly HashSet<string> Internal = new() { "flags", "bnom", "watts", "bsrc", "mode", "berr", "freq", "x_errors" };
     bool otherAdded;
     static readonly Dictionary<string, string> OtherNames = new()
     {

@@ -756,7 +756,6 @@ class MainActivity : Activity() {
 
         // Tapping a Home card lists the readings behind it.
         var latest: Map<String, String> = mapOf()
-        var raw: Map<String, String> = mapOf() // everything received, known or not
         fun open(card: String) {
             val (title, keys) = when (card) {
                 "battery" -> "Battery" to listOf("bsoc", "bvolt", "bcur", "x_power", "x_health", "x_cycles", "x_chgstate", "x_charge", "x_discharge")
@@ -789,14 +788,6 @@ class MainActivity : Activity() {
         if (!prefs.contains("monitor")) startMonitoring()
 
         val logBox = section("Log")
-        button(logBox, "Raw data", Color.rgb(18, 25, 36)) {
-            val text = raw.toSortedMap().entries.joinToString("\n") { it.key + " = " + it.value }
-            AlertDialog.Builder(this).setTitle(Tr.t("Raw data")).setMessage(text.ifEmpty { "—" })
-                .setNegativeButton(Tr.t("Close"), null)
-                .setPositiveButton(Tr.t("Share")) { _, _ ->
-                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-                }.show()
-        }
         (logBox.getChildAt(0) as TextView).text = if (Tr.arabic) "السجل" else "Log"
         button(logBox, "Open log", Color.rgb(18, 25, 36)) { LogScreen.open(this) }
             .text = if (Tr.arabic) "فتح السجل" else "Open log"
@@ -902,7 +893,6 @@ class MainActivity : Activity() {
                         val everything = mutableMapOf<String, String>()
                         data?.keys()?.forEach { if (it !in secret) everything[it] = data.optString(it) }
                         everything.putAll(all)
-                        raw = everything
                         val known = details.map { it.first }.toSet()
                         val extras = everything.keys.filter { it !in known && it !in appOnly && !it.startsWith("_") }.sorted()
                         val (bmsExtra, upsExtra) = extras.partition { it.startsWith("x_") || it.startsWith("s_") || it.startsWith("i_") }

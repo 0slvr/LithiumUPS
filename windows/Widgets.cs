@@ -50,6 +50,17 @@ class Btn : Button
         MinimumSize = new Size(96, 40);
     }
 
+    // Wider when the text needs it (high display scaling, Arabic).
+    void Fit()
+    {
+        if (Nav) return;
+        int need = TextRenderer.MeasureText(Loc.T(Text), Font).Width + 24;
+        if (Width < need) Width = need;
+    }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Fit(); }
+    protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Fit(); }
+    protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Fit(); }
+
     protected override void OnMouseEnter(EventArgs e) { hover = true; base.OnMouseEnter(e); Invalidate(); }
     protected override void OnMouseLeave(EventArgs e) { hover = false; base.OnMouseLeave(e); Invalidate(); }
 
@@ -75,6 +86,12 @@ class Btn : Button
             TextRenderer.DrawText(g, Icon, icons, spot, Selected ? Theme.Accent : Theme.Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
         var area = Nav ? new Rectangle(Loc.Arabic ? 0 : (int)(48 * s), 0, Width - (int)(48 * s), Height) : ClientRectangle;
+        if (Nav)
+        {
+            // Move toward the icon rather than cut the word.
+            int need = TextRenderer.MeasureText(Loc.T(Text), Font).Width;
+            if (need > area.Width) area = new Rectangle(Loc.Arabic ? 0 : Width - need, 0, need, Height);
+        }
         TextRenderer.DrawText(g, Loc.T(Text), Font, area, !Enabled ? Theme.Muted : Primary ? Ui.OnAccent : Theme.Ink,
             TextFormatFlags.VerticalCenter | (Nav ? Loc.Flags(Loc.T(Text)) : TextFormatFlags.HorizontalCenter | (Loc.HasArabic(Loc.T(Text)) ? TextFormatFlags.RightToLeft : 0)));
     }

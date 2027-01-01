@@ -1,5 +1,13 @@
 # Changelog
 
+## v100 (not built or tested)
+- PC arranged like the phone: tabs at the bottom, Home in one column (banner, drawing, battery card, tiles: frequency, cell balance, BMS/UPS gap, temperature). PC-only parts stay below. Settings pages are not merged yet.
+
+## v99 (not built or tested)
+- Removed Raw data (phone) and Export readings, raw replies, status and error bits (PC).
+- PC: "Settings" and button texts no longer cut; the General heading is no longer under the chips.
+- PC Details: live readings are one compact row each (name, line, value).
+
 ## v98 (not built or tested)
 - PC Home: flat mains / UPS / load / battery cards instead of the drawn cubes, phone colours, purple bypass, temperature colours. The phone is unchanged.
 

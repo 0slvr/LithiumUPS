@@ -166,17 +166,6 @@ partial class MainForm : Form
         Section("UPS", UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"));
         Section("Input source (teach while it is running)", Teach("Grid"), Teach("Generator"),
             Action("Forget", (_, _) => SourceDetector.Forget()));
-        // Every reading as received, to help add devices that are not supported yet.
-        Section("Diagnostics", Action("Export readings", (_, _) =>
-        {
-            try
-            {
-                var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "lithiumups-readings.txt");
-                File.WriteAllLines(path, board.Data.OrderBy(x => x.Key).Select(x => x.Key + " = " + x.Value));
-                Loc.Show("Saved to the desktop:" + " lithiumups-readings.txt");
-            }
-            catch (Exception e) { Loc.Show(e.Message); }
-        }));
         Section("Phone connection", footer);
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open", null, (_, _) => Restore());
@@ -473,7 +462,7 @@ partial class MainForm : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)!;
         tray.Icon = Icon;
         board = new Board { Dock = DockStyle.Fill };
-        nav = new FlowLayoutPanel { Dock = Loc.Arabic ? DockStyle.Right : DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
+        nav = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 60, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(8), Tag = "nav" };
         // Same three sections as the phone. Settings has its own row, account first.
         var items = new List<Btn>();
         var chips = new List<Btn>();
@@ -498,6 +487,12 @@ partial class MainForm : Form
             items.Add(item);
             nav.Controls.Add(item);
         }
+        // Bottom tabs in equal thirds, as on the phone.
+        void Spread() { foreach (var item in items) item.Width = Math.Max(96, (nav.ClientSize.Width - 16) / 3 - 8); }
+        nav.SizeChanged += (_, _) => Spread();
+        nav.Height = 60 * DeviceDpi / 96;
+        foreach (var item in items) { item.Height = 40 * DeviceDpi / 96; item.Margin = new Padding(0, 0, 8, 0); }
+        Spread();
         subBar = sub;
         // The Bluetooth chip on Home opens Settings, PC page.
         board.BluetoothClicked += () =>
@@ -538,7 +533,6 @@ partial class MainForm : Form
     {
         SuspendLayout();
         Font = new Font(Loc.Face, 10);
-        nav.Dock = Loc.Arabic ? DockStyle.Right : DockStyle.Left;
         nav.RightToLeft = subBar.RightToLeft = options.RightToLeft = board.RightToLeft = Loc.Direction;
         foreach (var label in options.Controls.OfType<Label>().Where(l => l.Tag is string))
         {
@@ -581,6 +575,7 @@ partial class MainForm : Form
         {
             board.Visible = name == "Home";
             options.Visible = name == "Settings";
+            if (options.Visible) options.BringToFront(); // laid out below the chips, not under them
             old?.Dispose();
             return;
         }

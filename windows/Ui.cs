@@ -223,11 +223,8 @@ class Board : Panel
             new Rectangle((int)(cx - w / 2), (int)(cy - px), (int)w, (int)(px * 2)), c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         cardAreas.Clear();
         cardAreas.Add((chipArea, "bluetooth"));
-        // Wide layout: 3D scene on one side, charging card and four tiles on the other.
-        float col = (width - 2 * gap) / 2, widest = col / 358f;
-        // Shrink so the whole block fits the window height.
-        float k = Math.Clamp((ClientSize.Height - (y + scroll) - 12 * s) / 339f, Math.Min(0.8f * s, widest), widest);
-        float side = 358f * k, start = x0 + (width - 2 * side - 2 * gap) / 2;
+        // One column in the phone's order: status banner, drawing, battery card, four tiles.
+        float side = Math.Min(width, 520 * s), k = side / 358f, start = x0 + (width - side) / 2;
         void Wide(float left, Action draw, params (RectangleF R, string Card)[] hits)
         {
             float px = X(left, side);
@@ -253,6 +250,12 @@ class Board : Panel
         void Box(float bx, float by, float bw, float bh, Color c, float radius = 18) =>
             global::Ui.Box(g, new RectangleF(bx, by, bw, bh), c, c, radius);
 
+        var banner = new RectangleF(start, y, side, 44 * s);
+        global::Ui.Box(g, banner, Theme.Card, Theme.Card, 14 * s);
+        var health = !look.Ups ? "—" : look.Fault ? L("Fault", "خطر") : look.OnBattery ? L("Battery", "بطارية") : look.Bypass ? "Bypass" : L("OK", "سليم");
+        var line = V("line") == "—" ? "" : "  •  " + Loc.T(V("line"));
+        Mid(Loc.T(V("status")) + line + "  •  " + health, 14 * s, look.Fill(Theme.Accent), x0 + width / 2, y + 22 * s, side);
+        y += 44 * s + gap;
         Wide(start, () =>
         {
             // Flat: mains, UPS and load in a row, the battery under the UPS.
@@ -280,7 +283,8 @@ class Board : Panel
         }, (new RectangleF(0, 30, 119, 170), "mains"), (new RectangleF(119, 20, 120, 180), "ups"),
            (new RectangleF(239, 30, 119, 170), "load"), (new RectangleF(0, 240, 358, 85), "remaining"));
 
-        Wide(start + side + 2 * gap, () =>
+        y += 336 * k + gap;
+        Wide(start, () =>
         {
             float? volts = N("bvolt"), amps = N("bcur"), capacity = N("x_capacity"), remaining = N("brem");
             var eta = L("Battery", "البطارية");
@@ -290,8 +294,8 @@ class Board : Panel
                 eta = Loc.Arabic ? $"للامتلاء: {minutes / 60} س {minutes % 60} د" : $"Full in {minutes / 60} h {minutes % 60} min";
             }
             Box(0, 0, 358, 132, Theme.Card);
-            T(eta, 179, 20, 18, Theme.Ink, true);
-            T(look.Title, 179, 40, 11, Theme.Accent);
+            T(L("Battery", "البطارية") + "  LiFePO4", 179, 20, 16, Theme.Ink, true);
+            T(eta == L("Battery", "البطارية") ? look.Title : Loc.T(look.Title) + "  •  " + eta, 179, 40, 11, Theme.Accent);
             Box(14, 52, 330, 8, Theme.Stroke, 4);
             float percent = Math.Clamp((float)(look.Soc ?? 0), 0, 100);
             if (percent > 2) Box(14, 52, 3.3f * percent, 8, look.Fill(Theme.Accent), 4);
@@ -314,16 +318,16 @@ class Board : Panel
                 T(note, bx + 87, by + 80, 11, grey);
             }
             var cells = Enumerable.Range(1, 32).Count(n => Data.ContainsKey("x_cell" + n));
-            Tile(0, Color.FromArgb(255, 184, 107), L("Temperature", "الحرارة"), V("btemp"), "", Heat("btemp", 40, 45, 5));
-            Tile(1, green, cells > 0 ? cells + L(" cells", " خلايا") : L("Cells", "الخلايا"), V("bdiff"),
-                N("bdiff") is float d ? d <= 0.03f ? L("Balanced", "متوازنة") : L("Check balance", "افحص التوازن") : "");
-            Tile(2, Color.FromArgb(255, 143, 177), L("Health", "صحة البطارية"), V("x_health"),
-                Data.ContainsKey("x_cycles") ? V("x_cycles") + L(" cycles", " دورة") : "");
-            Tile(3, Color.FromArgb(143, 180, 255), L("Mains input", "فولتية الوطنية"), V("in"),
-                look.Ups ? look.OnBattery ? L("Lost", "مقطوعة") : L("On", "موجودة") : "");
+            Tile(0, Color.FromArgb(143, 180, 255), L("Frequency", "التردد"), V("freq"), V("line") == "—" ? "" : V("line"));
+            Tile(1, green, L("Cell balance", "توازن الخلايا"), V("bdiff"), cells > 0 ? cells + L(" cells", " خلايا") : "");
+            float? bms = N("bvolt"), ups = N("batt");
+            Tile(2, Color.FromArgb(157, 140, 255), L("BMS / UPS voltage gap", "فرق الفولتية BMS / UPS"),
+                bms != null && ups != null ? "Δ " + Math.Abs(bms.Value - ups.Value).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " V" : "—",
+                "UPS " + V("batt"));
+            Tile(3, Color.FromArgb(255, 184, 107), L("Temperature (cells / MOS)", "الحرارة (خلايا / MOS)"), V("btemp") + " / " + V("x_mos"), "", Heat("btemp", 40, 45, 5));
         }, (new RectangleF(0, 0, 358, 132), "battery"),
-           (new RectangleF(Loc.Arabic ? 184 : 0, 142, 174, 96), "temp"), (new RectangleF(Loc.Arabic ? 0 : 184, 142, 174, 96), "cells"),
-           (new RectangleF(Loc.Arabic ? 184 : 0, 243, 174, 96), "battery"), (new RectangleF(Loc.Arabic ? 0 : 184, 243, 174, 96), "mains"));
+           (new RectangleF(Loc.Arabic ? 184 : 0, 142, 174, 96), "mains"), (new RectangleF(Loc.Arabic ? 0 : 184, 142, 174, 96), "cells"),
+           (new RectangleF(Loc.Arabic ? 184 : 0, 243, 174, 96), "battery"), (new RectangleF(Loc.Arabic ? 0 : 184, 243, 174, 96), "temp"));
         y += 339 * k + gap;
 
         if (notes.Count > 0)
