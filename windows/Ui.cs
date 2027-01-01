@@ -23,7 +23,9 @@ static class Theme
             // Not f.Handle here: the hidden start creates the handle itself.
             f.HandleCreated += (_, _) => { int dark = Dark ? 1 : 0; DwmSetWindowAttribute(f.Handle, 20, ref dark, 4); };
         }
-        c.ForeColor = Ink;
+        // Section headings are teal everywhere, as on the phone.
+        c.ForeColor = c is Label { Font.Bold: true, Parent: Page } ? Accent : Ink;
+        if (c is Label { Parent: Page }) c.BackColor = Card;
         if (c is Button b)
         {
             b.FlatStyle = FlatStyle.Flat;

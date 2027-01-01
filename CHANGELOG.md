@@ -1,5 +1,13 @@
 # Changelog
 
+## v84 (not built or tested)
+- Phone: UPS options as grouped tiles; status banner and BMS title match the other cards.
+- PC: cards behind every section.
+
+## v83 (not built or tested)
+- PC Details: UPS, Battery and BMS tabs; teal section headings.
+- Phone: one mint for primary buttons.
+
 ## v82 (not built or tested)
 - Phone Details: 3 tabs (UPS, Battery, BMS), titled cards and one row style everywhere; UPS hero card.
 

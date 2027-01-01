@@ -4,6 +4,9 @@ using System.Globalization;
 class AdvancedForm : Form
 {
     readonly Page list = new();
+    readonly Dictionary<Control, int> tabOf = new();
+    Dictionary<string, string> shown = new();
+    int tab, building;
     readonly Dictionary<string, Label> values = new();
     readonly Func<Dictionary<string, string>> data;
     readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
@@ -30,6 +33,7 @@ class AdvancedForm : Form
             ("m_va", "Rated power"), ("m_pf", "Power factor"), ("m_phase", "Phases (in/out)"), ("m_in", "Rated input voltage"),
             ("m_out", "Rated output voltage"), ("r_current", "Rated output current"), ("r_freq", "Rated output frequency"), ("r_batt", "Rated battery voltage"));
         Group("Warnings and faults", ("w_list", "Active warnings"), ("f_last", "Last fault"));
+        building = 1;
         Group("Battery (BMS)", ("bsoc", "Charge"), ("bvolt", "BMS voltage"), ("bcur", "Current"), ("x_power", "Power"),
             ("brem", "Remaining capacity"), ("x_capacity", "Rated capacity"), ("x_health", "Battery health"),
             ("x_cycles", "Charge cycles"), ("x_cycled", "Total cycled capacity"), ("x_runtime", "BMS running time"),
@@ -38,14 +42,35 @@ class AdvancedForm : Form
             ("x_errors", "Error bits"));
         Group("Cells (voltage, wire resistance)", new[] { ("bdiff", "Cell difference"), ("x_avg", "Average cell"), ("x_high", "Highest cell"), ("x_low", "Lowest cell") }
             .Concat(Enumerable.Range(1, 32).Select(i => ("x_cell" + i, "Cell " + i))).ToArray());
+        building = 0;
         Group("Estimates (not measured)", ("e_watts", "Output power (estimate)"), ("e_va", "Output apparent power (estimate)"), ("e_runtime", "Runtime (estimate)"));
         Group("UPS limits and firmware", ("QHE", "ECO voltage limits"), ("QFRE", "ECO frequency limits"), ("QBYV", "Bypass voltage limits"), ("QBYF", "Bypass frequency limits"));
         Group("Raw replies (for diagnosis)", ("QGS", "QGS"), ("QMOD", "Mode code"), ("F", "Rating"), ("QRI", "Rated information"),
             ("QMD", "Model data"), ("QBV", "Battery data"), ("QFLAG", "Option flags"), ("QWS", "QWS"), ("QFS", "QFS"));
+        building = 2;
         Group("BMS information", ("i_model", "BMS model"), ("i_hw", "Hardware version"), ("i_sw", "Software version"), ("i_uptime", "Device uptime"), ("i_poweron", "Power on count"), ("i_date", "Manufacturing date"), ("i_serial", "Serial number"), ("i_uart1", "UART1 protocol"), ("i_can", "CAN protocol"), ("i_lcdtrig", "Buzzer trigger (code)"), ("i_lcdon", "Buzzer trigger value"), ("i_lcdoff", "Buzzer release value"), ("i_period", "Data store period"));
         Group("BMS protection settings (read only)", ("s_uvp", "Cell undervoltage cutoff"), ("s_uvpr", "Undervoltage recovery"), ("s_ovp", "Cell overvoltage cutoff"), ("s_ovpr", "Overvoltage recovery"), ("s_baltrig", "Balance trigger difference"), ("s_off", "Power off voltage"), ("s_chg", "Max charge current"), ("s_dis", "Max discharge current"), ("s_bal", "Max balance current"), ("s_cot", "Charge high temperature cutoff"), ("s_dot", "Discharge high temperature cutoff"), ("s_cut", "Charge low temperature cutoff"), ("s_mot", "MOSFET temperature cutoff"), ("s_cells", "Cell count"), ("s_start", "Balance start voltage"), ("s_soc100", "SOC 100% voltage"), ("s_soc0", "SOC 0% voltage"), ("s_rcv", "Charge request voltage (RCV)"), ("s_chgdelay", "Charge overcurrent delay"), ("s_chgrec", "Charge overcurrent recovery"), ("s_disdelay", "Discharge overcurrent delay"), ("s_disrec", "Discharge overcurrent recovery"), ("s_scprec", "Short circuit recovery"), ("s_cotr", "Charge high temperature recovery"), ("s_dotr", "Discharge high temperature recovery"), ("s_cutr", "Charge low temperature recovery"), ("s_motr", "MOSFET temperature recovery"), ("s_swchg", "Charging allowed"), ("s_swdis", "Discharging allowed"), ("s_swbal", "Balancer"), ("s_capset", "Set capacity"), ("s_scpdelay", "Short circuit delay"), ("s_sleepv", "Smart sleep voltage"), ("s_rfv", "Float voltage (RFV)"), ("s_dutp", "Discharge low temperature cutoff"), ("s_dutpr", "Discharge low temperature recovery"), ("s_addr", "Device address"), ("s_precharge", "Precharge time"), ("s_heaton", "Heating start temperature"), ("s_heatoff", "Heating stop temperature"), ("s_sleeph", "Smart sleep time"), ("s_heat", "Heating enabled"), ("s_notemp", "Temperature sensors disabled"), ("s_lcd", "Display always on"), ("s_spchg", "Special charger"), ("s_sleep", "Smart sleep"), ("s_store", "Timed stored data"), ("s_float", "Charging float mode"), ("s_wr1", "Set wire resistance 1"), ("s_wr2", "Set wire resistance 2"), ("s_wr3", "Set wire resistance 3"), ("s_wr4", "Set wire resistance 4"), ("s_wr5", "Set wire resistance 5"), ("s_wr6", "Set wire resistance 6"), ("s_wr7", "Set wire resistance 7"), ("s_wr8", "Set wire resistance 8"), ("s_wr9", "Set wire resistance 9"), ("s_wr10", "Set wire resistance 10"), ("s_wr11", "Set wire resistance 11"), ("s_wr12", "Set wire resistance 12"), ("s_wr13", "Set wire resistance 13"), ("s_wr14", "Set wire resistance 14"), ("s_wr15", "Set wire resistance 15"), ("s_wr16", "Set wire resistance 16"), ("s_wr17", "Set wire resistance 17"), ("s_wr18", "Set wire resistance 18"), ("s_wr19", "Set wire resistance 19"), ("s_wr20", "Set wire resistance 20"), ("s_wr21", "Set wire resistance 21"), ("s_wr22", "Set wire resistance 22"), ("s_wr23", "Set wire resistance 23"), ("s_wr24", "Set wire resistance 24"), ("s_wr25", "Set wire resistance 25"), ("s_wr26", "Set wire resistance 26"), ("s_wr27", "Set wire resistance 27"), ("s_wr28", "Set wire resistance 28"), ("s_wr29", "Set wire resistance 29"), ("s_wr30", "Set wire resistance 30"), ("s_wr31", "Set wire resistance 31"), ("s_wr32", "Set wire resistance 32"));
         Group("Live status", ("x_alarms", "Active alarms"), ("x_balaction", "Balancing now"), ("x_precharging", "Precharging"), ("x_heating", "Heating"), ("x_emergency", "Emergency time left"), ("x_chgstate", "Charge stage"), ("x_chgtime", "Time in charge stage"));
         Controls.Add(list);
+        // The same three tabs as the phone.
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(20, 8, 20, 0), WrapContents = false };
+        var chips = new[] { "UPS", "Battery", "BMS" }.Select(t => new Btn { Text = t, Size = new Size(140, 40), Margin = new Padding(0, 0, 8, 0) }).ToArray();
+        chips[0].Primary = true;
+        for (int i = 0; i < chips.Length; i++)
+        {
+            int index = i;
+            chips[i].Click += (_, _) =>
+            {
+                tab = index;
+                foreach (var chip in chips) { chip.Primary = chip == chips[index]; chip.Invalidate(); }
+                list.SuspendLayout();
+                Filter();
+                list.ResumeLayout(true);
+                list.AutoScrollPosition = Point.Empty;
+            };
+            bar.Controls.Add(chips[i]);
+        }
+        Controls.Add(bar);
         timer.Tick += async (_, _) => await Tick();
         timer.Start();
         Disposed += (_, _) => timer.Dispose();
@@ -54,6 +79,7 @@ class AdvancedForm : Form
     void Group(string title, params (string Key, string Name)[] rows)
     {
         list.Heading(title);
+        tabOf[list.Controls[^1]] = building;
         foreach (var (key, name) in rows)
         {
             if (Graphed.Contains(key))
@@ -61,12 +87,29 @@ class AdvancedForm : Form
                 var chart = new Chart(key, name);
                 charts[key] = chart;
                 list.Controls.Add(chart);
+                tabOf[chart] = building;
                 continue;
             }
             var value = new Label { Size = new Size(330, 36), Text = "—" };
             Show(value, "—");
             values[key] = value;
             list.Controls.Add(new Row(name, value));
+            tabOf[list.Controls[^1]] = building;
+        }
+    }
+
+    // Only the chosen tab, and only what has a reading.
+    void Filter()
+    {
+        bool any = false;
+        for (int i = list.Controls.Count - 1; i >= 0; i--)
+        {
+            var item = list.Controls[i];
+            if (item is Label heading) { heading.Visible = any; any = false; continue; }
+            bool has = tabOf[item] == tab && (item is Chart chart ? shown.ContainsKey(charts.First(p => p.Value == chart).Key)
+                : values.Values.Any(v => v.Parent == item && v.Text != "—"));
+            item.Visible = has;
+            any |= has;
         }
     }
 
@@ -85,6 +128,7 @@ class AdvancedForm : Form
         Decode(replies, live);
         Estimate(live);
         list.SuspendLayout(); // apply all readings, then lay out once
+        shown = live;
         foreach (var (key, chart) in charts)
             chart.Add(live.GetValueOrDefault(key) ?? "—");
         foreach (var (key, label) in values)
@@ -93,17 +137,7 @@ class AdvancedForm : Form
             if (key is "status" or "q_mode" or "w_list" or "f_last" || key.StartsWith("x_") || key.StartsWith("s_")) text = Loc.T(text);
             Show(label, text);
         }
-        // Only what has a reading is listed, so the page is no longer than it needs to be.
-        bool any = false;
-        for (int i = list.Controls.Count - 1; i >= 0; i--)
-        {
-            var item = list.Controls[i];
-            if (item is Label heading) { heading.Visible = any; any = false; continue; }
-            bool has = item is Chart chart ? live.ContainsKey(charts.First(p => p.Value == chart).Key)
-                : values.Values.Any(v => v.Parent == item && v.Text != "—");
-            item.Visible = has;
-            any |= has;
-        }
+        Filter();
         list.ResumeLayout(true);
     }
 

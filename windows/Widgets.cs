@@ -159,6 +159,40 @@ class Page : FlowLayoutPanel
         Ui.DarkScroll(this);
     }
 
+    // Every heading and what follows it sits on one card, on every page.
+    protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); Invalidate(); }
+    protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(); }
+    protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var brush = new SolidBrush(Theme.Card);
+        var card = Rectangle.Empty;
+        void Draw()
+        {
+            if (card.IsEmpty) return;
+            card.Inflate(10, 6);
+            using var path = new System.Drawing.Drawing2D.GraphicsPath();
+            const int d = 28;
+            path.AddArc(card.X, card.Y, d, d, 180, 90);
+            path.AddArc(card.Right - d, card.Y, d, d, 270, 90);
+            path.AddArc(card.Right - d, card.Bottom - d, d, d, 0, 90);
+            path.AddArc(card.X, card.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            e.Graphics.FillPath(brush, path);
+            card = Rectangle.Empty;
+        }
+        foreach (Control c in Controls)
+        {
+            if (!c.Visible) continue;
+            if (c is Label { Font.Bold: true }) { Draw(); card = c.Bounds; }
+            else if (!card.IsEmpty) card = Rectangle.Union(card, c.Bounds);
+        }
+        Draw();
+    }
+
     public void Heading(string text) => Controls.Add(new Label
     {
         Text = Loc.T(text), Tag = text, AutoSize = true, Margin = new Padding(0, 14, 0, 8),

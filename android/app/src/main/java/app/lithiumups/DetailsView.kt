@@ -87,8 +87,8 @@ class DetailsView(context: Context) : LinearLayout(context) {
         if (all.isEmpty()) { addView(text("—")); return }
         val found = issues()
         val color = if (found.any { it.bad }) red else if (found.isNotEmpty()) amber else green
-        addView(box(tint(color)).apply {
-            addView(text(if (found.isEmpty()) s("✓ No problems found", "✓ ماكو مشاكل") else s("Needs attention: ${found.size}", "تحتاج انتباه: ${found.size}"), if (found.isEmpty()) 14f else 16f, color))
+        addView(box(if (found.isEmpty()) card else tint(color)).apply {
+            addView(text(if (found.isEmpty()) s("✓ No problems found", "✓ ماكو مشاكل") else s("Needs attention: ${found.size}", "تحتاج انتباه: ${found.size}"), if (found.isEmpty()) 14f else 16f, if (found.isEmpty()) teal else color))
             for (issue in found) {
             addView(text("● " + issue.text, 14f, if (issue.bad) red else amber).apply {
                 setPadding(0, dp(8), 0, 0)
@@ -333,7 +333,10 @@ private class Scene3D(context: Context, private val board: Boolean, private val 
             }
             return
         }
-        text(title, 179f, 30f, 18f)
+        fill(mint); paint.textSize = 15f; paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        paint.textAlign = if (Tr.arabic) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
+        canvas.drawText(title, if (Tr.arabic) 342f else 16f, 30f, paint)
+        paint.typeface = android.graphics.Typeface.DEFAULT
         poly(Color.rgb(27, 36, 56), 179f, 66f, 339f, 140f, 179f, 214f, 19f, 140f)
         cube(179f, 122f, 112f, 14f, Color.rgb(41, 165, 110), Color.rgb(28, 112, 78), Color.rgb(22, 90, 62))
         cube(179f, 104f, 42f, 20f, top, left, right)

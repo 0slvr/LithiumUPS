@@ -148,7 +148,7 @@ class MainActivity : Activity() {
         val bg = Color.rgb(10, 14, 24)
         window.statusBarColor = bg; window.navigationBarColor = bg
         val panel = Color.rgb(20, 27, 43)
-        val accent = Color.rgb(13, 122, 104)
+        val accent = Color.rgb(125, 255, 195) // one mint everywhere
 
         fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun row() = LinearLayout(this)
@@ -159,7 +159,7 @@ class MainActivity : Activity() {
         }
         fun button(box: LinearLayout, text: String, color: Int, params: LinearLayout.LayoutParams = gap(), action: () -> Unit): Button {
             val b = Button(this).apply {
-                this.text = Tr.t(text); isAllCaps = false; setTextColor(Color.WHITE); minHeight = dp(52)
+                this.text = Tr.t(text); isAllCaps = false; setTextColor(if (color == accent) Color.rgb(6, 43, 27) else Color.WHITE); minHeight = dp(52)
                 setOnClickListener { action() }
             }
             interactive(b, color)
@@ -454,20 +454,36 @@ class MainActivity : Activity() {
                 if (options == null) toast(reply.optString("result"))
                 else {
                     // Update the buttons in place so the list never jumps.
-                    // Name on the left of the line, state coloured after it.
-                    fun styled(value: String) = android.text.SpannableString(value).apply {
+                    // Tiles like the Details page: value on top, name under it, two in a line.
+                    fun styled(value: String): CharSequence {
                         val at = value.lastIndexOf(": ")
-                        if (at >= 0) setSpan(android.text.style.ForegroundColorSpan(
-                            if (value.substring(at + 2) == Tr.t("Off")) Color.rgb(152, 163, 184) else Color.rgb(125, 255, 195)),
-                            at + 2, value.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (at < 0) return value
+                        val state = value.substring(at + 2)
+                        return android.text.SpannableString(state + "\n" + value.substring(0, at)).apply {
+                            setSpan(android.text.style.ForegroundColorSpan(if (state == Tr.t("Off")) Color.rgb(152, 163, 184) else Color.rgb(125, 255, 195)), 0, state.length, 33)
+                            setSpan(android.text.style.RelativeSizeSpan(1.25f), 0, state.length, 33)
+                            setSpan(android.text.style.ForegroundColorSpan(Color.rgb(152, 163, 184)), state.length, length, 33)
+                            setSpan(android.text.style.RelativeSizeSpan(0.85f), state.length, length, 33)
+                        }
+                    }
+                    fun header(en: String, ar: String) {
+                        if (optionsBox.findViewWithTag<View>(en) != null) return
+                        optionsBox.addView(TextView(this).apply {
+                            tag = en; text = if (Tr.arabic) ar else en; textSize = 13f; setTextColor(Color.WHITE)
+                            typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(dp(4), dp(10), dp(4), dp(2))
+                        })
                     }
                     fun item(id: String, text: String, action: () -> Unit) {
                         val old = optionsBox.findViewWithTag<Button>(id)
-                        if (old == null) button(optionsBox, text, Color.rgb(15, 21, 36), action = action).apply {
-                            tag = id; this.text = styled(Tr.t(text)); gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                            stateListAnimator = null; setPadding(dp(14), 0, dp(14), 0)
+                        if (old != null) { old.text = styled(Tr.t(text)); old.setOnClickListener { action() }; return }
+                        val last = optionsBox.getChildAt(optionsBox.childCount - 1) as? LinearLayout
+                        val line = if (id != "PF" && last != null && last.childCount < 2) last
+                            else LinearLayout(this).also { optionsBox.addView(it) }
+                        val cell = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(6), dp(3), 0) }
+                        button(line, text, Color.rgb(15, 21, 36), cell, action).apply {
+                            tag = id; this.text = styled(Tr.t(text)); gravity = Gravity.CENTER
+                            stateListAnimator = null; minHeight = dp(64); setPadding(dp(4), dp(8), dp(4), dp(8))
                         }
-                        else { old.text = styled(Tr.t(text)); old.setOnClickListener { action() } }
                     }
                     fun change(title: String, warning: String, command: String) {
                         AlertDialog.Builder(this).setTitle(title)
@@ -477,6 +493,7 @@ class MainActivity : Activity() {
                                 request("set?c=$command") { toast(it.optString("result")); loadOptions() }
                             }.show()
                     }
+                    header("Modes", "الأوضاع")
                     for (code in options.keys()) {
                         val on = options.getBoolean(code)
                         val name = names[code] ?: code
@@ -489,6 +506,11 @@ class MainActivity : Activity() {
                     for ((command, name) in values) {
                         if (limits?.has(command) != true) continue
                         val now = limits.optString(command)
+                        when {
+                            command.startsWith("BAT") -> header("Battery setup", "إعداد البطارية")
+                            command.startsWith("HE") || command.startsWith("FRE") -> header("ECO limits", "حدود ECO")
+                            else -> header("Bypass limits", "حدود الـBypass")
+                        }
                         item(command, Tr.t(name) + ": " + now) {
                             val number = EditText(this).apply {
                                 setText(now)
