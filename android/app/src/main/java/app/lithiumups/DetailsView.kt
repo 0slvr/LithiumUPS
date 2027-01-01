@@ -148,7 +148,8 @@ class DetailsView(context: Context) : LinearLayout(context) {
                     setPadding(0, dp(8), 0, dp(8))
                     if (issue != null || key == marked) background = back(tint(if (issue?.bad == true) red else amber))
                     addView(text(name, 13f, muted), LayoutParams(0, -2, 1f))
-                    addView(bold(text(value(key), 14f)).apply { gravity = Gravity.END })
+                    val heatKey = key == "temp" || key == "btemp" || key == "x_mos" || key == "x_t1" || key == "x_t2"
+                    addView(bold(text(value(key), 14f, if (heatKey) heatColor(key, value(key)) else Color.WHITE)).apply { gravity = Gravity.END })
                 })
             }
         }
@@ -158,7 +159,8 @@ class DetailsView(context: Context) : LinearLayout(context) {
             val cells = (1..32).mapNotNull { i -> num("x_cell$i")?.let { i to it } }
             val high = cells.maxOfOrNull { it.second }
             val low = cells.minOfOrNull { it.second }
-            fun shade(v: Double) = if (v < 2.8 || v > 3.55) red else if ((high ?: 0.0) - (low ?: 0.0) < 0.03) Color.rgb(63, 207, 142)
+            val limit = (context.getSharedPreferences("MainActivity", android.content.Context.MODE_PRIVATE).getInt("diffLimit", 100) / 1000.0)
+            fun shade(v: Double) = if (v < 2.8 || v > 3.55) red else if ((high ?: 0.0) - (low ?: 0.0) < limit) Color.rgb(63, 207, 142)
                 else if (v == high) Color.rgb(143, 180, 255) else if (v == low) Color.rgb(255, 184, 107) else Color.rgb(63, 207, 142)
             val amps = num("bcur")
             val flow = if (amps == null) "" else if (amps > 0.05) s(" charging", " شحن") else if (amps < -0.05) s(" discharging", " تفريغ") else ""
@@ -184,7 +186,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
                     }, LayoutParams(0, -2, 1f))
                     addView(bold(text("%.3fV".format(java.util.Locale.US, v), 13f)).apply { gravity = Gravity.END }, LayoutParams(dp(64), -2))
                 })
-                if ((high ?: 0.0) - (low ?: 0.0) >= 0.03) addView(text(s("Blue: highest cell    Orange: lowest cell", "الأزرق: أعلى خلية    البرتقالي: أوطأ خلية"), 11f, Color.LTGRAY).apply { setPadding(0, dp(8), 0, 0) })
+                if ((high ?: 0.0) - (low ?: 0.0) >= limit) addView(text(s("Blue: highest cell    Orange: lowest cell", "الأزرق: أعلى خلية    البرتقالي: أوطأ خلية"), 11f, Color.LTGRAY).apply { setPadding(0, dp(8), 0, 0) })
             }, gap())
             val health = listOf("x_health" to s("Health", "الصحة"), "x_cycles" to s("Cycles", "الدورات"), "x_power" to s("Power", "القدرة"))
             val heat = listOf("btemp" to s("Battery", "البطارية"), "x_t1" to s("Sensor 1", "حساس 1"), "x_t2" to s("Sensor 2", "حساس 2"), "x_mos" to "MOSFET")
@@ -223,6 +225,14 @@ class DetailsView(context: Context) : LinearLayout(context) {
             }
         }
     }
+}
+
+private fun heatColor(kind: String, value: String): Int {
+    val t = value.substringBefore(' ').toDoubleOrNull() ?: return Color.WHITE
+    val (warm, hot) = when (kind) { "x_mos" -> 60.0 to 70.0; "temp" -> 40.0 to 50.0; else -> 40.0 to 45.0 }
+    val cold = if (kind == "x_mos" || kind == "temp") 0.0 else 5.0
+    return if (t >= hot) Color.rgb(251, 113, 133) else if (t >= warm) Color.rgb(245, 158, 11)
+        else if (t < cold) Color.rgb(56, 189, 248) else Color.rgb(92, 242, 184)
 }
 
 // The battery pack in 3D: one block per cell, coloured by how its voltage compares.
@@ -371,7 +381,7 @@ private class Scene3D(context: Context, private val board: Boolean, private val 
         tiles.forEachIndexed { i, (name, value) ->
             val x = 12f + (if (Tr.arabic) 2 - i else i) * 113f
             card(x, 222f, 108f, 52f, Color.rgb(9, 13, 20))
-            text(value, x + 54f, 245f, if (value.length > 12) 10f else 15f)
+            text(value, x + 54f, 245f, if (value.length > 12) 10f else 15f, if (name == "MOSFET") heatColor("x_mos", value) else Color.WHITE)
             text(name, x + 54f, 263f, 11f, grey)
         }
     }

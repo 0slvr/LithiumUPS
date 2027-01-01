@@ -216,6 +216,7 @@ object Tr {
         "UPS purchase date (yyyy-mm-dd)" to "تاريخ شراء الـUPS (yyyy-mm-dd)",
         "High cell voltage difference" to "فرق فولتية الخلايا عالٍ",
         "The UPS rejected the change:" to "رفض الجهاز التغيير:",
+        "The UPS rejected the change" to "رفض الجهاز التغيير",
         "Shut down on UPS low battery" to "الإطفاء عند ضعف بطارية الـUPS",
         "Time to replace the battery" to "حان وقت تبديل البطارية",
         "Battery Bluetooth (backup)" to "بلوتوث البطارية (احتياطي)",

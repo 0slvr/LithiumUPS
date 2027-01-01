@@ -889,7 +889,7 @@ partial class MainForm : Form
             var c = q.GetValueOrDefault("c") ?? "";
             if (!SettingAllowed(c)) return "{\"result\":\"Invalid value\"}";
             var reply = Ups.Query(c);
-            return JsonSerializer.Serialize(new { result = reply.Contains("ACK") ? "done" : "rejected: " + reply });
+            return JsonSerializer.Serialize(new { result = reply.Contains("ACK") ? "done" : "The UPS rejected the change" });
         }
         // QFLAG reply: "(E<enabled>D<disabled>".
         var flags = Ups.Query("QFLAG");

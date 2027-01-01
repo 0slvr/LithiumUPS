@@ -1,5 +1,21 @@
 # Changelog
 
+## v92 (not built or tested)
+- Phone Home: tapping a part or card lists all its readings; Temperature has its own list; Back no longer covers the top line.
+
+## v91 (not built or tested)
+- Phone Home: Bypass/ECO is purple instead of the warning amber; no extra "Battery" line under Remaining.
+
+## v90 (not built or tested)
+- Phone: temperature colours follow the reading. Battery: blue below 5, green, amber from 40, red from 45 °C. MOSFET: amber 60, red 70. UPS: amber 40, red 50.
+
+## v89 (not built or tested)
+- Phone: cell colours on Home and Details follow the "Cell difference limit" slider (default 100 mV).
+
+## v88 (not built or tested)
+- Removed "Restore defaults" (phone and PC): the UPS refuses it outside Standby.
+- Phone: a refused UPS change shows a clear message.
+
 ## v87 (not built or tested)
 - Phone UI fixes: readings fit the drawing, "Remaining" label, softer zoom edges, no repeated status or connected message, equal cells shown green, matching headings and tabs, full-width Sign out.
 

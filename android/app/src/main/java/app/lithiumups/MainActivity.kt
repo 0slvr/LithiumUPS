@@ -557,9 +557,6 @@ class MainActivity : Activity() {
                                 }.show()
                         }
                     }
-                    item("PF", "Restore defaults") {
-                        change(Tr.t("Restore defaults"), "Restores all options and limits. Works only in Standby mode.", "PF")
-                    }
                 }
             }
         }
@@ -902,6 +899,7 @@ class MainActivity : Activity() {
                         shown["low"] = flag(low)
                         shown["bt"] = flag(b != null)
                         shown["lineText"] = data?.optString("line", "")?.let { Tr.t(it) } ?: ""
+                        shown["diffLimit"] = prefs.getInt("diffLimit", 100).toString()
                         shown["still"] = if (prefs.getBoolean("still", false)) "1" else "0"
                         web.evaluateJavascript("window.render&&render(${JSONObject(shown as Map<*, *>)})", null)
                         btChip.text = if (b != null) { if (Tr.arabic) "البلوتوث متصل" else "Bluetooth connected" }

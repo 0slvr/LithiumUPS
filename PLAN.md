@@ -38,6 +38,11 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v92 (not built or tested): fuller Home details. Test: every part and card, live update, both languages.
+- v91 (not built or tested): purple Bypass on Home. Test: ECO on and off, time estimate while charging.
+- v90 (not built or tested): temperature colours on Home and Details (phone only; PC not changed).
+- v89 (not built or tested): one cell difference limit for colours and alerts. Test: move the slider, check Home and Details.
+- v88 (not built or tested): Restore defaults removed. Test: Settings ends at Battery setup on both apps.
 - v87 (not built or tested): phone UI fixes from owner screenshots. Test: Home zoom, Details tabs, Settings, Arabic.
 - v86 (not built or tested): Home drawing taken from owner design v5. Settings partly matched (UPS tiles open directly; check they load and that there is no flicker). Details unchanged. Test: both sliders change the alerts, stop-animation switch, cell rows on Details. Test: readings on parts, taps, more than 8 cells, no BMS, no UPS.
 - v85 (not built or tested): Details and Settings restyled too (check both). Home redrawn as assets/home.html in a WebView, darker colours. Test: every tap, BT pill, no BMS, no UPS, both languages, mains cut.
@@ -153,3 +158,8 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2027-01-01 | v78: fixed Android compile error in DetailsView.kt from v74 (not built) | build |
 - v86: Home drawing and banner tag from design v5.
 - v87: phone UI consistency fixes.
+- v88: removed Restore defaults (owner request).
+- v89: cell colours follow the difference slider.
+- v90: temperature colours by reading (phone).
+- v91: Bypass colour, Remaining label.
+- v92: more readings on tap.

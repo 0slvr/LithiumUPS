@@ -122,9 +122,6 @@ class SettingsForm : Form
             Battery("Parallel groups", groups, 99, n => "BATGN" + n.ToString("00"));
         }
 
-        var defaults = new Btn { Text = "Restore defaults", Width = 180, Margin = new Padding(0, 12, 0, 0) };
-        defaults.Click += async (_, _) => await Apply("Defaults", "Restores all options and limits. Works only in Standby mode.", "PF");
-        list.Controls.Add(defaults);
         list.ResumeLayout(true);
         list.Enabled = true;
     }

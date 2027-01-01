@@ -11,6 +11,7 @@ body{background:var(--bg);color:var(--t);font-family:system-ui,sans-serif;displa
 .still .flow{animation:none}.still #cam{transition:none}
 #hero{overflow:hidden}#cam.z{filter:none}#scene{overflow:hidden}
 #hero.zoomed #scene{-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+#hero.zoomed #upsInfo{visibility:hidden}#pop .row{padding:3px 0}#pop .row span:last-child{color:var(--t);font-weight:700}
 #mode,#state.dup,#loadInfo{display:none}
 #banner{display:flex;justify-content:space-between;gap:8px;--c:var(--mint);border:1px solid var(--c);background:color-mix(in srgb,var(--c) 16%,var(--bg));border-radius:99px;padding:8px 13px;font-size:12.5px;font-weight:700}
 .card{background:var(--s);border:1px solid var(--b);border-top-color:var(--bh);border-radius:20px;padding:11px 12px}
@@ -167,10 +168,10 @@ svg{width:100%;display:block;direction:ltr}
 <div class="card tile" id="tT" data-c="temp" style="--c:var(--amber)"><i></i><div><span class="mut" data-l="temp"></span><b class="n" id="temps">—</b></div></div>
 </div>
 <script>
-const $=i=>document.getElementById(i),C={mint:'#5cf2b8',cyan:'#38bdf8',amber:'#f59e0b',coral:'#fb7185',dim:'#5e6d84'};
+const $=i=>document.getElementById(i),C={mint:'#5cf2b8',cyan:'#38bdf8',amber:'#f59e0b',coral:'#fb7185',purple:'#9d8cff',dim:'#5e6d84'};
 const L={ar:{tap:'اضغط على أي قطعة',bat:'البطارية',rem:'المتبقي',v:'الفولتية',a:'التيار',w:'القدرة',freq:'التردد',bal:'توازن الخلايا',drop:'فرق الفولتية BMS / UPS',temp:'الحرارة (خلايا / MOS)',cut:'مقطوع'},
 en:{tap:'Tap any part',bat:'Battery',rem:'Remaining',v:'Voltage',a:'Current',w:'Power',freq:'Frequency',bal:'Cell balance',drop:'BMS / UPS voltage gap',temp:'Temperature (cells / MOS)',cut:'Lost'}};
-let hist=[],last={ar:'1'},focus=null;
+let hist=[],last={ar:'1'},focus=null,topic=null;
 const F={mains:[68,68,1.72],ups:[180,64,1.66],load:[292,68,1.72],cells:[180,152,1.75],cable:[180,118,1.95]};
 const alias={battery:'cells',remaining:'cells',temp:'cells'};
 function zoom(u){
@@ -180,6 +181,12 @@ function zoom(u){
  c.querySelectorAll('.u').forEach(e=>e.classList.toggle('f',e.dataset.c===u));
  $('back').style.display=$('pop').style.display=on?'block':'none';$('hint').style.visibility=on?'hidden':'visible';info();
 }
+const R={mains:[['in','Voltage','الفولتية'],['freq','Frequency','التردد'],['lineText','Source','المصدر'],['state','State','الحالة']],
+ups:[['state','State','الحالة'],['in','Input','الداخل'],['out','Output','الخارج'],['freq','Frequency','التردد'],['load','Load','الحمل'],['temp','Temperature','الحرارة'],['batt','UPS battery','بطارية UPS']],
+load:[['load','Load','الحمل'],['out','Output voltage','فولتية الخرج'],['freq','Frequency','التردد'],['state','State','الحالة']],
+cells:[['soc','Charge','الشحن'],['bvolt','Voltage','الفولتية'],['amp','Current','التيار'],['watt','Power','القدرة'],['brem','Remaining','المتبقي'],['x_capacity','Capacity','السعة'],['bdiff','Cell difference','فرق الخلايا'],['x_avg','Average cell','معدل الخلية'],['x_health','Health','الصحة'],['x_cycles','Cycles','الدورات'],['x_chgstate','Charge stage','مرحلة الشحن'],['x_charge','Charge MOS','مفتاح الشحن'],['x_discharge','Discharge MOS','مفتاح التفريغ'],['x_balaction','Balancing','الموازنة']],
+temp:[['btemp','Battery','البطارية'],['x_t1','Sensor 1','حساس 1'],['x_t2','Sensor 2','حساس 2'],['x_mos','MOSFET','MOSFET'],['temp','UPS','UPS']],
+cable:[['bvolt','BMS voltage','فولتية BMS'],['batt','UPS voltage','فولتية UPS'],['amp','Current','التيار'],['watt','Power','القدرة']]};
 function info(){
  if(!F[focus])return;const d=last,ar=d.ar==='1',v=k=>d[k]||'—',s=(e,a)=>ar?a:e,n=x=>'\u2068'+x+'\u2069';
  const t={mains:[s('Source (mains / generator)','المصدر (الوطني / المولد)'),n(v('in')+' • '+v('freq'))+(d.lineText?' • '+d.lineText:'')],
@@ -187,19 +194,21 @@ function info(){
  load:[s('Load','الحمل'),n(v('load'))],
  cells:[s('LiFePO4 battery','بطارية LiFePO4'),s('Charge','الشحن')+' '+n(v('soc'))+' • '+n(v('brem'))+' • '+s('Cell temperature','حرارة الخلايا')+' '+n(v('btemp'))],
  cable:[s('DC cable (BMS ↔ UPS)','كيبل DC (BMS ↔ UPS)'),'BMS '+n(v('bvolt'))+' • UPS '+n(v('batt'))]}[focus];
- $('pt').textContent=t[0];$('pb').textContent=t[1];$('back').textContent=s('Back','رجوع');
+ $('pt').textContent=topic==='temp'?s('Temperatures','الحرارة'):t[0];$('pb').innerHTML='';
+ R[topic==='temp'?'temp':focus].forEach(([k,en,a])=>{if(!d[k])return;const r=document.createElement('div');r.className='row';[s(en,a),n(d[k])].forEach(x=>{const e=document.createElement('span');e.textContent=x;r.appendChild(e)});$('pb').appendChild(r)});$('back').textContent=s('Back','رجوع');
 }
+function heat(x,warm,hot,cold){const t=parseFloat(x);return isNaN(t)?'':t>=hot?C.coral:t>=warm?C.amber:t<cold?C.cyan:C.mint}
 function render(d){
  last=d;document.body.classList.toggle('still',d.still==='1');
  const ar=d.ar==='1',l=L[ar?'ar':'en'];document.documentElement.dir=ar?'rtl':'ltr';
  document.querySelectorAll('[data-l]').forEach(e=>e.textContent=l[e.dataset.l]);
  const v=k=>d[k]||'—',num=k=>{const n=parseFloat((d[k]||'').replace('≈',''));return isNaN(n)?null:n};
  const ups=d.hasUps==='1',onBat=d.onBattery==='1',fault=d.fault==='1',bypass=d.bypass==='1',low=d.low==='1';
- const main=fault?C.coral:!ups?C.dim:onBat?C.cyan:bypass?C.amber:C.mint;
+ const main=fault?C.coral:!ups?C.dim:onBat?C.cyan:bypass?C.purple:C.mint;
  $('banner').style.setProperty('--c',main);$('banner').innerHTML='';[v('state')+(d.lineText?' • '+d.lineText:''),!ups?'—':fault?(ar?'خطر':'Fault'):onBat?(ar?'بطارية':'Battery'):bypass?'Bypass':(ar?'سليم':'OK')].forEach(x=>{const e=document.createElement('span');e.textContent=x;$('banner').appendChild(e)});
  $('dUps').style.background=main;$('dBt').style.background=d.bt==='1'?C.cyan:C.dim;
  const cells=[];for(let i=1;i<=32;i++){const s=d['x_cell'+i];if(s)cells.push([i,parseFloat(s)])}
- const diff=num('bdiff'),uneven=diff!==null&&diff>=0.1;
+ const diff=num('bdiff'),uneven=diff!==null&&diff>=(+d.diffLimit||100)/1000;
  $('dBms').style.background=cells.length||d.bvolt?(fault||uneven?C.coral:C.mint):C.dim;
  $('upsInfo').textContent='UPS '+v('temp')+' • Out '+v('out');$('loadInfo').textContent=v('load');
  const grid=!ups?C.dim:onBat?C.coral:C.mint;
@@ -215,7 +224,7 @@ function render(d){
  for(let i=0;i<8;i++){const c=cells[i];$('ic-'+i).setAttribute('fill',!c?C.dim:uneven&&c[1]===hi?C.coral:low?C.amber:C.mint)}
  set('isoSocTxt',v('soc'));set('isoPackV',v('bvolt'));
  $('bmsDot').setAttribute('fill',fault?C.coral:cells.length?C.mint:C.dim);
- const soc=num('soc');$('soc').textContent=v('soc');$('ah').textContent=v('brem');$('eta').textContent=d.eta||'';
+ const soc=num('soc');$('soc').textContent=v('soc');$('ah').textContent=v('brem');$('eta').textContent=/\d/.test(d.eta||'')?d.eta:'';
  $('prog').style.width=(soc||0)+'%';$('prog').style.background=low?C.coral:onBat?C.amber:C.mint;
  $('pack').textContent=(cells.length?cells.length+'S ':'')+'LiFePO4';
  $('mode').textContent=!ups?'—':onBat?'Battery':bypass?'Bypass':'Online';
@@ -231,7 +240,10 @@ function render(d){
  $('diff').textContent=v('bdiff');$('tC').classList.toggle('bad',uneven);
  const vs=cells.map(c=>c[1]);$('range').textContent=vs.length?Math.min(...vs).toFixed(3)+' – '+hi.toFixed(3)+' V':'';
  const b=num('bvolt'),u=num('batt');set('isoCableTxt',b!==null&&u!==null?'Δ'+Math.abs(b-u).toFixed(2)+'V':'—');$('drop').textContent=b!==null&&u!==null?'Δ '+Math.abs(b-u).toFixed(2)+' V':'—';$('upsv').textContent='UPS '+v('batt');
- $('temps').textContent=v('btemp')+' / '+v('x_mos');info();
+ const hc=heat(d.btemp,40,45,5),hm=heat(d.x_mos,60,70,0);
+ $('temps').innerHTML='';[[v('btemp'),hc],[' / ',''],[v('x_mos'),hm]].forEach(([x,c])=>{const e=document.createElement('span');e.textContent=x;e.style.color=c;$('temps').appendChild(e)});
+ $('tT').style.setProperty('--c',[hc,hm].includes(C.coral)?C.coral:[hc,hm].includes(C.amber)?C.amber:[hc,hm].includes(C.cyan)?C.cyan:hc||hm||C.dim);
+ $('isoUpsTemp').setAttribute('fill',heat(d.temp,40,50,0)||'#8c9ab0');info();
  const mos=num('x_mos'),cut=num('s_mot');$('tT').classList.toggle('bad',mos!==null&&cut!==null&&mos>=cut);
 }
 document.addEventListener('click',e=>{
@@ -239,7 +251,7 @@ document.addEventListener('click',e=>{
  if(e.target.id==='back')return zoom(null);
  if(!t){if(e.target.closest('#scene'))zoom(null);return}
  if(t.dataset.c==='bt'){if(window.app)app.tap('bt');return}
- zoom(alias[t.dataset.c]||t.dataset.c);
+ topic=t.dataset.c;zoom(alias[t.dataset.c]||t.dataset.c);
 });
 render({ar:'1'});
 </script></body></html>
