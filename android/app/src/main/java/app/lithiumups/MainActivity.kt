@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         val settings = column().apply { visibility = View.GONE }
         fun section(title: String): LinearLayout {
             val box = column().apply { background = shape(panel); setPadding(dp(16), dp(12), dp(16), dp(16)) }
-            box.addView(label(16f, Color.rgb(125, 255, 195)).apply { text = Tr.t(title); gravity = Gravity.START }, LinearLayout.LayoutParams(-1, -2))
+            box.addView(label(15f, Color.rgb(125, 255, 195)).apply { text = Tr.t(title); gravity = Gravity.START; typeface = android.graphics.Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(-1, -2))
             settings.addView(box, gap())
             return box
         }
@@ -236,13 +236,22 @@ class MainActivity : Activity() {
                 }
             })
         }
+        languages.orientation = android.widget.RadioGroup.HORIZONTAL
+        for (i in 0 until languages.childCount) (languages.getChildAt(i) as android.widget.RadioButton).apply {
+            val on = Tr.arabic == (i == 1)
+            buttonDrawable = null; gravity = Gravity.CENTER
+            interactive(this, if (on) Color.rgb(125, 255, 195) else Color.rgb(15, 21, 36))
+            setTextColor(if (on) Color.rgb(6, 43, 27) else Color.WHITE)
+            layoutParams = android.widget.RadioGroup.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }
+        }
         btBox.addView(languages, gap())
         val cloudBox = section("Remote access")
         val account = label(14f, Color.WHITE)
         fun showAccount() {
             val signed = !prefs.getString("uid", "").isNullOrEmpty()
             val name = prefs.getString("email", "") ?: ""
-            account.text = Tr.t(if (signed) "Signed in" else "Not signed in") + (if (signed && name.isNotEmpty()) "\n$name" else "")
+            account.text = if (signed && name.isNotEmpty()) name else Tr.t(if (signed) "Signed in" else "Not signed in")
+            account.gravity = Gravity.START
             // Only what applies to the current state is shown.
             for (i in 0 until cloudBox.childCount) {
                 val v = cloudBox.getChildAt(i)
@@ -276,7 +285,9 @@ class MainActivity : Activity() {
                     override fun onError(e: GetCredentialException) { toast("Google sign-in failed") }
                 })
         }
-        button(cloudBox, "Sign out", Color.rgb(42, 52, 74)) { Cloud.signOut(this); showAccount(); toast("Done") }.tag = "out"
+        button(cloudBox, "Sign out", Color.rgb(42, 52, 74), LinearLayout.LayoutParams(-2, dp(44)).apply { gravity = Gravity.END }) {
+            Cloud.signOut(this); showAccount(); toast("Done")
+        }.apply { tag = "out"; textSize = 13f; minHeight = 0; minimumHeight = 0 }
         showAccount()
         val controlBox = section("UPS control")
 
@@ -443,10 +454,20 @@ class MainActivity : Activity() {
                 if (options == null) toast(reply.optString("result"))
                 else {
                     // Update the buttons in place so the list never jumps.
+                    // Name on the left of the line, state coloured after it.
+                    fun styled(value: String) = android.text.SpannableString(value).apply {
+                        val at = value.lastIndexOf(": ")
+                        if (at >= 0) setSpan(android.text.style.ForegroundColorSpan(
+                            if (value.substring(at + 2) == Tr.t("Off")) Color.rgb(152, 163, 184) else Color.rgb(125, 255, 195)),
+                            at + 2, value.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
                     fun item(id: String, text: String, action: () -> Unit) {
                         val old = optionsBox.findViewWithTag<Button>(id)
-                        if (old == null) button(optionsBox, text, Color.rgb(42, 52, 74), action = action).tag = id
-                        else { old.text = Tr.t(text); old.setOnClickListener { action() } }
+                        if (old == null) button(optionsBox, text, Color.rgb(15, 21, 36), action = action).apply {
+                            tag = id; this.text = styled(Tr.t(text)); gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                            stateListAnimator = null; setPadding(dp(14), 0, dp(14), 0)
+                        }
+                        else { old.text = styled(Tr.t(text)); old.setOnClickListener { action() } }
                     }
                     fun change(title: String, warning: String, command: String) {
                         AlertDialog.Builder(this).setTitle(title)
@@ -635,7 +656,8 @@ class MainActivity : Activity() {
             "i_lcdoff" to "Buzzer release value",
             "i_period" to "Data store period",
             "#Cells" to "Cells") + (1..32).map { "x_cell$it" to "Cell $it" }
-        val detailsBox = section("All details")
+        val detailsBox = section("Details")
+        (detailsBox.getChildAt(0) as TextView).apply { textSize = 26f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD }
         detailsBox.background = null; detailsBox.setPadding(0, 0, 0, 0) // its cards sit on the page
         val detailsView = DetailsView(this)
         detailsBox.addView(detailsView, gap())
@@ -668,9 +690,7 @@ class MainActivity : Activity() {
             controlBox.visibility = if (show) View.VISIBLE else View.GONE
             if (show) loadOptions()
         }
-        settings.removeView(controlBox)
         controlBox.visibility = View.GONE
-        btBox.addView(controlBox, gap())
         // Alerts start by themselves the first time; "Stop monitoring" is remembered.
         if (!prefs.contains("monitor")) startMonitoring()
 
@@ -679,7 +699,9 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(4), dp(16), dp(24))
             boxes.forEach { settings.removeView(it); addView(it, gap()) }
         }
-        val pages = listOf(ui, page(detailsBox), page(cloudBox, btBox))
+        val heading = label(26f, Color.WHITE).apply { text = Tr.t("Settings"); gravity = Gravity.START; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        (btBox.getChildAt(0) as TextView).text = if (Tr.arabic) "عام" else "General"
+        val pages = listOf(ui, page(detailsBox), page(heading, cloudBox, btBox, controlBox))
         val tabs = row()
         val tabButtons = mutableListOf<Button>()
         var current = 0

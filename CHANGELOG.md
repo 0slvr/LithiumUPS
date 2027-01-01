@@ -1,5 +1,8 @@
 # Changelog
 
+## v82 (not built or tested)
+- Phone Details: 3 tabs (UPS, Battery, BMS), titled cards and one row style everywhere; UPS hero card.
+
 ## v81 (not built or tested)
 - Phone Details: tabs on top, 3D battery pack, cell voltages and grouped cards.
 

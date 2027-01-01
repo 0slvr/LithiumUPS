@@ -20,6 +20,8 @@ class DetailsView(context: Context) : LinearLayout(context) {
     private var items: List<Pair<String, String>> = listOf()
     private var all: Map<String, String> = mapOf()
     private val teal = Color.rgb(125, 255, 195)
+    private val muted = Color.rgb(152, 163, 184)
+    private val tile = Color.rgb(15, 21, 36)
     private var tab = ""
     private var cell: String? = null
     private var marked: String? = null
@@ -45,6 +47,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
         orientation = VERTICAL; background = back(color); setPadding(dp(12), dp(10), dp(12), dp(10))
     }
     private fun gap() = LayoutParams(-1, -2).apply { topMargin = dp(8) }
+    private fun bold(v: TextView) = v.apply { typeface = android.graphics.Typeface.DEFAULT_BOLD }
 
     fun show(list: List<Pair<String, String>>, values: Map<String, String>) {
         if (childCount > 0 && list == items && values == all) return
@@ -85,7 +88,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
         val found = issues()
         val color = if (found.any { it.bad }) red else if (found.isNotEmpty()) amber else green
         addView(box(tint(color)).apply {
-            addView(text(if (found.isEmpty()) s("✓ No problems found", "✓ ماكو مشاكل") else s("Needs attention: ${found.size}", "تحتاج انتباه: ${found.size}"), 18f, color))
+            addView(text(if (found.isEmpty()) s("✓ No problems found", "✓ ماكو مشاكل") else s("Needs attention: ${found.size}", "تحتاج انتباه: ${found.size}"), if (found.isEmpty()) 14f else 16f, color))
             for (issue in found) {
             addView(text("● " + issue.text, 14f, if (issue.bad) red else amber).apply {
                 setPadding(0, dp(8), 0, 0)
@@ -103,8 +106,8 @@ class DetailsView(context: Context) : LinearLayout(context) {
                 }
             })
             }
-            if (ignored().isNotEmpty()) addView(text(s("Show ignored warnings", "إظهار التنبيهات المتجاهلة"), 13f, Color.LTGRAY).apply {
-                setPadding(0, dp(10), 0, dp(4))
+            if (ignored().isNotEmpty()) addView(text(s("Show ignored warnings", "إظهار التنبيهات المتجاهلة"), 12f, muted).apply {
+                setPadding(0, dp(6), 0, 0)
                 setOnClickListener { prefs.edit().remove("ignored").apply(); draw() }
             })
         }, gap())
@@ -118,14 +121,18 @@ class DetailsView(context: Context) : LinearLayout(context) {
         }
         if (groups.isEmpty()) return
         if (tab == "#Cells" || tab.isEmpty()) tab = "#Battery"
-        if (tab !in groups) tab = groups.keys.first()
+        val bms = listOf("#BMS settings", "#Live status", "#BMS information")
+        fun home(g: String) = if (g == "#Cells") "#Battery" else if (g in bms) "#BMS settings" else g
+        val tabs = groups.keys.map { home(it) }.distinct()
+        tab = home(tab)
+        if (tab !in tabs) tab = tabs.first()
         addView(LinearLayout(context).apply {
             background = back(card); setPadding(dp(4), dp(4), dp(4), dp(4))
-            for (id in groups.keys) {
-                val count = found.count { it.group == id || (id == "#Battery" && it.group == "#Cells") }
+            for (id in tabs) {
+                val count = found.count { home(it.group) == id }
                 val name = if (id == "#BMS settings") "BMS" else Tr.t(titles[id] ?: "")
                 addView(text(name + (if (count > 0) "  ⚠ $count" else ""), 14f, if (id == tab) Color.rgb(6, 43, 27) else Color.WHITE).apply {
-                    background = back(if (id == tab) teal else card); gravity = Gravity.CENTER; minHeight = dp(44); isFocusable = true
+                    background = back(if (id == tab) teal else card); gravity = Gravity.CENTER; minHeight = dp(44); isFocusable = true; maxLines = 1; bold(this)
                     setOnClickListener { tab = id; marked = null; draw() }
                 }, LayoutParams(0, -2, 1f))
             }
@@ -133,18 +140,20 @@ class DetailsView(context: Context) : LinearLayout(context) {
 
         fun value(key: String) = all[key]?.let { Tr.t(it) } ?: "—"
         fun rowsCard(title: String?, rows: List<Pair<String, String>>) = box(card).apply {
-            if (title != null) addView(text(title, 14f, teal))
+            setPadding(dp(16), dp(12), dp(16), dp(10))
+            if (title != null) addView(bold(text(title, 15f, teal)).apply { setPadding(0, 0, 0, dp(4)) })
             for ((key, name) in rows) {
                 val issue = found.firstOrNull { it.key == key }
                 addView(LinearLayout(context).apply {
                     setPadding(0, dp(8), 0, dp(8))
                     if (issue != null || key == marked) background = back(tint(if (issue?.bad == true) red else amber))
-                    addView(text(name, 12f, Color.LTGRAY), LayoutParams(0, -2, 1f))
-                    addView(text(value(key), 13f).apply { gravity = Gravity.END })
+                    addView(text(name, 13f, muted), LayoutParams(0, -2, 1f))
+                    addView(bold(text(value(key), 14f)).apply { gravity = Gravity.END })
                 })
             }
         }
-        var rest: List<Pair<String, String>> = groups[tab]!!.map { it.first to Tr.t(it.second) }
+        fun rows(g: String) = groups[g].orEmpty().map { it.first to Tr.t(it.second) }
+        var rest = rows(tab)
         if (tab == "#Battery") {
             val cells = (1..32).mapNotNull { i -> num("x_cell$i")?.let { i to it } }
             val high = cells.maxOfOrNull { it.second }
@@ -156,14 +165,17 @@ class DetailsView(context: Context) : LinearLayout(context) {
             addView(PackView(context, value("bsoc"), value("brem") + " / " + value("x_capacity"), value("bvolt"), value("bcur") + flow,
                 cells.map { it.first to shade(it.second) }), gap())
             if (cells.isNotEmpty()) addView(box(card).apply {
-                addView(text(s("Cell voltage", "فولتية الخلايا") + "   ·   " + s("difference ", "الفرق ") + value("bdiff"), 13f, teal))
+                addView(LinearLayout(context).apply {
+                    addView(bold(text(s("Cell voltage", "فولتية الخلايا"), 15f)), LayoutParams(0, -2, 1f))
+                    addView(text(s("Difference ", "الفرق ") + value("bdiff"), 13f, teal))
+                })
                 for (four in cells.chunked(4)) addView(LinearLayout(context).apply {
                     for ((i, v) in four) {
                         val c = shade(v)
-                        addView(box(Color.rgb(15, 21, 36)).apply {
+                        addView(box(tile).apply {
                             setPadding(dp(2), dp(4), dp(2), dp(4))
                             addView(text("$i", 10f, Color.LTGRAY).apply { gravity = Gravity.CENTER })
-                            addView(text("%.3f".format(java.util.Locale.US, v), 15f, if (c == Color.rgb(63, 207, 142)) Color.WHITE else c).apply { gravity = Gravity.CENTER })
+                            addView(bold(text("%.3f".format(java.util.Locale.US, v), 15f, if (c == Color.rgb(63, 207, 142)) Color.WHITE else c)).apply { gravity = Gravity.CENTER })
                         }, LayoutParams(0, -2, 1f).apply { setMargins(dp(2), dp(4), dp(2), 0) })
                     }
                     repeat(4 - four.size) { addView(View(context), LayoutParams(0, 0, 1f)) }
@@ -179,7 +191,33 @@ class DetailsView(context: Context) : LinearLayout(context) {
             val shown = setOf("bsoc", "bvolt", "bcur", "brem", "x_capacity", "bdiff") + health.map { it.first } + heat.map { it.first }
             rest = rest.filter { it.first !in shown }
         }
-        if (rest.isNotEmpty()) addView(rowsCard(null, rest), gap())
+        fun section(title: String, list: List<Pair<String, String>>) { if (list.isNotEmpty()) addView(rowsCard(title, list), gap()) }
+        when (tab) {
+            "#Battery" -> section(s("More details", "تفاصيل أكثر"), rest)
+            "#UPS" -> {
+                // 3D scene in the same style as Home.
+                addView(Scene3D(context, false, value("status"), (num("in") ?: 0.0) > 50,
+                    listOf(s("Input", "الداخل") to value("in"), s("Output", "الخارج") to value("out"), s("Load", "الحمل") to value("load"))), gap())
+                section(s("Readings", "القراءات"), rest.filter { it.first !in setOf("status", "in", "out", "load") })
+            }
+            else -> {
+                addView(Scene3D(context, true, value("i_model"), all["x_alarms"] == "None",
+                    listOf(s("Alarms", "الإنذارات") to value("x_alarms"), s("Balancing", "الموازنة") to value("x_balaction"), "MOSFET" to value("x_mos"))), gap())
+                section(Tr.t("Live status"), rows("#Live status"))
+                // Settings split by subject so the long list is easy to scan.
+                val heatKeys = setOf("s_cot", "s_cotr", "s_dot", "s_dotr", "s_cut", "s_cutr", "s_mot", "s_motr", "s_dutp", "s_dutpr", "s_heat", "s_heaton", "s_heatoff", "s_notemp")
+                val ampKeys = setOf("s_chg", "s_dis", "s_chgdelay", "s_chgrec", "s_disdelay", "s_disrec", "s_scprec", "s_scpdelay")
+                val voltKeys = setOf("s_uvp", "s_uvpr", "s_ovp", "s_ovpr", "s_off", "s_soc100", "s_soc0", "s_rcv", "s_rfv", "s_sleepv")
+                val balanceKeys = setOf("s_baltrig", "s_bal", "s_start", "s_swbal")
+                val settings = rows("#BMS settings")
+                section(s("Voltage limits", "حدود الفولتية"), settings.filter { it.first in voltKeys })
+                section(s("Current protection", "حماية التيار"), settings.filter { it.first in ampKeys })
+                section(s("Temperature limits", "حدود الحرارة"), settings.filter { it.first in heatKeys })
+                section(s("Balancing", "الموازنة"), settings.filter { it.first in balanceKeys })
+                section(s("Other settings", "إعدادات أخرى"), settings.filter { it.first !in voltKeys + ampKeys + heatKeys + balanceKeys })
+                section(Tr.t("BMS information"), rows("#BMS information"))
+            }
+        }
     }
 }
 
@@ -233,6 +271,82 @@ private class PackView(context: Context, private val charge: String, private val
             val x = 9f + i * step + depth / 2 + w / 2
             val y = 126f - rise / 2
             canvas.drawLine(x, y, x + step, y, paint)
+        }
+    }
+}
+
+// Isometric blocks: the UPS tower with its readings, or the BMS board.
+private class Scene3D(context: Context, private val board: Boolean, private val title: String, private val ok: Boolean,
+    private val tiles: List<Pair<String, String>>) : View(context) {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    override fun onMeasure(w: Int, h: Int) {
+        val width = MeasureSpec.getSize(w)
+        setMeasuredDimension(width, width * (if (board) 286 else 206) / 358)
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        canvas.scale(width / 358f, width / 358f)
+        val mint = Color.rgb(125, 255, 195); val grey = Color.rgb(154, 166, 188)
+        fun fill(color: Int) { paint.style = android.graphics.Paint.Style.FILL; paint.color = color }
+        fun card(x: Float, y: Float, w: Float, h: Float, color: Int) { fill(color); canvas.drawRoundRect(x, y, x + w, y + h, 18f, 18f, paint) }
+        fun text(t: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE) {
+            fill(color); paint.textSize = size; paint.textAlign = android.graphics.Paint.Align.CENTER; canvas.drawText(t, x, y, paint)
+        }
+        fun poly(color: Int, vararg p: Float) {
+            fill(color)
+            val path = android.graphics.Path(); path.moveTo(p[0], p[1])
+            for (i in 2 until p.size step 2) path.lineTo(p[i], p[i + 1])
+            path.close(); canvas.drawPath(path, paint)
+        }
+        fun cube(x: Float, y: Float, a: Float, h: Float, top: Int, l: Int, r: Int) {
+            val q = a / 2
+            poly(l, x - a, y, x, y + q, x, y + q + h, x - a, y + h)
+            poly(r, x, y + q, x + a, y, x + a, y + h, x, y + q + h)
+            poly(top, x, y - q, x + a, y, x, y + q, x - a, y)
+        }
+        val top = Color.rgb(74, 90, 124); val left = Color.rgb(51, 65, 95); val right = Color.rgb(37, 48, 74)
+        card(0f, 0f, 358f, if (board) 286f else 206f, Color.rgb(20, 27, 43))
+        if (!board) {
+            // One UPS tower beside its readings, so it does not repeat the Home scene.
+            poly(Color.rgb(27, 36, 56), 92f, 138f, 164f, 170f, 92f, 202f, 20f, 170f)
+            cube(92f, 52f, 46f, 100f, top, left, right)
+            poly(if (ok) mint else Color.rgb(255, 184, 107), 56f, 72f, 82f, 85f, 82f, 111f, 56f, 98f)
+            for (i in 0..3) poly(Color.rgb(20, 27, 43), 102f, 128f + i * 9f, 128f, 115f + i * 9f, 128f, 118f + i * 9f, 102f, 131f + i * 9f)
+            val rtl = Tr.arabic
+            fun side(t: String, atStart: Boolean, y: Float, size: Float, color: Int) {
+                fill(color); paint.textSize = size
+                val onLeft = atStart != rtl
+                paint.textAlign = if (onLeft) android.graphics.Paint.Align.LEFT else android.graphics.Paint.Align.RIGHT
+                canvas.drawText(t, if (onLeft) 178f else 342f, y, paint)
+            }
+            side(title, true, 40f, 22f, Color.WHITE)
+            tiles.forEachIndexed { i, (name, value) ->
+                val y = 78f + i * 36f
+                side(name, true, y, 13f, grey); side(value, false, y, 16f, Color.WHITE)
+            }
+            card(178f, 166f, 164f, 8f, Color.rgb(42, 52, 74))
+            val load = tiles.lastOrNull()?.second?.substringBefore(' ')?.toFloatOrNull()?.coerceIn(0f, 100f) ?: 0f
+            if (load > 0f) {
+                val w = maxOf(8f, 1.64f * load)
+                card(if (rtl) 342f - w else 178f, 166f, w, 8f, mint)
+            }
+            return
+        }
+        text(title, 179f, 30f, 18f)
+        poly(Color.rgb(27, 36, 56), 179f, 66f, 339f, 140f, 179f, 214f, 19f, 140f)
+        cube(179f, 122f, 112f, 14f, Color.rgb(41, 165, 110), Color.rgb(28, 112, 78), Color.rgb(22, 90, 62))
+        cube(179f, 104f, 42f, 20f, top, left, right)
+        text("BMS", 179f, 109f, 13f, if (ok) mint else Color.rgb(240, 90, 90))
+        for (i in 0..3) {
+            cube(104f + i * 17f, 124f + i * 8.5f, 7f, 8f, Color.rgb(255, 211, 160), Color.rgb(224, 145, 90), Color.rgb(170, 105, 60))
+            cube(203f + i * 17f, 149.5f - i * 8.5f, 7f, 8f, Color.rgb(165, 190, 255), Color.rgb(100, 130, 220), Color.rgb(75, 100, 180))
+        }
+        tiles.forEachIndexed { i, (name, value) ->
+            val x = 12f + (if (Tr.arabic) 2 - i else i) * 113f
+            card(x, 222f, 108f, 52f, Color.rgb(15, 21, 36))
+            text(value, x + 54f, 245f, if (value.length > 12) 10f else 15f)
+            text(name, x + 54f, 263f, 11f, grey)
         }
     }
 }
