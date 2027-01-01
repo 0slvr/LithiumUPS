@@ -61,7 +61,7 @@ jobs:
       - run: echo "$KS" | base64 -d > "$RUNNER_TEMP/lithiumups.jks"
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}
-      - run: gradle -p android assembleDebug && cp android/app/build/outputs/apk/debug/app-debug.apk LithiumUPS.apk
+      - run: gradle -p android assembleRelease && cp android/app/build/outputs/apk/release/app-release.apk LithiumUPS.apk
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/lithiumups.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -73,6 +73,6 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: files, merge-multiple: true }
-      - run: gh release create "v0.1.${{ github.run_number }}" files/* --repo "$GITHUB_REPOSITORY" --target "${{ needs.unpack.outputs.sha }}" --title "LithiumUPS v0.1.${{ github.run_number }}" --notes "Automatic build"
+      - run: gh release create "v0.1.${{ github.run_number }}" files/* --prerelease --repo "$GITHUB_REPOSITORY" --target "${{ needs.unpack.outputs.sha }}" --title "LithiumUPS v0.1.${{ github.run_number }}" --notes "Automatic build"
         env:
           GH_TOKEN: ${{ github.token }}
