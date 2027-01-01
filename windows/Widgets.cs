@@ -160,7 +160,6 @@ class Page : FlowLayoutPanel
     }
 
     // Every heading and what follows it sits on one card, on every page.
-    protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); Invalidate(); }
     protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(); }
     protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); }
 
@@ -216,10 +215,12 @@ class Page : FlowLayoutPanel
     }
 
     // Keeps space under the last item: scrolling otherwise ignores the bottom padding.
+    // Also invalidates so section cards repaint after layout changes.
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
         var last = Controls.Cast<Control>().LastOrDefault(c => c.Visible);
         if (last != null) AutoScrollMinSize = new Size(0, last.Bottom - AutoScrollPosition.Y + 32);
+        Invalidate();
     }
 }

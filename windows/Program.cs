@@ -829,7 +829,7 @@ partial class MainForm : Form
     }
 
     // "/" returns readings; "/cmd?c=T&pin=123456" sends an allowed command.
-    string Handle(string request)
+    string HandleRequest(string request)
     {
         var parts = request.Split(' ');
         if (parts.Length > 1 && parts[1].StartsWith("/bms?")) return ReceiveBms(parts[1][5..]);
@@ -930,7 +930,7 @@ partial class MainForm : Form
                     stream.ReadTimeout = stream.WriteTimeout = 2000;
                     var request = new byte[2048];
                     int n = stream.Read(request);
-                    var body = Encoding.UTF8.GetBytes(Handle(Encoding.ASCII.GetString(request, 0, n)));
+                    var body = Encoding.UTF8.GetBytes(HandleRequest(Encoding.ASCII.GetString(request, 0, n)));
                     stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
                     stream.Write(body);
                 }
