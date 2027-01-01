@@ -143,3 +143,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2027-01-01 | v75: account merged into Settings (not built or tested) | build and test |
 | 2027-01-01 | v76: PC arranged like the phone (not built or tested) | build and test |
 | 2027-01-01 | v77: charging speed on Home (not built or tested) | build and test |
+| 2027-01-01 | v78: fixed Android compile error in DetailsView.kt from v74 (not built) | build |

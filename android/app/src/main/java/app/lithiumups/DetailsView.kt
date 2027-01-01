@@ -86,7 +86,8 @@ class DetailsView(context: Context) : LinearLayout(context) {
         val color = if (found.any { it.bad }) red else if (found.isNotEmpty()) amber else green
         addView(box(tint(color)).apply {
             addView(text(if (found.isEmpty()) s("✓ No problems found", "✓ ماكو مشاكل") else s("Needs attention: ${found.size}", "تحتاج انتباه: ${found.size}"), 18f, color))
-            for (issue in found) addView(text("● " + issue.text, 14f, if (issue.bad) red else amber).apply {
+            for (issue in found) {
+            addView(text("● " + issue.text, 14f, if (issue.bad) red else amber).apply {
                 setPadding(0, dp(8), 0, 0)
                 setOnClickListener { tab = issue.group; marked = issue.key; draw() }
             })
@@ -101,6 +102,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
                         }.show()
                 }
             })
+            }
             if (ignored().isNotEmpty()) addView(text(s("Show ignored warnings", "إظهار التنبيهات المتجاهلة"), 13f, Color.LTGRAY).apply {
                 setPadding(0, dp(10), 0, dp(4))
                 setOnClickListener { prefs.edit().remove("ignored").apply(); draw() }
