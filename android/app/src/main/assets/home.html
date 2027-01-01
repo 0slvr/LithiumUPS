@@ -29,22 +29,31 @@ svg{width:100%;display:block;direction:ltr}
 .tile b{font-size:16.5px;display:block;margin:3px 0}
 .tile small{font-size:10px;color:var(--dim)}
 .tile.bad{--c:var(--coral)!important;border-color:var(--coral)}
+#hero{position:relative}
+#cam{transform-origin:0 0;transition:transform .4s cubic-bezier(.22,1,.36,1)}
+#cam .u{transition:opacity .25s}
+#cam.z .u{opacity:.38}#cam.z .u.f{opacity:1}
+#back{position:absolute;top:8px;right:10px;display:none;font:700 12px system-ui;color:var(--mint);background:#121924;border:1px solid var(--mint);border-radius:99px;padding:5px 14px;z-index:3}
+#pop{display:none;margin:4px 0 12px;background:var(--d);border:1px solid var(--bh);border-radius:14px;padding:9px 11px;font-size:11.5px;color:var(--m);line-height:1.5}
+#pop b{display:block;color:var(--t)}
 </style></head><body>
 <div class="row"><b class="n" style="font-size:14px">Power Falcon • JK BMS</b><span>
 <span class="pill">UPS <span class="dot" id="dUps"></span></span> <span class="pill">BMS <span class="dot" id="dBms"></span></span> <span class="pill u" data-c="bt">BT <span class="dot" id="dBt"></span></span></span></div>
 <div id="banner">—</div>
-<div class="card">
-<div class="row mut"><span data-l="tap"></span><span class="n" id="upsInfo"></span><span class="n" id="loadInfo"></span></div>
-<svg viewBox="0 0 360 205">
+<div class="card" id="hero"><button id="back"></button>
+<div class="row mut"><span data-l="tap" id="hint"></span><span class="n" id="upsInfo"></span><span class="n" id="loadInfo"></span></div>
+<svg viewBox="0 0 360 205" id="scene">
+<g id="cam">
 <polygon points="180,192 346,110 346,117 180,199 14,117 14,110" fill="#080b11"/><polygon points="180,26 346,110 180,192 14,110" fill="#0c121c" stroke="#1c2533"/>
 <path d="M97 68L263 151M263 68L97 151M138 47L304 130M56 89L222 171M222 47L56 130" stroke="#152030" stroke-width=".8"/>
 <path id="fGrid" class="flow off" d="M88 80L154 74"/><path id="fLoad" class="flow off" d="M206 74L272 80"/>
-<line id="cable" x1="180" y1="100" x2="180" y2="132" stroke="#1f2a3c" stroke-width="7" stroke-linecap="round"/><path id="fDc" class="flow off" d="M180 132L180 100" stroke="#38bdf8"/>
+<g class="u" data-c="cable"><line x1="180" y1="94" x2="180" y2="140" stroke="#000" stroke-width="24" opacity="0"/><line id="cable" x1="180" y1="100" x2="180" y2="132" stroke="#1f2a3c" stroke-width="7" stroke-linecap="round"/><path id="fDc" class="flow off" d="M180 132L180 100" stroke="#38bdf8"/></g>
 <g class="u" data-c="mains"><polygon points="68,42 91,54 68,66 45,54" fill="#233045" stroke="#334561"/><polygon points="45,54 68,66 68,86 45,74" fill="#151f2e"/><polygon points="68,66 91,54 91,74 68,86" fill="#0e141f"/><polygon points="49,59 64,67 64,78 49,70" fill="#070a10"/><path id="sine" d="M51 66Q53 61 55 66T59 69T62 72" fill="none" stroke-width="1.3"/><line id="led" x1="72" y1="68" x2="72" y2="81" stroke-width="2"/><text id="gridLbl" x="68" y="36" text-anchor="middle" fill="#8c9ab0" font-size="8" font-weight="700"></text></g>
 <g class="u" data-c="ups"><polygon points="180,22 208,36 180,50 152,36" fill="#263348" stroke="#3a4c6a"/><polygon points="152,36 180,50 180,98 152,84" fill="#151e2c" stroke="#243248"/><polygon points="180,50 208,36 208,84 180,98" fill="#0e141f" stroke="#1e293b"/><polygon points="158,44 174,52 174,89 158,81" fill="#070a10" stroke="#26344a"/><polygon id="lcd" points="160.5,50 171.5,55.5 171.5,62 160.5,56.5" fill="#102923"/><circle id="ring" cx="166" cy="74" r="3.8" fill="none" stroke-width="1.5"/><path d="M186 56L202 48M186 64L202 56M186 72L202 64" stroke="#202c3f" stroke-width="1.2"/></g>
 <g class="u" data-c="load"><polygon points="292,56 315,67 292,78 269,67" fill="#212d40" stroke="#31415a"/><polygon points="269,67 292,78 292,88 269,77" fill="#141d2b"/><polygon points="292,78 315,67 315,77 292,88" fill="#0d131d"/><polygon points="274,42 307,31 307,54 274,65" fill="#1a2434" stroke="#334561"/><polygon points="277,44 304,35 304,52 277,61" fill="#0f2436"/></g>
 <g class="u" data-c="cells"><polygon points="180,116 230,141 180,166 130,141" fill="#233045" stroke="#384a68"/><polygon points="130,141 180,166 180,182 130,157" fill="#141d2b" stroke="#243147"/><polygon points="180,166 230,141 230,157 180,182" fill="#0d131d" stroke="#202c3f"/><path d="M188 167L218 152M188 172L218 157" stroke="#2f3f58" stroke-width="1.2"/><circle id="bmsDot" cx="222" cy="150" r="2.4"/><circle cx="180" cy="134" r="3.4" fill="#080c12" stroke="#5cf2b8"/><polygon points="136,144 174,163 174,175 136,156" fill="#060a10"/><g id="cells"></g></g>
-</svg>
+</g></svg>
+<div id="pop"><b id="pt"></b><span id="pb"></span></div>
 <div class="row" style="align-items:flex-end;margin-top:-8px"><div data-c="battery"><div class="big n" id="soc">—</div><div class="mut" data-l="bat"></div></div><div data-c="remaining" style="text-align:left"><b class="n" id="ah">—</b><div class="mut" id="eta"></div></div></div>
 </div>
 <div class="card" data-c="battery"><div class="row"><b style="font-size:14.5px"><span data-l="bat"></span> <span class="n" id="pack">LiFePO4</span></b><span class="pill n" id="mode">—</span></div>
@@ -53,15 +62,33 @@ svg{width:100%;display:block;direction:ltr}
 <div class="grid">
 <div class="card tile" id="tF" data-c="mains" style="--c:var(--mint)"><i></i><div><span class="mut" data-l="freq"></span><b class="n" id="hz">—</b><small id="src"></small><svg viewBox="0 0 100 14" preserveAspectRatio="none" style="height:14px"><polyline id="spark" fill="none" stroke="#5cf2b8" stroke-width="1.6"/></svg></div></div>
 <div class="card tile" id="tC" data-c="cells" style="--c:var(--cyan)"><i></i><div><span class="mut" data-l="bal"></span><b class="n" id="diff">—</b><small class="n" id="range"></small></div></div>
-<div class="card tile" data-c="ups" style="--c:var(--purple)"><i></i><div><span class="mut" data-l="drop"></span><b class="n" id="drop">—</b><small class="n" id="upsv"></small></div></div>
+<div class="card tile" data-c="cable" style="--c:var(--purple)"><i></i><div><span class="mut" data-l="drop"></span><b class="n" id="drop">—</b><small class="n" id="upsv"></small></div></div>
 <div class="card tile" id="tT" data-c="temp" style="--c:var(--amber)"><i></i><div><span class="mut" data-l="temp"></span><b class="n" id="temps">—</b></div></div>
 </div>
 <script>
 const $=i=>document.getElementById(i),C={mint:'#5cf2b8',cyan:'#38bdf8',amber:'#f59e0b',coral:'#fb7185',dim:'#5e6d84'};
 const L={ar:{tap:'اضغط على أي قطعة',bat:'البطارية',v:'الفولتية',a:'التيار',w:'القدرة',freq:'التردد',bal:'توازن الخلايا',drop:'فرق الفولتية BMS / UPS',temp:'الحرارة (خلايا / MOS)',cut:'مقطوع'},
 en:{tap:'Tap any part',bat:'Battery',v:'Voltage',a:'Current',w:'Power',freq:'Frequency',bal:'Cell balance',drop:'BMS / UPS voltage gap',temp:'Temperature (cells / MOS)',cut:'Lost'}};
-let hist=[];
+let hist=[],last={ar:'1'},focus=null;
+const F={mains:[68,68,1.72],ups:[180,64,1.66],load:[292,68,1.72],cells:[180,152,1.75],cable:[180,118,1.95]};
+const alias={battery:'cells',remaining:'cells',temp:'cells'};
+function zoom(u){
+ focus=u;const c=$('cam'),on=!!F[u];c.classList.toggle('z',on);
+ c.style.transform=on?`translate(${180-F[u][0]*F[u][2]}px,${102-F[u][1]*F[u][2]}px) scale(${F[u][2]})`:'none';
+ c.querySelectorAll('.u').forEach(e=>e.classList.toggle('f',e.dataset.c===u));
+ $('back').style.display=$('pop').style.display=on?'block':'none';$('hint').style.visibility=on?'hidden':'visible';info();
+}
+function info(){
+ if(!F[focus])return;const d=last,ar=d.ar==='1',v=k=>d[k]||'—',s=(e,a)=>ar?a:e,n=x=>'\u2068'+x+'\u2069';
+ const t={mains:[s('Source (mains / generator)','المصدر (الوطني / المولد)'),n(v('in')+' • '+v('freq'))+(d.lineText?' • '+d.lineText:'')],
+ ups:['Power Falcon UPS',v('state')+' • '+s('Output','الخرج')+' '+n(v('out'))+' • '+s('Temperature','الحرارة')+' '+n(v('temp'))],
+ load:[s('Load','الحمل'),n(v('load'))],
+ cells:[s('LiFePO4 battery','بطارية LiFePO4'),s('Charge','الشحن')+' '+n(v('soc'))+' • '+n(v('brem'))+' • '+s('Cell temperature','حرارة الخلايا')+' '+n(v('btemp'))],
+ cable:[s('DC cable (BMS ↔ UPS)','كيبل DC (BMS ↔ UPS)'),'BMS '+n(v('bvolt'))+' • UPS '+n(v('batt'))]}[focus];
+ $('pt').textContent=t[0];$('pb').textContent=t[1];$('back').textContent=s('Back','رجوع');
+}
 function render(d){
+ last=d;
  const ar=d.ar==='1',l=L[ar?'ar':'en'];document.documentElement.dir=ar?'rtl':'ltr';
  document.querySelectorAll('[data-l]').forEach(e=>e.textContent=l[e.dataset.l]);
  const v=k=>d[k]||'—',num=k=>{const n=parseFloat((d[k]||'').replace('≈',''));return isNaN(n)?null:n};
@@ -97,9 +124,15 @@ function render(d){
  $('diff').textContent=v('bdiff');$('tC').classList.toggle('bad',uneven);
  const vs=cells.map(c=>c[1]);$('range').textContent=vs.length?Math.min(...vs).toFixed(3)+' – '+hi.toFixed(3)+' V':'';
  const b=num('bvolt'),u=num('batt');$('drop').textContent=b!==null&&u!==null?'Δ '+Math.abs(b-u).toFixed(2)+' V':'—';$('upsv').textContent='UPS '+v('batt');
- $('temps').textContent=v('btemp')+' / '+v('x_mos');
+ $('temps').textContent=v('btemp')+' / '+v('x_mos');info();
  const mos=num('x_mos'),cut=num('s_mot');$('tT').classList.toggle('bad',mos!==null&&cut!==null&&mos>=cut);
 }
-document.addEventListener('click',e=>{const t=e.target.closest('[data-c]');if(t&&window.app)app.tap(t.dataset.c)});
+document.addEventListener('click',e=>{
+ const t=e.target.closest('[data-c]');
+ if(e.target.id==='back')return zoom(null);
+ if(!t){if(e.target.closest('#scene'))zoom(null);return}
+ if(t.dataset.c==='bt'){if(window.app)app.tap('bt');return}
+ zoom(alias[t.dataset.c]||t.dataset.c);
+});
 render({ar:'1'});
 </script></body></html>
