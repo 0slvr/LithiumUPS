@@ -134,6 +134,11 @@ class MainActivity : Activity() {
         if (code == 2 && permissions.isNotEmpty() && !denied) afterPermission()
     }
 
+    // Back goes one step (close the zoomed part, then the previous tab); it leaves only from the start.
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() { if (!closeSettings()) super.onBackPressed() }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.action == KeyEvent.ACTION_UP && closeSettings()) return true
         return super.dispatchKeyEvent(event)
@@ -720,7 +725,10 @@ class MainActivity : Activity() {
             val rows = keys.mapNotNull { key -> latest[key]?.let { Tr.t(names[key] ?: key) + ":  \u2068" + Tr.t(it) + "\u2069" } }
             grow(Tr.t(title), rows)
         }
+        var zoomed = false
         web.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface
+            fun zoomed(on: Boolean) { runOnUiThread { zoomed = on } }
             @android.webkit.JavascriptInterface
             fun tap(card: String) { runOnUiThread { if (card == "bt") btChip.performClick() else open(card) } }
         }, "app")
@@ -746,6 +754,7 @@ class MainActivity : Activity() {
         val tabs = row()
         val tabButtons = mutableListOf<Button>()
         var current = 0
+        val history = mutableListOf<Int>()
         fun show(index: Int) {
             current = index
             if (index == 2) loadOptions()
@@ -757,26 +766,36 @@ class MainActivity : Activity() {
             }
         }
         listOf("Home", "Details", "Settings").forEachIndexed { index, name ->
-            val b = button(tabs, name, panel, share()) { show(index) }
+            val b = button(tabs, name, panel, share()) {
+                if (index != current) { history.remove(current); history.add(current) }
+                show(index)
+            }
             b.textSize = 12f
             b.minHeight = dp(48); b.minimumHeight = dp(48); b.minWidth = 0; b.minimumWidth = 0
             b.stateListAnimator = null; b.setPadding(0, 0, 0, 0); b.maxLines = 1
             tabButtons.add(b)
         }
-        review.setOnClickListener { show(1) }
+        review.setOnClickListener { history.add(current); show(1) }
         closeSettings = {
-            val away = current != 0
-            if (away) show(0)
-            away
+            when {
+                current == 0 && zoomed -> { zoomed = false; web.evaluateJavascript("zoom(null)", null); true }
+                history.isNotEmpty() -> { show(history.removeAt(history.lastIndex)); true }
+                current != 0 -> { show(0); true }
+                else -> false
+            }
         }
 
         // Keeps the column readable on tablets, desktop mode and external screens.
         val wrap = android.widget.FrameLayout(this)
-        val width = minOf(resources.displayMetrics.widthPixels, dp(600))
-        val wide = resources.displayMetrics.widthPixels > dp(600)
-        val stack = column()
+        // Measured on every layout, so rotating or resizing the window keeps the limit.
+        val stack = object : LinearLayout(this) {
+            override fun onMeasure(w: Int, h: Int) {
+                val max = dp(600)
+                super.onMeasure(if (MeasureSpec.getSize(w) > max) MeasureSpec.makeMeasureSpec(max, MeasureSpec.EXACTLY) else w, h)
+            }
+        }.apply { orientation = LinearLayout.VERTICAL }
         pages.forEach { stack.addView(it) }
-        wrap.addView(stack, android.widget.FrameLayout.LayoutParams(if (wide) width else -1, -2, Gravity.CENTER_HORIZONTAL))
+        wrap.addView(stack, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL))
         val scroll = ScrollView(this).apply { isSmoothScrollingEnabled = true; addView(wrap) }
         setContentView(column().apply {
             setBackgroundColor(bg); fitsSystemWindows = true

@@ -16,7 +16,7 @@ body{background:var(--bg);color:var(--t);font-family:system-ui,sans-serif;displa
 #banner{display:flex;justify-content:space-between;gap:8px;--c:var(--mint);border:1px solid var(--c);background:color-mix(in srgb,var(--c) 16%,var(--bg));border-radius:99px;padding:8px 13px;font-size:12.5px;font-weight:700}
 .card{background:var(--s);border:1px solid var(--b);border-top-color:var(--bh);border-radius:20px;padding:11px 12px}
 .mut{color:var(--m);font-size:10.8px;font-weight:600}
-svg{width:100%;display:block;direction:ltr}
+svg{width:100%;display:block;direction:ltr}#scene{width:calc(100% + 16px);margin:0 -8px}
 .u{cursor:pointer}
 .flow{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-dasharray:4 8;animation:f 1.15s linear infinite}
 .flow.off{animation:none;opacity:.18}
@@ -42,17 +42,19 @@ svg{width:100%;display:block;direction:ltr}
 #back{position:absolute;top:8px;right:10px;display:none;font:700 12px system-ui;color:var(--mint);background:#121924;border:1px solid var(--mint);border-radius:99px;padding:5px 14px;z-index:3}
 #pop{display:none;margin:4px 0 12px;background:var(--d);border:1px solid var(--bh);border-radius:14px;padding:9px 11px;font-size:11.5px;color:var(--m);line-height:1.5}
 #pop b{display:block;color:var(--t)}
+[data-c]:focus-visible,#back:focus-visible{outline:2px solid #5cf2b8;outline-offset:2px}
 </style></head><body>
 <div class="row"><b class="n" style="font-size:14px">Power Falcon • JK BMS</b><span>
 <span class="pill">UPS <span class="dot" id="dUps"></span></span> <span class="pill">BMS <span class="dot" id="dBms"></span></span> <span class="pill u" data-c="bt">BT <span class="dot" id="dBt"></span></span></span></div>
 <div id="banner">—</div>
 <div class="card" id="hero"><button id="back"></button>
-<div class="row mut"><span data-l="tap" id="hint"></span><span class="n" id="upsInfo"></span><span class="n" id="loadInfo" hidden></span></div>
-<svg class="scene" viewBox="0 0 360 215" xmlns="http://www.w3.org/2000/svg" id="scene">
-              <rect x="0" y="0" width="360" height="215" fill="transparent" id="bgTap" />
+<div class="row mut" hidden style="display:none"><span data-l="tap" id="hint"></span><span class="n" id="upsInfo"></span><span class="n" id="loadInfo" hidden></span></div>
+<svg class="scene" viewBox="8 2 344 232" xmlns="http://www.w3.org/2000/svg" id="scene">
+              <rect x="0" y="0" width="360" height="236" fill="transparent" id="bgTap" />
 
               <g id="cam">
                 <!-- Dark Diamond Grid Base -->
+<g transform="translate(0,-28.5) scale(1,1.25)">
                 <polygon points="180,198 348,114 348,121 180,205" fill="#090d14" />
                 <polygon points="180,198 12,114 12,121 180,205" fill="#06090e" />
                 <polygon points="180,28 348,114 180,198 12,114" fill="#0c121c" stroke="#1c2533" stroke-width="1" />
@@ -64,21 +66,22 @@ svg{width:100%;display:block;direction:ltr}
                   <line x1="222" y1="49" x2="54" y2="135" />
                 </g>
 
+                </g>
                 <!-- Energy Flow Dashed Lines -->
-                <path id="fGrid" class="flow" d="M 92 74 L 150 68" stroke="#5cf2b8" />
-                <path id="fLoad" class="flow" d="M 210 68 L 268 74" stroke="#38bdf8" />
+                <path id="fGrid" class="flow" d="M 98 76 L 147 70" stroke="#5cf2b8" />
+                <path id="fLoad" class="flow" d="M 213 70 L 262 76" stroke="#38bdf8" />
 
                 <!-- Interactive DC Cable (Battery <-> UPS) -->
                 <g class="u" id="unit-cable" data-c="cable">
-                  <line id="cable" x1="180" y1="98" x2="180" y2="128" stroke="#1f2a3c" stroke-width="7.2" stroke-linecap="round" />
-                  <path id="fDc" class="flow off" d="M 180 128 L 180 98" stroke="#38bdf8" />
-                  <line x1="180" y1="92" x2="180" y2="134" stroke="#000" stroke-width="24" opacity="0" />
-                  <rect id="isoCablePill" x="188" y="106" width="44" height="13.5" rx="4" fill="#090d14" stroke="#9d8cff" stroke-width="0.8" />
-                  <text id="isoCableTxt" class="iso-readout" x="210" y="115.2" text-anchor="middle" fill="#dfd9ff" font-size="7.2">—</text>
+                  <line id="cable" x1="180" y1="102" x2="180" y2="144" stroke="#1f2a3c" stroke-width="7.2" stroke-linecap="round" />
+                  <path id="fDc" class="flow off" d="M 180 144 L 180 102" stroke="#38bdf8" />
+                  <line x1="180" y1="102" x2="180" y2="146" stroke="#000" stroke-width="24" opacity="0" />
+                  <g transform="translate(0,8)"><rect id="isoCablePill" x="188" y="106" width="44" height="13.5" rx="4" fill="#090d14" stroke="#9d8cff" stroke-width="0.8" />
+                  <text id="isoCableTxt" class="iso-readout" x="210" y="115.2" text-anchor="middle" fill="#dfd9ff" font-size="7.2">—</text></g>
                 </g>
 
                 <!-- 1. Grid / Mains Box (Top-Left) -->
-                <g class="u" id="unit-grid" data-c="mains">
+                <g class="u" id="unit-grid" transform="translate(66,68) scale(1.22) translate(-66,-68)" data-c="mains">
                   <polygon points="66,94 96,79 66,64 36,79" fill="#05080d" opacity="0.65" />
                   <polygon points="66,34 94,48 66,62 38,48" fill="#233045" stroke="#334561" stroke-width="0.8" />
                   <polygon points="38,48 66,62 66,89 38,75" fill="#151f2e" stroke="#243147" stroke-width="0.8" />
@@ -93,7 +96,7 @@ svg{width:100%;display:block;direction:ltr}
                 </g>
 
                 <!-- 2. Power Falcon 1kVA Tower UPS (Center) -->
-                <g class="u" id="unit-ups" data-c="ups">
+                <g class="u" id="unit-ups" transform="translate(180,68) scale(1.22) translate(-180,-68)" data-c="ups">
                   <polygon points="180,104 215,86 180,68 145,86" fill="#05080d" opacity="0.7" />
                   <polygon points="180,22 209,36 180,50 151,36" fill="#263348" stroke="#3a4c6a" stroke-width="0.9" />
                   <polygon points="151,36 180,50 180,98 151,84" fill="#151e2c" stroke="#243248" stroke-width="0.8" />
@@ -114,7 +117,7 @@ svg{width:100%;display:block;direction:ltr}
                 </g>
 
                 <!-- 3. Load / PC Monitor (Top-Right) -->
-                <g class="u" id="unit-load" data-c="load">
+                <g class="u" id="unit-load" transform="translate(294,68) scale(1.22) translate(-294,-68)" data-c="load">
                   <polygon points="294,94 324,79 294,64 264,79" fill="#05080d" opacity="0.65" />
                   <polygon points="294,60 320,73 294,86 268,73" fill="#212d40" stroke="#31415a" stroke-width="0.8" />
                   <polygon points="268,73 294,86 294,93 268,80" fill="#141d2b" />
@@ -128,7 +131,7 @@ svg{width:100%;display:block;direction:ltr}
                 </g>
 
                 <!-- 4. 24V 8S LiFePO4 Battery Pack -->
-                <g class="u" id="unit-battery" data-c="cells">
+                <g class="u" id="unit-battery" transform="translate(180,185) scale(1.22) translate(-180,-155)" data-c="cells">
                   <polygon points="180,192 246,159 180,126 114,159" fill="#05080d" opacity="0.72" />
                   <polygon points="180,118 234,145 180,172 126,145" fill="#233045" stroke="#384a68" stroke-width="0.9" />
                   <polygon points="126,145 180,172 180,192 126,165" fill="#141d2b" stroke="#243147" stroke-width="0.8" />
@@ -148,8 +151,8 @@ svg{width:100%;display:block;direction:ltr}
 
                   <polygon id="isoBatScreen" points="184,171.5 230,148.5 230,164.5 184,187.5" fill="#060a10" stroke="#5cf2b8" stroke-width="0.7" />
                   <g transform="translate(207, 168) matrix(0.8944, -0.4472, 0, 1, 0, 0)">
-                    <text id="isoSocTxt" class="iso-readout" x="-11" y="2.6" text-anchor="middle" fill="#f2f6fc" font-size="8.4">—</text>
-                    <text id="isoPackV" class="iso-readout" x="11" y="2.3" text-anchor="middle" fill="#5cf2b8" font-size="6.4">—</text>
+                    <text id="isoSocTxt" class="iso-readout" x="-12" y="2.6" text-anchor="middle" fill="#f2f6fc" font-size="8.4">—</text>
+                    <text id="isoPackV" class="iso-readout" x="12" y="2.3" text-anchor="middle" fill="#5cf2b8" font-size="6.4">—</text>
                   </g>
                   <circle id="bmsDot" cx="226" cy="143" r="2.5" fill="#5cf2b8" />
                 </g>
@@ -172,12 +175,12 @@ const $=i=>document.getElementById(i),C={mint:'#5cf2b8',cyan:'#38bdf8',amber:'#f
 const L={ar:{tap:'اضغط على أي قطعة',bat:'البطارية',rem:'المتبقي',v:'الفولتية',a:'التيار',w:'القدرة',freq:'التردد',bal:'توازن الخلايا',drop:'فرق الفولتية BMS / UPS',temp:'الحرارة (خلايا / MOS)',cut:'مقطوع'},
 en:{tap:'Tap any part',bat:'Battery',rem:'Remaining',v:'Voltage',a:'Current',w:'Power',freq:'Frequency',bal:'Cell balance',drop:'BMS / UPS voltage gap',temp:'Temperature (cells / MOS)',cut:'Lost'}};
 let hist=[],last={ar:'1'},focus=null,topic=null;
-const F={mains:[68,68,1.72],ups:[180,64,1.66],load:[292,68,1.72],cells:[180,152,1.75],cable:[180,118,1.95]};
+const F={mains:[66,68,1.55],ups:[180,62,1.45],load:[294,66,1.55],cells:[180,185,1.5],cable:[180,124,1.9]};
 const alias={battery:'cells',remaining:'cells',temp:'cells'};
 function zoom(u){
- focus=u;const c=$('cam'),on=!!F[u];c.classList.toggle('z',on);
+ focus=u;if(window.app&&app.zoomed)app.zoomed(!!F[u]);const c=$('cam'),on=!!F[u];c.classList.toggle('z',on);
  $('hero').classList.toggle('zoomed',on);
- c.style.transform=on?`translate(${180-F[u][0]*F[u][2]}px,${102-F[u][1]*F[u][2]}px) scale(${F[u][2]})`:'none';
+ c.style.transform=on?`translate(${180-F[u][0]*F[u][2]}px,${118-F[u][1]*F[u][2]}px) scale(${F[u][2]})`:'none';
  c.querySelectorAll('.u').forEach(e=>e.classList.toggle('f',e.dataset.c===u));
  $('back').style.display=$('pop').style.display=on?'block':'none';$('hint').style.visibility=on?'hidden':'visible';info();
 }
@@ -252,6 +255,14 @@ document.addEventListener('click',e=>{
  if(!t){if(e.target.closest('#scene'))zoom(null);return}
  if(t.dataset.c==='bt'){if(window.app)app.tap('bt');return}
  topic=t.dataset.c;zoom(alias[t.dataset.c]||t.dataset.c);
+});
+// Keyboard: Tab moves between parts and cards, Enter or Space opens, Esc goes back.
+document.querySelectorAll('[data-c]').forEach(e=>{e.setAttribute('tabindex','0');e.setAttribute('role','button')});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape')return zoom(null);
+ if(e.key!=='Enter'&&e.key!==' ')return;
+ const t=e.target.closest&&e.target.closest('[data-c]');
+ if(t){e.preventDefault();t.dispatchEvent(new MouseEvent('click',{bubbles:true}))}
 });
 render({ar:'1'});
 </script></body></html>

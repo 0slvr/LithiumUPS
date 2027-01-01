@@ -163,3 +163,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - v90: temperature colours by reading (phone).
 - v91: Bypass colour, Remaining label.
 - v92: more readings on tap.
+- v93: larger Home drawing on the phone (not built or tested).

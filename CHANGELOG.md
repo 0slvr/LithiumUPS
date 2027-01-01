@@ -1,5 +1,13 @@
 # Changelog
 
+## v93 (not built or tested)
+- Android: release build with R8 and resource shrinking (needs the new release.yml).
+- Phone Home: larger, taller drawing.
+- Phone Home: removed the "Tap any part" and "UPS • Out" line above the drawing.
+- Phone: Back closes a zoomed part, then goes to the previous tab, instead of leaving the app.
+- Phone Home: parts and cards work with a keyboard (Tab, Enter, Esc).
+- Phone: all pages keep their width limit after rotating or resizing.
+
 ## v92 (not built or tested)
 - Phone Home: tapping a part or card lists all its readings; Temperature has its own list; Back no longer covers the top line.
 
