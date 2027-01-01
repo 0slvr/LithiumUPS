@@ -109,35 +109,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
             })
         }, gap())
 
-        val tiles = listOf("bsoc" to s("Charge", "الشحن"), "bvolt" to s("Voltage", "الفولتية"), "bcur" to s("Current", "التيار"),
-            "btemp" to s("Battery temp", "حرارة البطارية"), "bdiff" to s("Cell difference", "فرق الخلايا"), "load" to s("Load", "الحمل")).filter { it.first in all }
-        for (three in tiles.chunked(3)) addView(LinearLayout(context).apply {
-            for ((key, name) in three) addView(box(card).apply {
-                val c = found.firstOrNull { it.key == key }
-                addView(text(all[key]!!, 17f, if (c == null) Color.WHITE else if (c.bad) red else amber))
-                addView(text(name, 12f, Color.LTGRAY))
-            }, LayoutParams(0, -1, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-        }, gap())
-
-        val cells = (1..32).mapNotNull { i -> num("x_cell$i")?.let { i to it } }
-        if (cells.isNotEmpty()) addView(box(card).apply {
-            addView(text(s("Cells (tap for details)", "الخلايا (اضغط للتفاصيل)"), 15f))
-            for (four in cells.chunked(4)) addView(LinearLayout(context).apply {
-                for ((i, v) in four) {
-                    val issue = found.firstOrNull { it.key == "x_cell$i" }
-                    val c = if (issue == null) green else if (issue.bad) red else amber
-                    addView(box(tint(c)).apply {
-                        setPadding(dp(4), dp(6), dp(4), dp(6))
-                        addView(text("$i", 11f, Color.LTGRAY).apply { gravity = Gravity.CENTER })
-                        addView(text("%.3f".format(java.util.Locale.US, v), 14f, c).apply { gravity = Gravity.CENTER })
-                        setOnClickListener { cell = "x_cell$i"; draw() }
-                    }, LayoutParams(0, -2, 1f).apply { setMargins(dp(2), dp(4), dp(2), 0) })
-                }
-                repeat(4 - four.size) { addView(View(context), LayoutParams(0, 0, 1f)) }
-            })
-            cell?.let { key -> all[key]?.let { addView(text(s("Cell ", "خلية ") + key.removePrefix("x_cell") + ":  " + it, 14f).apply { setPadding(0, dp(8), 0, 0) }) } }
-        }, gap())
-
+        // Section tabs on top, then the chosen section.
         var group = ""
         val groups = linkedMapOf<String, MutableList<Pair<String, String>>>()
         val titles = mutableMapOf<String, String>()
@@ -145,32 +117,122 @@ class DetailsView(context: Context) : LinearLayout(context) {
             if (key.startsWith("#")) { group = key; titles[key] = name } else if (key in all && group != "#Cells") groups.getOrPut(group) { mutableListOf() }.add(key to name)
         }
         if (groups.isEmpty()) return
+        if (tab == "#Cells" || tab.isEmpty()) tab = "#Battery"
         if (tab !in groups) tab = groups.keys.first()
-        // One row of section chips; only the chosen section is listed below it.
-        addView(HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(LinearLayout(context).apply {
-                for (id in groups.keys) {
-                    val count = found.count { it.group == id }
-                    addView(text(Tr.t(titles[id] ?: "") + (if (count > 0) "  ⚠ $count" else ""), 14f, if (id == tab) Color.BLACK else Color.WHITE).apply {
-                        background = back(if (id == tab) teal else card); setPadding(dp(14), dp(12), dp(14), dp(12))
-                        isFocusable = true
-                        setOnClickListener { tab = id; marked = null; draw() }
-                    }, LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-                }
-            })
-        }, gap())
-        addView(box(card).apply {
-            for ((key, name) in groups[tab]!!) {
+        addView(LinearLayout(context).apply {
+            background = back(card); setPadding(dp(4), dp(4), dp(4), dp(4))
+            for (id in groups.keys) {
+                val count = found.count { it.group == id || (id == "#Battery" && it.group == "#Cells") }
+                val name = if (id == "#BMS settings") "BMS" else Tr.t(titles[id] ?: "")
+                addView(text(name + (if (count > 0) "  ⚠ $count" else ""), 14f, if (id == tab) Color.rgb(6, 43, 27) else Color.WHITE).apply {
+                    background = back(if (id == tab) teal else card); gravity = Gravity.CENTER; minHeight = dp(44); isFocusable = true
+                    setOnClickListener { tab = id; marked = null; draw() }
+                }, LayoutParams(0, -2, 1f))
+            }
+        }, 0, gap())
+
+        fun value(key: String) = all[key]?.let { Tr.t(it) } ?: "—"
+        fun rowsCard(title: String?, rows: List<Pair<String, String>>) = box(card).apply {
+            if (title != null) addView(text(title, 14f, teal))
+            for ((key, name) in rows) {
                 val issue = found.firstOrNull { it.key == key }
                 addView(LinearLayout(context).apply {
-                    setPadding(dp(4), dp(10), dp(4), dp(10))
+                    setPadding(0, dp(8), 0, dp(8))
                     if (issue != null || key == marked) background = back(tint(if (issue?.bad == true) red else amber))
-                    addView(text(Tr.t(name), 13f, Color.LTGRAY), LayoutParams(0, -2, 1f))
-                    addView(text("\u2068" + Tr.t(all[key]!!) + "\u2069", 14f).apply { gravity = Gravity.END }, LayoutParams(0, -2, 1f))
+                    addView(text(name, 12f, Color.LTGRAY), LayoutParams(0, -2, 1f))
+                    addView(text(value(key), 13f).apply { gravity = Gravity.END })
                 })
-                addView(View(context).apply { setBackgroundColor(Color.rgb(42, 52, 74)) }, LayoutParams(-1, 1))
             }
-        }, gap())
+        }
+        var rest: List<Pair<String, String>> = groups[tab]!!.map { it.first to Tr.t(it.second) }
+        if (tab == "#Battery") {
+            val cells = (1..32).mapNotNull { i -> num("x_cell$i")?.let { i to it } }
+            val high = cells.maxOfOrNull { it.second }
+            val low = cells.minOfOrNull { it.second }
+            fun shade(v: Double) = if (v < 2.8 || v > 3.55) red else if (high == low) Color.rgb(63, 207, 142)
+                else if (v == high) Color.rgb(143, 180, 255) else if (v == low) Color.rgb(255, 184, 107) else Color.rgb(63, 207, 142)
+            val amps = num("bcur")
+            val flow = if (amps == null) "" else if (amps > 0.05) s(" charging", " شحن") else if (amps < -0.05) s(" discharging", " تفريغ") else ""
+            addView(PackView(context, value("bsoc"), value("brem") + " / " + value("x_capacity"), value("bvolt"), value("bcur") + flow,
+                cells.map { it.first to shade(it.second) }), gap())
+            if (cells.isNotEmpty()) addView(box(card).apply {
+                addView(text(s("Cell voltage", "فولتية الخلايا") + "   ·   " + s("difference ", "الفرق ") + value("bdiff"), 13f, teal))
+                for (four in cells.chunked(4)) addView(LinearLayout(context).apply {
+                    for ((i, v) in four) {
+                        val c = shade(v)
+                        addView(box(Color.rgb(15, 21, 36)).apply {
+                            setPadding(dp(2), dp(4), dp(2), dp(4))
+                            addView(text("$i", 10f, Color.LTGRAY).apply { gravity = Gravity.CENTER })
+                            addView(text("%.3f".format(java.util.Locale.US, v), 15f, if (c == Color.rgb(63, 207, 142)) Color.WHITE else c).apply { gravity = Gravity.CENTER })
+                        }, LayoutParams(0, -2, 1f).apply { setMargins(dp(2), dp(4), dp(2), 0) })
+                    }
+                    repeat(4 - four.size) { addView(View(context), LayoutParams(0, 0, 1f)) }
+                })
+                if (high != low) addView(text(s("Blue: highest cell    Orange: lowest cell", "الأزرق: أعلى خلية    البرتقالي: أوطأ خلية"), 11f, Color.LTGRAY).apply { setPadding(0, dp(8), 0, 0) })
+            }, gap())
+            val health = listOf("x_health" to s("Health", "الصحة"), "x_cycles" to s("Cycles", "الدورات"), "x_power" to s("Power", "القدرة"))
+            val heat = listOf("btemp" to s("Battery", "البطارية"), "x_t1" to s("Sensor 1", "حساس 1"), "x_t2" to s("Sensor 2", "حساس 2"), "x_mos" to "MOSFET")
+            addView(LinearLayout(context).apply {
+                addView(rowsCard(s("Health", "الصحة"), health), LayoutParams(0, -1, 1f).apply { marginEnd = dp(4) })
+                addView(rowsCard(s("Temperature", "الحرارة"), heat), LayoutParams(0, -1, 1f).apply { marginStart = dp(4) })
+            }, gap())
+            val shown = setOf("bsoc", "bvolt", "bcur", "brem", "x_capacity", "bdiff") + health.map { it.first } + heat.map { it.first }
+            rest = rest.filter { it.first !in shown }
+        }
+        if (rest.isNotEmpty()) addView(rowsCard(null, rest), gap())
+    }
+}
+
+// The battery pack in 3D: one block per cell, coloured by how its voltage compares.
+private class PackView(context: Context, private val charge: String, private val capacity: String, private val volts: String,
+    private val amps: String, private val cells: List<Pair<Int, Int>>) : View(context) {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    override fun onMeasure(w: Int, h: Int) {
+        val width = MeasureSpec.getSize(w)
+        setMeasuredDimension(width, width * (if (cells.isEmpty()) 90 else 262) / 358)
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        canvas.scale(width / 358f, width / 358f)
+        fun fill(color: Int) { paint.style = android.graphics.Paint.Style.FILL; paint.color = color }
+        fun text(t: String, x: Float, y: Float, size: Float, color: Int, align: android.graphics.Paint.Align = android.graphics.Paint.Align.LEFT) {
+            fill(color); paint.textSize = size; paint.textAlign = align; canvas.drawText(t, x, y, paint)
+        }
+        fun poly(color: Int, vararg p: Float) {
+            fill(color)
+            val path = android.graphics.Path(); path.moveTo(p[0], p[1])
+            for (i in 2 until p.size step 2) path.lineTo(p[i], p[i + 1])
+            path.close(); canvas.drawPath(path, paint)
+        }
+        fun mix(a: Int, b: Int, t: Float) = Color.rgb((Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
+            (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(), (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt())
+        fill(Color.rgb(20, 27, 43)); canvas.drawRoundRect(0f, 0f, 358f, if (cells.isEmpty()) 90f else 262f, 18f, 18f, paint)
+        text(charge, 14f, 44f, 34f, Color.WHITE)
+        text(capacity, 14f, 66f, 11f, Color.LTGRAY)
+        text(volts, 344f, 32f, 18f, Color.WHITE, android.graphics.Paint.Align.RIGHT)
+        text(amps, 344f, 52f, 11f, Color.rgb(125, 255, 195), android.graphics.Paint.Align.RIGHT)
+        if (cells.isEmpty()) return
+        fill(Color.rgb(12, 17, 30)); canvas.drawOval(6f, 218f, 354f, 250f, paint)
+        val step = 316f / cells.size
+        val w = step * 0.82f
+        val depth = minOf(24f, step * 0.7f)
+        val rise = depth * 0.72f
+        cells.forEachIndexed { i, (number, color) ->
+            val x = 9f + i * step
+            val y = 126f
+            poly(mix(color, Color.WHITE, 0.5f), x, y, x + depth, y - rise, x + depth + w, y - rise, x + w, y)
+            poly(mix(color, Color.BLACK, 0.3f), x + w, y, x + w + depth, y - rise, x + w + depth, y + 106f - rise, x + w, y + 106f)
+            fill(color); canvas.drawRoundRect(x, y, x + w, y + 106f, 3f, 3f, paint)
+            fill(Color.rgb(232, 237, 247)); canvas.drawOval(x + depth / 2 + w / 2 - 5f, y - rise / 2 - 3f, x + depth / 2 + w / 2 + 5f, y - rise / 2 + 3f, paint)
+            if (cells.size <= 16) text("$number", x + w / 2, y + 60f, minOf(16f, w * 0.7f), Color.rgb(6, 33, 15), android.graphics.Paint.Align.CENTER)
+        }
+        // Copper bridges between neighbours, as a picture of a series pack.
+        paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 4f; paint.color = Color.rgb(224, 145, 90)
+        for (i in 0 until cells.size - 1) {
+            val x = 9f + i * step + depth / 2 + w / 2
+            val y = 126f - rise / 2
+            canvas.drawLine(x, y, x + step, y, paint)
+        }
     }
 }

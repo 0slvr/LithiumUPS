@@ -1,6 +1,12 @@
 # Changelog
 
-## v79 (not built or tested)
+## v81 (not built or tested)
+- Phone Details: tabs on top, 3D battery pack, cell voltages and grouped cards.
+
+## v80 (not built or tested)
+- 3D logo. Tidier Bluetooth dialog. Shorter phone Home. PC: app-styled pop-ups, own scrollbar, Home fits the window.
+
+## v79 (built; Home seen on phone and PC)
 - PC Home: wide layout with the 3D scene, charging card and four tiles.
 - Press feedback on the Bluetooth chip and Home cards; dialogs match the app.
 - Phone Home: 3D energy flow, new charging card and four tiles; Bluetooth chip opens its settings.

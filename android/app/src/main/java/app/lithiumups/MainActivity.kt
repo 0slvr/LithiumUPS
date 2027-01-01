@@ -177,7 +177,7 @@ class MainActivity : Activity() {
         }
         fun toast(s: String) = runOnUiThread { Toast.makeText(this, Tr.t(s), Toast.LENGTH_LONG).show() }
 
-        val ui = column().apply { setPadding(dp(16), dp(16), dp(16), dp(24)) }
+        val ui = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
         val hero = column().apply { background = shape(panel); setPadding(dp(16), dp(20), dp(16), dp(16)) }
         val battery = BatteryView(this)
         val state = label(16f, Color.LTGRAY)
@@ -387,7 +387,13 @@ class MainActivity : Activity() {
             visibility = if (phoneBt.isChecked) View.VISIBLE else View.GONE
             setOnClickListener { pickDevice() }
         }
-        btCard.addView(change)
+        // Two equal full-width rows under a title, inside the app-styled dialog.
+        btCard.background = null; btCard.setPadding(dp(20), dp(20), dp(20), dp(4))
+        btCard.addView(label(18f, Color.WHITE).apply { text = if (Tr.arabic) "إعدادات البلوتوث" else "Bluetooth settings"; gravity = Gravity.START; setPadding(0, 0, 0, dp(4)) }, 0, LinearLayout.LayoutParams(-1, -2))
+        phoneBt.textSize = 16f; phoneBt.background = shape(Color.rgb(42, 52, 74)); phoneBt.setPadding(dp(16), 0, dp(16), 0)
+        phoneBt.layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) }
+        change.textSize = 16f; interactive(change, Color.rgb(42, 52, 74))
+        btCard.addView(change, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
         phoneBt.setOnCheckedChangeListener { _, on ->
             prefs.edit().putBoolean("phoneBt", on).apply()
             change.visibility = if (on) View.VISIBLE else View.GONE
@@ -630,6 +636,7 @@ class MainActivity : Activity() {
             "i_period" to "Data store period",
             "#Cells" to "Cells") + (1..32).map { "x_cell$it" to "Cell $it" }
         val detailsBox = section("All details")
+        detailsBox.background = null; detailsBox.setPadding(0, 0, 0, 0) // its cards sit on the page
         val detailsView = DetailsView(this)
         detailsBox.addView(detailsView, gap())
 

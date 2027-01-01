@@ -68,7 +68,14 @@ class Board : Panel
 {
     public Dictionary<string, string> Data = new();
     public readonly List<(float V, float Load)> History = new();
-    public Board() { DoubleBuffered = true; ResizeRedraw = true; AutoScroll = true; global::Ui.DarkScroll(this); }
+    public Board() { DoubleBuffered = true; ResizeRedraw = true; }
+
+    // Own thin scrollbar: it matches the page and stops where the content ends.
+    float scroll, content, dragY, dragScroll;
+    bool dragging, dragged;
+    void ScrollTo(float value) { scroll = Math.Clamp(value, 0, Math.Max(0, content - ClientSize.Height)); Invalidate(); }
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); dragging = e.Button == MouseButtons.Left; dragged = false; dragY = e.Y; dragScroll = scroll; }
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); dragging = false; }
 
     public event Action<string>? ModeClicked;
     public event Action? BluetoothClicked;
@@ -93,14 +100,53 @@ class Board : Panel
             "temp" => (L("Temperature", "الحرارة"), new[] { ("btemp", "Battery temperature", "حرارة البطارية"), ("x_t1", "Sensor 1", "حساس 1"), ("x_t2", "Sensor 2", "حساس 2"), ("x_mos", "MOSFET temperature", "حرارة MOSFET"), ("temp", "UPS temperature", "حرارة UPS") }),
             _ => (L("Remaining", "المتبقي"), new[] { ("brem", "Remaining capacity", "السعة المتبقية"), ("x_capacity", "Capacity", "السعة"), ("bsoc", "Charge", "الشحن") })
         };
-        var rows = items.Where(r => Data.ContainsKey(r.Item1)).Select(r => L(r.Item2, r.Item3) + ":  \u2068" + Loc.T(Data[r.Item1]) + "\u2069").ToArray();
-        MessageBox.Show(FindForm(), rows.Length == 0 ? "—" : string.Join("\n", rows), title, MessageBoxButtons.OK, MessageBoxIcon.None,
-            MessageBoxDefaultButton.Button1, Loc.Arabic ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0);
+        Popup(title, items.Where(r => Data.ContainsKey(r.Item1)).Select(r => (L(r.Item2, r.Item3), Loc.T(Data[r.Item1]))).ToArray());
+    }
+
+    // Readings in a window with the app's own colours; closes with Esc or the button.
+    void Popup(string title, (string Name, string Value)[] rows)
+    {
+        float s = DeviceDpi / 96f;
+        int P(float v) => (int)(v * s);
+        var box = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
+            BackColor = Theme.Stroke, Padding = new Padding(1), KeyPreview = true, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            RightToLeft = Loc.Direction, Font = new Font(Loc.Face, 10.5f) };
+        var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, BackColor = Theme.Card, Padding = new Padding(P(20)),
+            MaximumSize = new Size(0, P(560)) };
+        Label Text(string t, Color c) => new() { Text = t, ForeColor = c, AutoSize = true, Margin = new Padding(P(4), P(5), P(24), P(5)) };
+        var head = Text(title, Theme.Accent);
+        table.Controls.Add(head, 0, 0);
+        table.SetColumnSpan(head, 2);
+        if (rows.Length == 0) table.Controls.Add(Text("—", Theme.Muted), 0, 1);
+        for (int i = 0; i < rows.Length; i++)
+        {
+            table.Controls.Add(Text(rows[i].Name, Theme.Muted), 0, i + 1);
+            table.Controls.Add(Text(rows[i].Value, Theme.Ink), 1, i + 1);
+        }
+        table.AutoScroll = rows.Length > 14;
+        var close = new Button { Text = Loc.Arabic ? "إغلاق" : "Close", FlatStyle = FlatStyle.Flat, BackColor = Theme.Accent, ForeColor = global::Ui.OnAccent,
+            Dock = DockStyle.Fill, Height = P(38), Margin = new Padding(P(4), P(12), P(4), 0) };
+        close.FlatAppearance.BorderSize = 0;
+        close.Click += (_, _) => box.Close();
+        table.Controls.Add(close, 0, rows.Length + 2);
+        table.SetColumnSpan(close, 2);
+        box.Controls.Add(table);
+        box.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) box.Close(); };
+        box.FormClosed += (_, _) => box.Dispose();
+        box.ShowDialog(FindForm());
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (dragging && Math.Abs(e.Y - dragY) > 8) dragged = true;
+        if (dragging && dragged)
+        {
+            // On the bar the page follows the pointer; elsewhere it follows the finger.
+            bool bar = Loc.Arabic ? e.X < 24 : e.X > ClientSize.Width - 24;
+            ScrollTo(dragScroll + (bar ? (e.Y - dragY) * content / ClientSize.Height : dragY - e.Y));
+            return;
+        }
         Cursor = cardAreas.Any(c => c.Area.Contains(e.Location)) || tabs.Any(t => t.Area.Contains(e.Location)) || modes.Any(m => m.Area.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
     }
 
@@ -112,6 +158,7 @@ class Board : Panel
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
+        if (dragged) return;
         foreach (var (area, index) in tabs.ToArray())
             if (area.Contains(e.Location)) { tab = index; Invalidate(); return; }
         foreach (var (area, mode) in modes.ToArray())
@@ -121,9 +168,7 @@ class Board : Panel
                 if (area.Contains(e.Location)) { Open(card); return; }
     }
 
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, (Data.ContainsKey("x_cell9") ? 2100 : 1500) * DeviceDpi / 96); }
-    protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(); }
-    protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); }
+    protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); ScrollTo(scroll - e.Delta); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -152,7 +197,7 @@ class Board : Panel
             g.FillPath(fill, path);
             g.DrawPath(pen, path);
         }
-        float s = DeviceDpi / 96f, gap = 8 * s, x0 = 20 * s, width = ClientSize.Width - 40 * s, y = 16 * s + AutoScrollPosition.Y;
+        float s = DeviceDpi / 96f, gap = 8 * s, x0 = 20 * s, width = ClientSize.Width - 40 * s, y = 16 * s - scroll;
         Text("Home", 26 * s, Theme.Ink, x0, y, width, true);
         var chipArea = new RectangleF(X(x0 + width - 190 * s, 190 * s), y, 190 * s, 38 * s);
         global::Ui.Box(g, chipArea, Theme.Card, Theme.Card, 18 * s);
@@ -177,10 +222,13 @@ class Board : Panel
         cardAreas.Clear();
         cardAreas.Add((chipArea, "bluetooth"));
         // Wide layout: 3D scene on one side, charging card and four tiles on the other.
-        float col = (width - 2 * gap) / 2, k = col / 358f;
+        float col = (width - 2 * gap) / 2, widest = col / 358f;
+        // Shrink so the whole block fits the window height.
+        float k = Math.Clamp((ClientSize.Height - (y + scroll) - 12 * s) / 339f, Math.Min(0.8f * s, widest), widest);
+        float side = 358f * k, start = x0 + (width - 2 * side - 2 * gap) / 2;
         void Wide(float left, Action draw, params (RectangleF R, string Card)[] hits)
         {
-            float px = X(left, col);
+            float px = X(left, side);
             foreach (var h in hits) cardAreas.Add((new RectangleF(px + h.R.X * k, y + h.R.Y * k, h.R.Width * k, h.R.Height * k), h.Card));
             var state = g.Save();
             g.TranslateTransform(px, y);
@@ -212,7 +260,7 @@ class Board : Panel
         void Box(float bx, float by, float bw, float bh, Color c, float radius = 18) =>
             global::Ui.Box(g, new RectangleF(bx, by, bw, bh), c, c, radius);
 
-        Wide(x0, () =>
+        Wide(start, () =>
         {
             Poly(Theme.Card, 179, 140, 354, 228, 179, 316, 4, 228);
             using (var flow = new Pen(look.Ups && !look.OnBattery ? green : Theme.Stroke, 4) { DashStyle = DashStyle.Dot })
@@ -235,7 +283,7 @@ class Board : Panel
         }, (new RectangleF(0, 30, 119, 170), "mains"), (new RectangleF(119, 20, 120, 180), "ups"),
            (new RectangleF(239, 30, 119, 170), "load"), (new RectangleF(0, 240, 358, 85), "remaining"));
 
-        Wide(x0 + col + 2 * gap, () =>
+        Wide(start + side + 2 * gap, () =>
         {
             float? volts = N("bvolt"), amps = N("bcur"), capacity = N("x_capacity"), remaining = N("brem");
             var eta = L("Battery", "البطارية");
@@ -360,7 +408,7 @@ class Board : Panel
         }
         y += high + gap;
 
-        float ch = Math.Max(140 * s, Height - (y - AutoScrollPosition.Y) - 12 * s);
+        float ch = Math.Max(140 * s, Height - (y + scroll) - 12 * s);
         Card(new RectangleF(x0, y, width, ch));
         Text("Last hour: input voltage (blue), load (orange)", 12 * s, Theme.Muted, x0 + 16 * s, y + 8 * s, width - 32 * s);
         void Line(Color color, Func<(float V, float Load), float> value)
@@ -372,5 +420,15 @@ class Board : Panel
         }
         Line(Theme.Accent, h => h.V / 260);
         Line(Color.Orange, h => h.Load / 100);
+
+        content = y + ch + 12 * s + scroll;
+        if (scroll > Math.Max(0, content - ClientSize.Height)) ScrollTo(scroll);
+        if (content > ClientSize.Height)
+        {
+            float thumb = Math.Max(40 * s, ClientSize.Height * ClientSize.Height / content);
+            float top = scroll / (content - ClientSize.Height) * (ClientSize.Height - thumb);
+            var bar = new RectangleF(Loc.Arabic ? 5 * s : ClientSize.Width - 11 * s, top + 4 * s, 6 * s, thumb - 8 * s);
+            global::Ui.Box(g, bar, Theme.Stroke, Theme.Stroke, 6 * s);
+        }
     }
 }

@@ -15,13 +15,13 @@ class BentoView(context: Context) : View(context) {
 
     private fun area(x: Float, y: Float): RectF {
         val column = (x / 119.4f).toInt().coerceIn(0, 2)
-        val top = if (y < 573f) 472f else 573f
+        val top = if (y < 497f) 408f else 500f
         val left = if (x < 179f) 0f else 184f
         return when {
-            y < 210f -> RectF(column * 119.4f, 20f, (column + 1) * 119.4f, 200f)
-            y < 330f -> RectF(0f, 210f, 358f, 325f)
-            y < 472f -> RectF(0f, 330f, 358f, 462f)
-            else -> RectF(left, top, left + 174f, top + 96f)
+            y < 162f -> RectF(column * 119.4f, 0f, (column + 1) * 119.4f, 158f)
+            y < 265f -> RectF(0f, 162f, 358f, 262f)
+            y < 405f -> RectF(0f, 266f, 358f, 398f)
+            else -> RectF(left, top, left + 174f, top + 86f)
         }
     }
 
@@ -36,10 +36,10 @@ class BentoView(context: Context) : View(context) {
             val y = e.y * 358f / width
             val left = x < 179f
             onTap(when {
-                y < 210f -> if (x < 119f) "mains" else if (x < 239f) "ups" else "load"
-                y < 330f -> "remaining"
-                y < 472f -> "battery"
-                y < 573f -> if (left != Tr.arabic) "temp" else "cells"
+                y < 162f -> if (x < 119f) "mains" else if (x < 239f) "ups" else "load"
+                y < 265f -> "remaining"
+                y < 405f -> "battery"
+                y < 497f -> if (left != Tr.arabic) "temp" else "cells"
                 else -> if (left != Tr.arabic) "battery" else "mains"
             })
             performClick()
@@ -51,7 +51,7 @@ class BentoView(context: Context) : View(context) {
 
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
-        setMeasuredDimension(width, width * 674 / 358)
+        setMeasuredDimension(width, width * 590 / 358)
     }
 
     private fun s(en: String, ar: String) = if (Tr.arabic) ar else en
@@ -82,7 +82,8 @@ class BentoView(context: Context) : View(context) {
             canvas.drawText(t, x, y, paint)
         }
 
-        // Scene: mains, UPS, load and battery as isometric blocks.
+        // Scene: mains, UPS, load and battery as isometric blocks, slightly smaller to fit one screen.
+        canvas.save(); canvas.translate(179f * 0.15f, -16f); canvas.scale(0.85f, 0.85f)
         poly(panel, 179f, 140f, 354f, 228f, 179f, 316f, 4f, 228f)
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 4f; paint.strokeCap = Paint.Cap.ROUND
         paint.color = if (mains) mint else Color.rgb(58, 72, 106)
@@ -103,7 +104,10 @@ class BentoView(context: Context) : View(context) {
         text(v("soc"), 68f, 274f, 30f); text(s("Battery", "البطارية"), 68f, 292f, 12f, grey)
         text(v("brem"), 292f, 272f, 19f); text(s("Remaining", "المتبقي"), 292f, 292f, 12f, grey)
 
+        canvas.restore()
+
         // Charging card.
+        canvas.save(); canvas.translate(0f, -64f)
         card(0f, 330f, 358f, 132f, panel)
         text(v("eta"), 179f, 356f, 18f)
         text(v("state"), 179f, 374f, 11f, mint)
@@ -121,12 +125,12 @@ class BentoView(context: Context) : View(context) {
         // Four equal tiles.
         fun tile(i: Int, color: Int, name: String, value: String, note: String) {
             val x = if ((i % 2 == 0) != Tr.arabic) 0f else 184f
-            val y = 472f + (i / 2) * 101f
-            card(x, y, 174f, 96f, panel)
+            val y = 472f + (i / 2) * 92f
+            card(x, y, 174f, 86f, panel)
             card(x + 12f, y + 12f, 10f, 24f, color)
-            text(name, x + 96f, y + 29f, 13f, grey)
-            text(value, x + 87f, y + 62f, 22f)
-            text(note, x + 87f, y + 82f, 11f, color)
+            text(name, x + 96f, y + 26f, 13f, grey)
+            text(value, x + 87f, y + 56f, 22f)
+            text(note, x + 87f, y + 76f, 11f, color)
         }
         val cells = (1..32).count { all["x_cell$it"] != null }
         val diff = all["bdiff"]?.substringBefore(' ')?.toDoubleOrNull()
@@ -136,6 +140,7 @@ class BentoView(context: Context) : View(context) {
         tile(2, Color.rgb(255, 143, 177), s("Health", "صحة البطارية"), v("x_health"),
             all["x_cycles"]?.let { "$it " + s("cycles", "دورة") } ?: "")
         tile(3, Color.rgb(143, 180, 255), s("Mains input", "فولتية الوطنية"), v("in"), v("mainsNote"))
+        canvas.restore()
         pressedArea?.let { paint.style = Paint.Style.FILL; paint.color = Color.argb(40, 255, 255, 255); canvas.drawRoundRect(it, 18f, 18f, paint) }
     }
 }
