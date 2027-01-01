@@ -132,7 +132,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
                 val count = found.count { home(it.group) == id }
                 val name = if (id == "#BMS settings") "BMS" else Tr.t(titles[id] ?: "")
                 addView(text(name + (if (count > 0) "  ⚠ $count" else ""), 14f, if (id == tab) Color.rgb(6, 43, 27) else Color.WHITE).apply {
-                    background = back(if (id == tab) teal else card, 99); gravity = Gravity.CENTER; minHeight = dp(44); isFocusable = true; maxLines = 1; bold(this)
+                    background = back(if (id == tab) teal else card, 99).apply { if (id != tab) setStroke(0, 0) }; gravity = Gravity.CENTER; minHeight = dp(44); isFocusable = true; maxLines = 1; bold(this)
                     setOnClickListener { tab = id; marked = null; draw() }
                 }, LayoutParams(0, -2, 1f))
             }
@@ -158,7 +158,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
             val cells = (1..32).mapNotNull { i -> num("x_cell$i")?.let { i to it } }
             val high = cells.maxOfOrNull { it.second }
             val low = cells.minOfOrNull { it.second }
-            fun shade(v: Double) = if (v < 2.8 || v > 3.55) red else if (high == low) Color.rgb(63, 207, 142)
+            fun shade(v: Double) = if (v < 2.8 || v > 3.55) red else if ((high ?: 0.0) - (low ?: 0.0) < 0.03) Color.rgb(63, 207, 142)
                 else if (v == high) Color.rgb(143, 180, 255) else if (v == low) Color.rgb(255, 184, 107) else Color.rgb(63, 207, 142)
             val amps = num("bcur")
             val flow = if (amps == null) "" else if (amps > 0.05) s(" charging", " شحن") else if (amps < -0.05) s(" discharging", " تفريغ") else ""
@@ -184,7 +184,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
                     }, LayoutParams(0, -2, 1f))
                     addView(bold(text("%.3fV".format(java.util.Locale.US, v), 13f)).apply { gravity = Gravity.END }, LayoutParams(dp(64), -2))
                 })
-                if (high != low) addView(text(s("Blue: highest cell    Orange: lowest cell", "الأزرق: أعلى خلية    البرتقالي: أوطأ خلية"), 11f, Color.LTGRAY).apply { setPadding(0, dp(8), 0, 0) })
+                if ((high ?: 0.0) - (low ?: 0.0) >= 0.03) addView(text(s("Blue: highest cell    Orange: lowest cell", "الأزرق: أعلى خلية    البرتقالي: أوطأ خلية"), 11f, Color.LTGRAY).apply { setPadding(0, dp(8), 0, 0) })
             }, gap())
             val health = listOf("x_health" to s("Health", "الصحة"), "x_cycles" to s("Cycles", "الدورات"), "x_power" to s("Power", "القدرة"))
             val heat = listOf("btemp" to s("Battery", "البطارية"), "x_t1" to s("Sensor 1", "حساس 1"), "x_t2" to s("Sensor 2", "حساس 2"), "x_mos" to "MOSFET")
@@ -239,7 +239,7 @@ private class PackView(context: Context, private val charge: String, private val
         canvas.scale(width / 358f, width / 358f)
         fun fill(color: Int) { paint.style = android.graphics.Paint.Style.FILL; paint.color = color }
         fun text(t: String, x: Float, y: Float, size: Float, color: Int, align: android.graphics.Paint.Align = android.graphics.Paint.Align.LEFT) {
-            fill(color); paint.textSize = size; paint.textAlign = align; canvas.drawText(t, x, y, paint)
+            fill(color); paint.textSize = size; paint.textAlign = align; paint.isFakeBoldText = true; canvas.drawText(t, x, y, paint)
         }
         fun poly(color: Int, vararg p: Float) {
             fill(color)
@@ -308,7 +308,7 @@ private class Scene3D(context: Context, private val board: Boolean, private val 
         fun fill(color: Int) { paint.style = android.graphics.Paint.Style.FILL; paint.color = color }
         fun card(x: Float, y: Float, w: Float, h: Float, color: Int) { fill(color); canvas.drawRoundRect(x, y, x + w, y + h, 18f, 18f, paint) }
         fun text(t: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE) {
-            fill(color); paint.textSize = size; paint.textAlign = android.graphics.Paint.Align.CENTER; canvas.drawText(t, x, y, paint)
+            fill(color); paint.textSize = size; paint.textAlign = android.graphics.Paint.Align.CENTER; paint.isFakeBoldText = true; canvas.drawText(t, x, y, paint)
         }
         fun poly(color: Int, vararg p: Float) {
             fill(color)

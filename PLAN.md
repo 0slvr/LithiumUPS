@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v87 (not built or tested): phone UI fixes from owner screenshots. Test: Home zoom, Details tabs, Settings, Arabic.
 - v86 (not built or tested): Home drawing taken from owner design v5. Settings partly matched (UPS tiles open directly; check they load and that there is no flicker). Details unchanged. Test: both sliders change the alerts, stop-animation switch, cell rows on Details. Test: readings on parts, taps, more than 8 cells, no BMS, no UPS.
 - v85 (not built or tested): Details and Settings restyled too (check both). Home redrawn as assets/home.html in a WebView, darker colours. Test: every tap, BT pill, no BMS, no UPS, both languages, mains cut.
 - v81 (not built or tested): new phone Details (includes v80). Test: each tab, warnings, ignore, no-BMS case, Arabic.
@@ -151,3 +152,4 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2027-01-01 | v77: charging speed on Home (not built or tested) | build and test |
 | 2027-01-01 | v78: fixed Android compile error in DetailsView.kt from v74 (not built) | build |
 - v86: Home drawing and banner tag from design v5.
+- v87: phone UI consistency fixes.

@@ -9,6 +9,9 @@ body{background:var(--bg);color:var(--t);font-family:system-ui,sans-serif;displa
 .dot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
 .iso-readout{font-family:system-ui,sans-serif;font-weight:800;font-variant-numeric:tabular-nums;pointer-events:none}
 .still .flow{animation:none}.still #cam{transition:none}
+#hero{overflow:hidden}#cam.z{filter:none}#scene{overflow:hidden}
+#hero.zoomed #scene{-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+#mode,#state.dup,#loadInfo{display:none}
 #banner{display:flex;justify-content:space-between;gap:8px;--c:var(--mint);border:1px solid var(--c);background:color-mix(in srgb,var(--c) 16%,var(--bg));border-radius:99px;padding:8px 13px;font-size:12.5px;font-weight:700}
 .card{background:var(--s);border:1px solid var(--b);border-top-color:var(--bh);border-radius:20px;padding:11px 12px}
 .mut{color:var(--m);font-size:10.8px;font-weight:600}
@@ -43,7 +46,7 @@ svg{width:100%;display:block;direction:ltr}
 <span class="pill">UPS <span class="dot" id="dUps"></span></span> <span class="pill">BMS <span class="dot" id="dBms"></span></span> <span class="pill u" data-c="bt">BT <span class="dot" id="dBt"></span></span></span></div>
 <div id="banner">—</div>
 <div class="card" id="hero"><button id="back"></button>
-<div class="row mut"><span data-l="tap" id="hint"></span><span class="n" id="upsInfo"></span><span class="n" id="loadInfo"></span></div>
+<div class="row mut"><span data-l="tap" id="hint"></span><span class="n" id="upsInfo"></span><span class="n" id="loadInfo" hidden></span></div>
 <svg class="scene" viewBox="0 0 360 215" xmlns="http://www.w3.org/2000/svg" id="scene">
               <rect x="0" y="0" width="360" height="215" fill="transparent" id="bgTap" />
 
@@ -152,7 +155,7 @@ svg{width:100%;display:block;direction:ltr}
               </g>
             </svg>
 <div id="pop"><b id="pt"></b><span id="pb"></span></div>
-<div class="row" style="align-items:flex-end;margin-top:-8px"><div data-c="battery"><div class="big n" id="soc">—</div><div class="mut" data-l="bat"></div></div><div data-c="remaining" style="text-align:left"><b class="n" id="ah">—</b><div class="mut" id="eta"></div></div></div>
+<div class="row" style="align-items:flex-end;margin-top:-8px"><div data-c="battery"><div class="big n" id="soc">—</div><div class="mut" data-l="bat"></div></div><div data-c="remaining" style="text-align:left"><b class="n" id="ah">—</b><div class="mut" data-l="rem"></div><div class="mut" id="eta"></div></div></div>
 </div>
 <div class="card" data-c="battery"><div class="row"><b style="font-size:14.5px"><span data-l="bat"></span> <span class="n" id="pack">LiFePO4</span></b><span class="pill n" id="mode">—</span></div>
 <div id="state" style="font-size:11.5px;font-weight:600;margin-top:3px">—</div><div class="track"><div id="prog"></div></div>
@@ -165,13 +168,14 @@ svg{width:100%;display:block;direction:ltr}
 </div>
 <script>
 const $=i=>document.getElementById(i),C={mint:'#5cf2b8',cyan:'#38bdf8',amber:'#f59e0b',coral:'#fb7185',dim:'#5e6d84'};
-const L={ar:{tap:'اضغط على أي قطعة',bat:'البطارية',v:'الفولتية',a:'التيار',w:'القدرة',freq:'التردد',bal:'توازن الخلايا',drop:'فرق الفولتية BMS / UPS',temp:'الحرارة (خلايا / MOS)',cut:'مقطوع'},
-en:{tap:'Tap any part',bat:'Battery',v:'Voltage',a:'Current',w:'Power',freq:'Frequency',bal:'Cell balance',drop:'BMS / UPS voltage gap',temp:'Temperature (cells / MOS)',cut:'Lost'}};
+const L={ar:{tap:'اضغط على أي قطعة',bat:'البطارية',rem:'المتبقي',v:'الفولتية',a:'التيار',w:'القدرة',freq:'التردد',bal:'توازن الخلايا',drop:'فرق الفولتية BMS / UPS',temp:'الحرارة (خلايا / MOS)',cut:'مقطوع'},
+en:{tap:'Tap any part',bat:'Battery',rem:'Remaining',v:'Voltage',a:'Current',w:'Power',freq:'Frequency',bal:'Cell balance',drop:'BMS / UPS voltage gap',temp:'Temperature (cells / MOS)',cut:'Lost'}};
 let hist=[],last={ar:'1'},focus=null;
 const F={mains:[68,68,1.72],ups:[180,64,1.66],load:[292,68,1.72],cells:[180,152,1.75],cable:[180,118,1.95]};
 const alias={battery:'cells',remaining:'cells',temp:'cells'};
 function zoom(u){
  focus=u;const c=$('cam'),on=!!F[u];c.classList.toggle('z',on);
+ $('hero').classList.toggle('zoomed',on);
  c.style.transform=on?`translate(${180-F[u][0]*F[u][2]}px,${102-F[u][1]*F[u][2]}px) scale(${F[u][2]})`:'none';
  c.querySelectorAll('.u').forEach(e=>e.classList.toggle('f',e.dataset.c===u));
  $('back').style.display=$('pop').style.display=on?'block':'none';$('hint').style.visibility=on?'hidden':'visible';info();
@@ -216,6 +220,9 @@ function render(d){
  $('pack').textContent=(cells.length?cells.length+'S ':'')+'LiFePO4';
  $('mode').textContent=!ups?'—':onBat?'Battery':bypass?'Bypass':'Online';
  $('state').textContent=v('state');$('state').style.color=main;
+ $('state').classList.add('dup');
+ // keep readings inside the small screens on the drawing
+ [['svgGridV',19],['svgGridHz',19],['isoUpsOut',15]].forEach(([i,w])=>{const e=$(i);e.removeAttribute('textLength');if(e.getComputedTextLength()>w){e.setAttribute('textLength',w);e.setAttribute('lengthAdjust','spacingAndGlyphs')}});
  ['volt','amp','watt'].forEach(k=>$(k).textContent=v(k));
  const hz=num('freq');$('hz').textContent=v('freq');$('src').textContent=d.lineText||'';
  if(hz!==null&&ups){hist.push(hz);if(hist.length>30)hist.shift()}else hist=[];

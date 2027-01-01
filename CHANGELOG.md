@@ -1,5 +1,8 @@
 # Changelog
 
+## v87 (not built or tested)
+- Phone UI fixes: readings fit the drawing, "Remaining" label, softer zoom edges, no repeated status or connected message, equal cells shown green, matching headings and tabs, full-width Sign out.
+
 ## v86 (not built or tested)
 - Phone Home: the 3D drawing now matches owner design v5 (readings on the parts), and the banner has a status tag.
 - Phone Settings: UPS options show directly (no button), no large page title, mint General heading.

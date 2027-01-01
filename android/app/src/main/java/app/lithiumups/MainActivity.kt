@@ -214,7 +214,7 @@ class MainActivity : Activity() {
         val settings = column().apply { visibility = View.GONE }
         fun section(title: String): LinearLayout {
             val box = column().apply { background = shape(panel); setPadding(dp(16), dp(12), dp(16), dp(16)) }
-            box.addView(label(15f, Color.rgb(92, 242, 184)).apply { text = Tr.t(title); gravity = Gravity.START; typeface = android.graphics.Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(-1, -2))
+            box.addView(label(15f, Color.rgb(92, 242, 184)).apply { text = Tr.t(title); gravity = Gravity.START; typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(-1, -2))
             settings.addView(box, gap())
             return box
         }
@@ -255,7 +255,7 @@ class MainActivity : Activity() {
             val signed = !prefs.getString("uid", "").isNullOrEmpty()
             val name = prefs.getString("email", "") ?: ""
             account.text = if (signed && name.isNotEmpty()) name else Tr.t(if (signed) "Signed in" else "Not signed in")
-            account.gravity = Gravity.START
+            account.gravity = Gravity.START; account.setPadding(0, 0, 0, 0)
             // Only what applies to the current state is shown.
             for (i in 0 until cloudBox.childCount) {
                 val v = cloudBox.getChildAt(i)
@@ -289,7 +289,7 @@ class MainActivity : Activity() {
                     override fun onError(e: GetCredentialException) { toast("Google sign-in failed") }
                 })
         }
-        button(cloudBox, "Sign out", Color.rgb(18, 25, 36), LinearLayout.LayoutParams(-2, dp(44)).apply { gravity = Gravity.END }) {
+        button(cloudBox, "Sign out", Color.rgb(18, 25, 36), LinearLayout.LayoutParams(-1, dp(44))) {
             Cloud.signOut(this); showAccount(); toast("Done")
         }.apply { tag = "out"; textSize = 13f; minHeight = 0; minimumHeight = 0 }
         showAccount()
@@ -702,7 +702,7 @@ class MainActivity : Activity() {
             "i_period" to "Data store period",
             "#Cells" to "Cells") + (1..32).map { "x_cell$it" to "Cell $it" }
         val detailsBox = section("Details")
-        (detailsBox.getChildAt(0) as TextView).apply { textSize = 26f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        (detailsBox.getChildAt(0) as TextView).apply { visibility = View.GONE }
         detailsBox.background = null; detailsBox.setPadding(0, 0, 0, 0) // its cards sit on the page
         val detailsView = DetailsView(this)
         detailsBox.addView(detailsView, gap())
@@ -756,6 +756,7 @@ class MainActivity : Activity() {
             tabButtons.forEachIndexed { i, b ->
                 interactive(b, if (i == index) Color.rgb(92, 242, 184) else panel, 99)
                 b.setTextColor(if (i == index) Color.rgb(6, 43, 27) else Color.LTGRAY)
+                if (i != index) b.background = RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), null, shape(Color.WHITE, radius = 99))
             }
         }
         listOf("Home", "Details", "Settings").forEachIndexed { index, name ->
@@ -854,7 +855,8 @@ class MainActivity : Activity() {
                             }
                             line.text = line.text.toString() + "\n" + speed
                         }
-                        info.text = Tr.t(listOf(cloudNote, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n"))
+                        info.text = Tr.t(listOf(cloudNote, BmsState.status, BmsState.pc).filter { it.isNotEmpty() && it != "Battery connected" }.joinToString("\n"))
+                        info.visibility = if (info.text.isEmpty()) View.GONE else View.VISIBLE
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'
