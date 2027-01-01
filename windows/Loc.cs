@@ -478,6 +478,7 @@ static class Loc
         ("EEPROM error", "خطأ EEPROM"),
         ("Warning code", "رمز تحذير"),
         ("Account", "الحساب"),
+        ("Details", "التفاصيل"),
         ("Sync", "المزامنة")
     };
 

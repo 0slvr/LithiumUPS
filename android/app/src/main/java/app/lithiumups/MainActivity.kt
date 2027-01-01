@@ -660,7 +660,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(4), dp(16), dp(24))
             boxes.forEach { settings.removeView(it); addView(it, gap()) }
         }
-        val pages = listOf(ui, page(detailsBox), page(cloudBox), page(btBox))
+        val pages = listOf(ui, page(detailsBox), page(cloudBox, btBox))
         val tabs = row()
         val tabButtons = mutableListOf<Button>()
         var current = 0
@@ -672,7 +672,7 @@ class MainActivity : Activity() {
                 b.setTextColor(if (i == index) Color.rgb(6, 43, 27) else Color.LTGRAY)
             }
         }
-        listOf("Home", "Details", "Account", "Settings").forEachIndexed { index, name ->
+        listOf("Home", "Details", "Settings").forEachIndexed { index, name ->
             val b = button(tabs, name, panel, share()) { show(index) }
             b.textSize = 12f
             b.minHeight = dp(48); b.minimumHeight = dp(48); b.minWidth = 0; b.minimumWidth = 0
@@ -754,6 +754,21 @@ class MainActivity : Activity() {
                             estimate.isNotEmpty() -> "Estimated from UPS voltage"
                             else -> "Battery"
                         })
+                        // Charging speed: watts, percent per hour and a rough time to full.
+                        fun number(t: String?) = t?.substringBefore(' ')?.toDoubleOrNull()
+                        val volts = b?.volt?.toDouble() ?: number(data?.optString("bvolt"))
+                        val rate = b?.amp?.toDouble() ?: number(data?.optString("bcur"))
+                        if (volts != null && rate != null && rate > 0.05) {
+                            var speed = (if (Tr.arabic) "سرعة الشحن: " else "Charging speed: ") + "%.0f W".format(java.util.Locale.US, volts * rate)
+                            val capacity = number(all["x_capacity"])
+                            val left = number(all["brem"])
+                            if (capacity != null && capacity > 0) {
+                                speed += "  |  %.1f %%/h".format(java.util.Locale.US, rate / capacity * 100)
+                                if (left != null && capacity - left > 0.05) speed += "\n" + (if (Tr.arabic) "للامتلاء تقريباً: " else "Full in about: ") +
+                                    "%d min".format(java.util.Locale.US, Math.round((capacity - left) / rate * 60))
+                            }
+                            line.text = line.text.toString() + "\n" + speed
+                        }
                         info.text = Tr.t(listOf(cloudNote, BmsState.status, BmsState.pc).filter { it.isNotEmpty() }.joinToString("\n"))
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {

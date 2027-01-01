@@ -24,6 +24,11 @@ class DetailsView(context: Context) : LinearLayout(context) {
     private var cell: String? = null
     private var marked: String? = null
 
+    // Only BMS setting advice can be ignored; live faults always show. A changed value brings the warning back.
+    private val prefs = context.getSharedPreferences("warnings", Context.MODE_PRIVATE)
+    private fun mark(issue: Issue) = issue.key + "=" + all[issue.key]
+    private fun ignored() = prefs.getStringSet("ignored", emptySet()) ?: emptySet()
+
     val notes get() = if (all.isEmpty()) 0 else issues().size
 
     init { orientation = VERTICAL; show(listOf(), mapOf()) }
@@ -70,7 +75,8 @@ class DetailsView(context: Context) : LinearLayout(context) {
         num("s_cot")?.let { if (it > 60) add(false, "s_cot", "#BMS settings", "Charge heat cutoff is high ($it °C)", "حد قطع الشحن للحرارة عالي ($it °C)") }
         val amps = num("s_chg"); val ah = num("s_capset")
         if (amps != null && ah != null && amps > ah) add(false, "s_chg", "#BMS settings", "Max charge current $amps A exceeds 1C for $ah Ah: check the cell datasheet", "أقصى تيار شحن $amps A أعلى من 1C لبطارية $ah Ah. راجع مواصفات الخلية")
-        return out.sortedByDescending { it.bad }
+        val hidden = ignored()
+        return out.filter { it.group != "#BMS settings" || mark(it) !in hidden }.sortedByDescending { it.bad }
     }
 
     private fun draw() {
@@ -83,6 +89,21 @@ class DetailsView(context: Context) : LinearLayout(context) {
             for (issue in found) addView(text("● " + issue.text, 14f, if (issue.bad) red else amber).apply {
                 setPadding(0, dp(8), 0, 0)
                 setOnClickListener { tab = issue.group; marked = issue.key; draw() }
+            })
+            if (issue.group == "#BMS settings") addView(text(s("Ignore", "تجاهل"), 14f, teal).apply {
+                setPadding(0, dp(8), dp(24), dp(8))
+                setOnClickListener {
+                    android.app.AlertDialog.Builder(context)
+                        .setMessage(issue.text + "\n\n" + s("Hide this warning? The BMS setting does not change.", "تخفي هذا التنبيه؟ إعداد الـBMS ما يتغير."))
+                        .setNegativeButton(s("No", "لا"), null)
+                        .setPositiveButton(s("Yes", "نعم")) { _, _ ->
+                            prefs.edit().putStringSet("ignored", ignored() + mark(issue)).apply(); draw()
+                        }.show()
+                }
+            })
+            if (ignored().isNotEmpty()) addView(text(s("Show ignored warnings", "إظهار التنبيهات المتجاهلة"), 13f, Color.LTGRAY).apply {
+                setPadding(0, dp(10), 0, dp(4))
+                setOnClickListener { prefs.edit().remove("ignored").apply(); draw() }
             })
         }, gap())
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## v77 (not built or tested)
+- Home (phone and PC) shows charging speed: W, %/h and a rough time to full.
+
+## v76 (not built or tested)
+- PC: arranged like the phone: Home, Details, Settings (Account, General, UPS, PC); Home cards, cell bars and review banner.
+
+## v75 (not built or tested)
+- Phone: account is at the top of Settings; the Account tab is gone.
+
+## v74 (not built or tested)
+- Phone: BMS setting warnings can be ignored and restored (All details).
+
 ## v73 (not built or tested)
 - Phone: Account tab moved next to Settings.
 

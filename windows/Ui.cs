@@ -79,6 +79,7 @@ class Board : Panel
 
     void Open(string card)
     {
+        if (card == "notes") { tab = 3; Invalidate(); return; }
         string L(string en, string ar) => Loc.Arabic ? ar : en;
         var (title, items) = card switch
         {
@@ -118,7 +119,7 @@ class Board : Panel
                 if (area.Contains(e.Location)) { Open(card); return; }
     }
 
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, (Data.ContainsKey("x_cell9") ? 1900 : 1300) * DeviceDpi / 96); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); AutoScrollMinSize = new Size(0, (Data.ContainsKey("x_cell9") ? 2100 : 1500) * DeviceDpi / 96); }
     protected override void OnScroll(ScrollEventArgs e) { base.OnScroll(e); Invalidate(); }
     protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); Invalidate(); }
 
@@ -153,15 +154,24 @@ class Board : Panel
         Text("Home", 26 * s, Theme.Ink, x0, y, width, true);
         y += 48 * s;
 
-        // Same as the phone: segmented gauge, energy flow, three cards.
+        // Same layout as the phone: warnings first, used by the banner and the Notes list.
+        string L(string en, string ar) => Loc.Arabic ? ar : en;
+        float? N(string k) => float.TryParse(V(k).Split(' ')[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+        var notes = new List<(string, string)>();
+        if (Data.ContainsKey("x_alarms") && V("x_alarms") != "None") notes.Add((L("BMS alarm", "إنذار BMS"), V("x_alarms")));
+        if (N("bdiff") > 0.03f) notes.Add((L("Cells unbalanced", "الخلايا غير متوازنة"), V("bdiff")));
+        if (N("s_cut") < 0) notes.Add((L("Charging allowed below 0 °C", "الشحن مسموح تحت الصفر"), V("s_cut")));
+        if (N("s_cot") > 60) notes.Add((L("Charge heat cutoff is high", "حد حرارة الشحن عالي"), V("s_cot")));
+        if (N("s_chg") > N("s_capset")) notes.Add((L("Charge current above 1C", "تيار الشحن عالي"), V("s_chg")));
+        // Same as the phone: segmented gauge, energy flow, cards, warnings.
         var src = V("bsrc");
         var look = Power.Look(Data, Data.ContainsKey("status") ? Data : null);
         void Mid(string t, float px, Color c, float cx, float cy, float w) => TextRenderer.DrawText(g, Loc.T(t), Cached(Loc.Face, px),
             new Rectangle((int)(cx - w / 2), (int)(cy - px), (int)w, (int)(px * 2)), c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         cardAreas.Clear();
         void Tap(string card, float x, float top, float w, float h) => cardAreas.Add((new RectangleF(X(x, w), top, w, h), card));
-        Tap("battery", x0, y, width, 210 * s);
-        Card(new RectangleF(x0, y, width, 210 * s));
+        Tap("battery", x0, y, width, 258 * s);
+        Card(new RectangleF(x0, y, width, 258 * s));
         float mid = x0 + width / 2, base0 = y + 160 * s;
         int lit = (int)Math.Round((look.Soc ?? 0) * 0.4f);
         for (int i = 0; i < 40; i++)
@@ -172,38 +182,77 @@ class Board : Panel
         }
         Mid(src == "ups" ? "≈ " + V("usoc") : V("bsoc"), 46 * s, Theme.Ink, mid, y + 120 * s, 200 * s);
         Mid(look.Title, 14 * s, Theme.Muted, mid, y + 186 * s, width);
-        y += 210 * s + gap;
+        if (Data.ContainsKey("bvolt")) Mid(V("bvolt") + "   |   " + V("bcur"), 16 * s, Theme.Ink, mid, y + 214 * s, width);
+        // Charging speed: watts, percent per hour and a rough time to full.
+        float? Num(string k) => float.TryParse(V(k).Split(' ')[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+        if (Num("bcur") is float amps && amps > 0.05f && Num("bvolt") is float volts)
+        {
+            var speed = (Loc.Arabic ? "سرعة الشحن: " : "Charging speed: ") + (volts * amps).ToString("0") + " W";
+            if (Num("x_capacity") is float capacity && capacity > 0)
+            {
+                speed += "  |  " + (amps / capacity * 100).ToString("0.0") + " %/h";
+                if (Num("brem") is float remaining && capacity - remaining > 0.05f)
+                    speed += "  |  " + (Loc.Arabic ? "للامتلاء تقريباً: " : "Full in about: ") + ((capacity - remaining) / amps * 60).ToString("0") + " min";
+            }
+            Mid(speed, 13 * s, Theme.Accent, mid, y + 236 * s, width);
+        }
+        y += 258 * s + gap;
 
-        Card(new RectangleF(x0, y, width, 76 * s));
-        var nodes = new[] { (Loc.Arabic ? "الوطنية" : "Mains", V("in")), ("UPS", V("temp")), (Loc.Arabic ? "الحمل" : "Load", V("load")) };
+        Card(new RectangleF(x0, y, width, 110 * s));
+        var nodes = new[] { (V("in"), Loc.Arabic ? "الوطنية" : "Mains"), ("UPS", V("temp")), (V("load"), Loc.Arabic ? "الحمل" : "Load") };
         for (int i = 0; i < 3; i++)
         {
             float cx = x0 + width * (Loc.Arabic ? 5 - 2 * i : 2 * i + 1) / 6;
-            cardAreas.Add((new RectangleF(cx - width / 6, y, width / 3, 76 * s), new[] { "mains", "ups", "load" }[i])); // cx is already mirrored
-            Mid(nodes[i].Item1, 12 * s, Theme.Muted, cx, y + 22 * s, width / 4);
-            Mid(nodes[i].Item2, 18 * s, Theme.Ink, cx, y + 52 * s, width / 4);
+            cardAreas.Add((new RectangleF(cx - width / 6, y, width / 3, 110 * s), new[] { "mains", "ups", "load" }[i])); // cx is already mirrored
+            using (var round = new SolidBrush(Theme.Stroke)) g.FillEllipse(round, cx - 36 * s, y + 8 * s, 72 * s, 72 * s);
+            Mid(nodes[i].Item1, 13 * s, Theme.Ink, cx, y + 44 * s, 72 * s);
+            Mid(nodes[i].Item2, 13 * s, Theme.Muted, cx, y + 95 * s, width / 4);
         }
         if (look.Ups && !look.OnBattery)
         {
             using var flow = new Pen(Theme.Accent, 3 * s) { DashStyle = DashStyle.Dot };
-            g.DrawLine(flow, x0 + width * 0.28f, y + 38 * s, x0 + width * 0.39f, y + 38 * s);
-            g.DrawLine(flow, x0 + width * 0.61f, y + 38 * s, x0 + width * 0.72f, y + 38 * s);
+            g.DrawLine(flow, x0 + width / 6 + 44 * s, y + 44 * s, x0 + width / 2 - 44 * s, y + 44 * s);
+            g.DrawLine(flow, x0 + width / 2 + 44 * s, y + 44 * s, x0 + width * 5 / 6 - 44 * s, y + 44 * s);
         }
-        y += 76 * s + gap;
+        y += 110 * s + gap;
 
-        var cards = new[] { (Loc.Arabic ? "فرق الخلايا" : "Cell difference", V("bdiff"), Theme.Accent), (Loc.Arabic ? "حرارة البطارية" : "Battery temperature", V("btemp"), Theme.Card), (Loc.Arabic ? "المتبقي" : "Remaining", V("brem"), Color.FromArgb(143, 123, 255)) };
-        float third = (width - 2 * gap) / 3;
-        for (int i = 0; i < 3; i++)
+        // Large cells card with bars; temperature and remaining stacked beside it.
+        float big = (width - gap) * 0.56f, side = width - gap - big;
+        var mint = Theme.Accent;
+        var left = new RectangleF(X(x0, big), y, big, 188 * s);
+        cardAreas.Add((left, "cells"));
+        global::Ui.Box(g, left, mint, mint, 18 * s);
+        Mid(Loc.Arabic ? "الخلايا" : "Cells", 13 * s, Color.Black, left.X + big / 2, y + 22 * s, big);
+        Mid(V("bdiff"), 26 * s, Color.Black, left.X + big / 2, y + 58 * s, big);
+        var cells = Enumerable.Range(1, 32).Select(n => N("x_cell" + n)).Where(v => v != null).Select(v => v!.Value).ToArray();
+        float bar = (big - 32 * s) / Math.Max(1, cells.Length);
+        using (var dark = new SolidBrush(Color.FromArgb(6, 43, 27)))
+        using (var bad = new SolidBrush(Color.FromArgb(200, 60, 60)))
+            for (int i = 0; i < cells.Length; i++)
+            {
+                float h = Math.Clamp((cells[i] - 2.5f) / 1.15f, 0.1f, 1f) * 84 * s;
+                g.FillRectangle(cells[i] < 2.8f || cells[i] > 3.55f ? bad : dark, left.X + 16 * s + i * bar + s, y + 174 * s - h, bar - 2 * s, h);
+            }
+        var small = new[] { ("temp", Loc.Arabic ? "الحرارة" : "Temperature", V("btemp"), Theme.Card, Theme.Ink), ("remaining", Loc.Arabic ? "المتبقي" : "Remaining", V("brem"), Color.FromArgb(143, 123, 255), Color.Black) };
+        for (int i = 0; i < 2; i++)
         {
-            float x = X(x0 + i * (third + gap), third);
-            var fill = cards[i].Item3;
-            cardAreas.Add((new RectangleF(x, y, third, 90 * s), new[] { "cells", "temp", "remaining" }[i]));
-            global::Ui.Box(g, new RectangleF(x, y, third, 90 * s), fill, fill, 18 * s);
-            var ink = i == 1 ? Theme.Ink : Color.Black;
-            Mid(cards[i].Item1, 12 * s, ink, x + third / 2, y + 24 * s, third);
-            Mid(cards[i].Item2, 22 * s, ink, x + third / 2, y + 60 * s, third);
+            var area = new RectangleF(X(x0 + big + gap, side), y + i * (90 * s + gap), side, 90 * s);
+            cardAreas.Add((area, small[i].Item1));
+            global::Ui.Box(g, area, small[i].Item4, small[i].Item4, 18 * s);
+            Mid(small[i].Item2, 12 * s, small[i].Item5, area.X + side / 2, area.Y + 24 * s, side);
+            Mid(small[i].Item3, 22 * s, small[i].Item5, area.X + side / 2, area.Y + 60 * s, side);
         }
-        y += 90 * s + gap;
+        y += 188 * s + gap;
+
+        if (notes.Count > 0)
+        {
+            var area = new RectangleF(x0, y, width, 48 * s);
+            var back = Color.FromArgb(42, 33, 16);
+            global::Ui.Box(g, area, back, back, 14 * s);
+            Mid(Loc.Arabic ? "تحتاج مراجعة: " + notes.Count : "Needs review: " + notes.Count, 15 * s, Color.FromArgb(255, 197, 107), x0 + width / 2, y + 24 * s, width);
+            cardAreas.Add((area, "notes"));
+            y += 48 * s + gap;
+        }
 
         // Operating mode, changed directly from here.
         Card(new RectangleF(x0, y, width, 84 * s));
@@ -245,15 +294,6 @@ class Board : Panel
 
         static float? Percent(string t) => float.TryParse(t.Split(' ')[0], out var p) ? p : null;
 
-        // Same layout as the phone: section chips, then one list.
-        string L(string en, string ar) => Loc.Arabic ? ar : en;
-        float? N(string k) => float.TryParse(V(k).Split(' ')[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
-        var notes = new List<(string, string)>();
-        if (Data.ContainsKey("x_alarms") && V("x_alarms") != "None") notes.Add((L("BMS alarm", "إنذار BMS"), V("x_alarms")));
-        if (N("bdiff") > 0.03f) notes.Add((L("Cells unbalanced", "الخلايا غير متوازنة"), V("bdiff")));
-        if (N("s_cut") < 0) notes.Add((L("Charging allowed below 0 °C", "الشحن مسموح تحت الصفر"), V("s_cut")));
-        if (N("s_cot") > 60) notes.Add((L("Charge heat cutoff is high", "حد حرارة الشحن عالي"), V("s_cot")));
-        if (N("s_chg") > N("s_capset")) notes.Add((L("Charge current above 1C", "تيار الشحن عالي"), V("s_chg")));
         (string, string)[] Pick(params (string Key, string En, string Ar)[] items) => items.Select(r => (L(r.En, r.Ar), V(r.Key))).ToArray();
         var sections = new[] {
             (L("Battery", "البطارية"), Pick(("bvolt", "Voltage", "الفولتية"), ("bcur", "Current", "التيار"), ("brem", "Remaining capacity", "السعة المتبقية"), ("btemp", "Battery temperature", "حرارة البطارية"), ("x_health", "Health", "الصحة"), ("x_mos", "MOSFET temperature", "حرارة MOSFET"))),

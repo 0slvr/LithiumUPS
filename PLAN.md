@@ -38,6 +38,10 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v77 (not built or tested): charging speed on Home. Test while charging, idle and on battery.
+- v76 (not built or tested): PC matches the phone layout. Test: each section and chip, both languages, narrow window.
+- v75 (not built or tested): account merged into Settings. Test: sign out, sign in, UPS settings button.
+- v74 (not built or tested): ignore BMS setting warnings. Test: ignore, restart the app, restore.
 - v73 (not built or tested): tab order Home, Details, Account, Settings. Test each tab and "Needs review".
 - v72 (not built or tested): animated card details. Test: open and close several cards, back button, long Cells list.
 - v71 (not built or tested): PC Home cards open details. Test: click each card in both languages, after scrolling too.
@@ -135,3 +139,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 | 2027-01-01 | v71: clickable PC Home cards (not built or tested) | build, click each card |
 | 2027-01-01 | v72: animated card details (not built or tested) | build and test |
 | 2027-01-01 | v73: Account tab next to Settings (not built or tested) | build and test |
+| 2027-01-01 | v74: ignore setting warnings (not built or tested) | build and test |
+| 2027-01-01 | v75: account merged into Settings (not built or tested) | build and test |
+| 2027-01-01 | v76: PC arranged like the phone (not built or tested) | build and test |
+| 2027-01-01 | v77: charging speed on Home (not built or tested) | build and test |

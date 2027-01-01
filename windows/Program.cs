@@ -454,21 +454,35 @@ partial class MainForm : Form
         tray.Icon = Icon;
         board = new Board { Dock = DockStyle.Fill };
         nav = new FlowLayoutPanel { Dock = Loc.Arabic ? DockStyle.Right : DockStyle.Left, Width = 180, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 16, 8, 8), Tag = "nav" };
+        // Same three sections as the phone. Settings has its own row, account first.
         var items = new List<Btn>();
-        foreach (var name in new[] { "Home", "UPS", "PC", "Account", "Advanced", "Settings" })
+        var chips = new List<Btn>();
+        var sub = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(12, 8, 12, 0), WrapContents = false, Visible = false };
+        void Chip(Btn chip) { chips.ForEach(c => { c.Primary = c == chip; c.Invalidate(); }); Open((string)chip.Tag!); }
+        foreach (var (text, target) in new[] { ("Account", "Account"), ("General", "Settings"), ("UPS", "UPS"), ("PC", "PC") })
         {
-            var item = new Btn { Text = name, Size = new Size(164, 40), Nav = true, Icon = name switch { "Home" => "\uE80F", "UPS" => "\uE945", "PC" => "\uE977", "Account" => "\uE77B", "Advanced" => "\uE9D9", _ => "\uE713" }, Selected = name == "Home", Margin = new Padding(0, 0, 0, 4) };
+            var chip = new Btn { Text = text, Tag = target, Size = new Size(120, 40), Margin = new Padding(0, 0, 8, 0) };
+            chip.Click += (_, _) => Chip(chip);
+            chips.Add(chip);
+            sub.Controls.Add(chip);
+        }
+        foreach (var name in new[] { "Home", "Details", "Settings" })
+        {
+            var item = new Btn { Text = name, Size = new Size(164, 40), Nav = true, Icon = name switch { "Home" => "\uE80F", "Details" => "\uE9D9", _ => "\uE713" }, Selected = name == "Home", Margin = new Padding(0, 0, 0, 4) };
             item.Click += (_, _) =>
             {
                 items.ForEach(i => { i.Selected = i == item; i.Invalidate(); });
-                Open(name);
+                sub.Visible = name == "Settings";
+                if (name == "Settings") Chip(chips[0]); else Open(name);
             };
             items.Add(item);
             nav.Controls.Add(item);
         }
+        subBar = sub;
         board.ModeClicked += async m => await SetMode(m);
         Controls.Add(board);
         Controls.Add(options);
+        Controls.Add(subBar);
         Controls.Add(nav);
         Setup();
         Theme.Apply(this);
@@ -498,7 +512,7 @@ partial class MainForm : Form
         SuspendLayout();
         Font = new Font(Loc.Face, 10);
         nav.Dock = Loc.Arabic ? DockStyle.Right : DockStyle.Left;
-        nav.RightToLeft = options.RightToLeft = board.RightToLeft = Loc.Direction;
+        nav.RightToLeft = subBar.RightToLeft = options.RightToLeft = board.RightToLeft = Loc.Direction;
         foreach (var label in options.Controls.OfType<Label>().Where(l => l.Tag is string))
         {
             label.Text = Loc.T((string)label.Tag!);
@@ -519,6 +533,8 @@ partial class MainForm : Form
         Invalidate(true);
     }
 
+    FlowLayoutPanel subBar = null!;
+
     // UPS and PC settings open inside the window, not as separate dialogs.
     void Open(string name)
     {
@@ -533,7 +549,7 @@ partial class MainForm : Form
         }
         else if (name == "Account") page = new AccountForm();
         else if (name == "UPS") page = new SettingsForm();
-        else if (name == "Advanced") page = new AdvancedForm(() => board.Data);
+        else if (name == "Details") page = new AdvancedForm(() => board.Data);
         if (page == null)
         {
             board.Visible = name == "Home";
