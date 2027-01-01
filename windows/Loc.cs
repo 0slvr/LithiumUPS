@@ -11,6 +11,7 @@ static class Loc
     {
         ("Other readings", "قراءات أخرى"),
         ("Export readings", "تصدير القراءات"),
+        ("NUT server (experimental, used when no UPS is connected)", "خادم NUT (تجريبي، يشتغل إذا ماكو UPS موصول)"),
         ("Diagnostics", "التشخيص"),
         ("Maintenance switch cover open", "غطاء مفتاح الصيانة مفتوح"),
         ("Phase sequence incorrect", "ترتيب الأطوار غلط"),

@@ -4,19 +4,21 @@ using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 
-// JK02_32S over PC Bluetooth. Sends ONLY the two read requests (0x97, 0x96).
+// JK02_32S or JBD (experimental) over PC Bluetooth. Sends ONLY read requests: JK 0x97 and 0x96, JBD 0x03 and 0x04.
 static class BmsBle
 {
     static Guid Id(string s) => Guid.Parse($"0000{s}-0000-1000-8000-00805f9b34fb");
 
-    // Looks for JK batteries nearby (name "JK..." or service FFE0), strongest signal first.
+    // Looks for batteries nearby (JK name or service FFE0, JBD name or service FF00), strongest signal first.
     public static async Task<List<ulong>> Scan()
     {
         var found = new Dictionary<ulong, short>();
         var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
         watcher.Received += (_, e) =>
         {
-            if (e.Advertisement.LocalName.StartsWith("JK", StringComparison.OrdinalIgnoreCase) || e.Advertisement.ServiceUuids.Contains(Id("ffe0")))
+            if (e.Advertisement.LocalName.StartsWith("JK", StringComparison.OrdinalIgnoreCase) || e.Advertisement.ServiceUuids.Contains(Id("ffe0")) ||
+                e.Advertisement.LocalName.StartsWith("JBD", StringComparison.OrdinalIgnoreCase) ||
+                e.Advertisement.LocalName.StartsWith("xiaoxiang", StringComparison.OrdinalIgnoreCase) || e.Advertisement.ServiceUuids.Contains(Id("ff00")))
                 lock (found) found[e.BluetoothAddress] = e.RawSignalStrengthInDBm;
         };
         watcher.Start();
@@ -31,7 +33,7 @@ static class BmsBle
         using var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
         if (device == null) return null;
         var services = await device.GetGattServicesForUuidAsync(Id("ffe0"), BluetoothCacheMode.Uncached);
-        if (services.Services.Count == 0) return null;
+        if (services.Services.Count == 0) return await ReadJbd(device);
         using var service = services.Services[0];
         var found = await service.GetCharacteristicsForUuidAsync(Id("ffe1"));
         var notify = found.Characteristics.FirstOrDefault(x => x.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify));
@@ -77,6 +79,47 @@ static class BmsBle
             await Task.Delay(1000);
         }
         return await Task.WhenAny(done.Task, Task.Delay(8000)) == done.Task ? done.Task.Result : null;
+    }
+
+    static async Task<Dictionary<string, string>?> ReadJbd(BluetoothLEDevice device)
+    {
+        var services = await device.GetGattServicesForUuidAsync(Id("ff00"), BluetoothCacheMode.Uncached);
+        if (services.Services.Count == 0) return null;
+        using var service = services.Services[0];
+        var receive = await service.GetCharacteristicsForUuidAsync(Id("ff01"));
+        var send = await service.GetCharacteristicsForUuidAsync(Id("ff02"));
+        var notify = receive.Characteristics.FirstOrDefault();
+        var write = send.Characteristics.FirstOrDefault();
+        if (notify == null || write == null) return null;
+
+        var buffer = new List<byte>();
+        var pack = new TaskCompletionSource<byte[]>();
+        var cells = new TaskCompletionSource<byte[]>();
+        notify.ValueChanged += (_, e) =>
+        {
+            lock (buffer)
+            {
+                buffer.AddRange(e.CharacteristicValue.ToArray());
+                while (Jbd.Take(buffer) is { } f)
+                {
+                    if (Jbd.Data(f) is not { } data) continue;
+                    if (f[1] == 3) pack.TrySetResult(data);
+                    else if (f[1] == 4) cells.TrySetResult(data);
+                }
+            }
+        };
+        await notify.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
+        var option = write.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse)
+            ? GattWriteOption.WriteWithoutResponse : GattWriteOption.WriteWithResponse;
+        async Task<byte[]?> Ask(byte[] request, TaskCompletionSource<byte[]> reply)
+        {
+            await write.WriteValueAsync(request.AsBuffer(), option);
+            return await Task.WhenAny(reply.Task, Task.Delay(4000)) == reply.Task ? reply.Task.Result : null;
+        }
+        var first = await Ask(Jbd.ReadPack, pack);
+        if (first == null) return null;
+        var second = await Ask(Jbd.ReadCells, cells);
+        return second == null ? null : Jbd.Readings(first, second);
     }
 
     static readonly (string Key, int At, int Divide, string Unit)[] SettingsMap =

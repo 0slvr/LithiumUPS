@@ -7,12 +7,12 @@ static class Theme
     static int Setting(string name) => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", name, 1) is int v ? v : 1;
     public static readonly bool Dark = true; // same look as the phone
     static Color Pick(int dark, int light) => Color.FromArgb(unchecked((int)0xFF000000) | (Dark ? dark : light));
-    public static Color Window => Pick(0x0A0E18, 0xF5F6F8);
-    public static Color Card => Pick(0x141B2B, 0xFFFFFF);
-    public static Color Stroke => Pick(0x2A344A, 0xE6E8EC);
-    public static Color Ink => Pick(0xFFFFFF, 0x1A1A1A);
-    public static Color Muted => Pick(0x9AA6BC, 0x5D5D5D);
-    public static Color Accent => Pick(0x7DFFC3, 0x0067C0);
+    public static Color Window => Pick(0x07090D, 0xF5F6F8);
+    public static Color Card => Pick(0x0D121A, 0xFFFFFF);
+    public static Color Stroke => Pick(0x1C2533, 0xE6E8EC);
+    public static Color Ink => Pick(0xF2F6FC, 0x1A1A1A);
+    public static Color Muted => Pick(0x8C9AB0, 0x5D5D5D);
+    public static Color Accent => Pick(0x5CF2B8, 0x0067C0);
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
 
@@ -58,8 +58,8 @@ record Power(bool Ups, bool Charging, bool Low, bool Fault, bool Bypass, bool On
             !onBattery && flags.Length > 2 && flags[2] == '1', onBattery, Num("bsoc") ?? Num("usoc"));
     }
 
-    static readonly Color Red = Color.FromArgb(232, 72, 72), Green = Color.FromArgb(108, 203, 95), Amber = Color.FromArgb(252, 185, 0);
-    public Color Fill(Color ink) => Fault ? Red : Charging ? Green : Low ? Red : OnBattery ? Amber : ink;
+    static readonly Color Red = Color.FromArgb(251, 113, 133), Green = Color.FromArgb(92, 242, 184), Amber = Color.FromArgb(245, 158, 11), Purple = Color.FromArgb(157, 140, 255);
+    public Color Fill(Color ink) => Fault ? Red : Bypass ? Purple : Charging ? Green : Low ? Red : OnBattery ? Amber : ink;
     public char Mark => Fault ? '!' : Charging ? 'c' : !Ups ? '?' : ' ';
     public string Title => Fault ? "Fault" : Charging ? (Bypass ? "Charging (ECO / bypass)" : "Charging (mains on)")
         : !Ups ? "UPS not connected" : Low ? "On battery, low" : "On battery";
@@ -239,7 +239,10 @@ class Board : Panel
             g.Restore(state);
         }
         var grey = Theme.Muted;
-        var green = Color.FromArgb(125, 255, 195);
+        Color Heat(string key, float warm, float hot, float cold = float.MinValue) => N(key) is not float t ? Theme.Ink
+            : t >= hot ? Color.FromArgb(251, 113, 133) : t >= warm ? Color.FromArgb(245, 158, 11)
+            : t < cold ? Color.FromArgb(56, 189, 248) : Theme.Accent;
+        var green = Theme.Accent;
         // GDI+ text, because it follows the scaling above.
         void T(string t, float cx, float cy, float px, Color c, bool bold = false)
         {
@@ -247,41 +250,33 @@ class Board : Panel
             using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             g.DrawString(Loc.T(t), Cached(bold ? "Segoe UI Semibold" : "Segoe UI", px), brush, cx, cy, format);
         }
-        void Poly(Color c, params float[] p)
-        {
-            using var brush = new SolidBrush(c);
-            g.FillPolygon(brush, Enumerable.Range(0, p.Length / 2).Select(i => new PointF(p[2 * i], p[2 * i + 1])).ToArray());
-        }
-        void Cube(float cx, float cy, float a, float h, Color top, Color l, Color r)
-        {
-            float q = a / 2;
-            Poly(l, cx - a, cy, cx, cy + q, cx, cy + q + h, cx - a, cy + h);
-            Poly(r, cx, cy + q, cx + a, cy, cx + a, cy + h, cx, cy + q + h);
-            Poly(top, cx, cy - q, cx + a, cy, cx, cy + q, cx - a, cy);
-        }
         void Box(float bx, float by, float bw, float bh, Color c, float radius = 18) =>
             global::Ui.Box(g, new RectangleF(bx, by, bw, bh), c, c, radius);
 
         Wide(start, () =>
         {
-            Poly(Theme.Card, 179, 140, 354, 228, 179, 316, 4, 228);
-            using (var flow = new Pen(look.Ups && !look.OnBattery ? green : Theme.Stroke, 4) { DashStyle = DashStyle.Dot })
+            // Flat: mains, UPS and load in a row, the battery under the UPS.
+            using (var flow = new Pen(look.Ups && !look.OnBattery ? look.Fill(green) : Theme.Stroke, 4) { DashStyle = DashStyle.Dot })
             {
-                g.DrawLine(flow, 62, 196, 131, 162);
-                g.DrawLine(flow, 227, 162, 296, 196);
-                g.DrawLine(flow, 179, 214, 179, 250);
+                g.DrawLine(flow, 108, 95, 250, 95);
+                g.DrawLine(flow, 179, 160, 179, 232);
             }
-            Color top = Color.FromArgb(74, 90, 124), l = Color.FromArgb(51, 65, 95), r = Color.FromArgb(37, 48, 74);
-            Cube(62, 115, 34, 50, top, l, r);
-            Cube(179, 110, 48, 80, top, l, r);
-            Cube(296, 115, 34, 50, top, l, r);
-            Poly(green, 142, 142, 170, 156, 170, 178, 142, 164);
-            Cube(179, 255, 44, 34, Color.FromArgb(165, 255, 214), Color.FromArgb(63, 207, 142), Color.FromArgb(41, 165, 110));
-            T(L("Mains", "الوطنية"), 62, 64, 12, grey); T(V("in"), 62, 82, 16, Theme.Ink, true);
-            T("UPS  " + V("temp"), 179, 36, 12, grey); T(L("Output ", "الإخراج ") + V("out"), 179, 57, 15, Theme.Ink, true);
-            T(L("Load", "الحمل"), 296, 64, 12, grey); T(V("load"), 296, 82, 16, Theme.Ink, true);
-            T(src == "ups" ? "≈ " + V("usoc") : V("bsoc"), 68, 265, 30, Theme.Ink, true); T(L("Battery", "البطارية"), 68, 290, 12, grey);
-            T(V("brem"), 290, 268, 19, Theme.Ink, true); T(L("Remaining", "المتبقي"), 290, 290, 12, grey);
+            void Node(float left, string name, string value)
+            {
+                float nx = Loc.Arabic ? 358 - left - 108 : left;
+                Box(nx, 40, 108, 112, Theme.Card);
+                T(name, nx + 54, 70, 13, grey); T(value, nx + 54, 106, 19, Theme.Ink, true);
+            }
+            Node(0, L("Mains", "الوطنية"), V("in"));
+            Node(250, L("Load", "الحمل"), V("load"));
+            Box(119, 28, 120, 136, Theme.Card);
+            T("UPS", 179, 52, 15, look.Fill(Theme.Accent), true);
+            T(L("Output", "الإخراج"), 179, 82, 12, grey); T(V("out"), 179, 105, 19, Theme.Ink, true);
+            T(V("temp"), 179, 140, 13, Heat("temp", 40, 50));
+            Box(0, 232, 358, 96, Theme.Card);
+            float left1 = Loc.Arabic ? 268 : 90, left2 = Loc.Arabic ? 90 : 268;
+            T(src == "ups" ? "≈ " + V("usoc") : V("bsoc"), left1, 268, 30, Theme.Ink, true); T(L("Battery", "البطارية"), left1, 303, 12, grey);
+            T(V("brem"), left2, 268, 22, Theme.Ink, true); T(L("Remaining", "المتبقي"), left2, 303, 12, grey);
         }, (new RectangleF(0, 30, 119, 170), "mains"), (new RectangleF(119, 20, 120, 180), "ups"),
            (new RectangleF(239, 30, 119, 170), "load"), (new RectangleF(0, 240, 358, 85), "remaining"));
 
@@ -309,17 +304,17 @@ class Board : Panel
                 T(chips[i].Item2, bx + 52, 86, 16, Theme.Ink, true);
                 T(chips[i].Item1, bx + 52, 107, 11, grey);
             }
-            void Tile(int i, Color accent, string name, string value, string note)
+            void Tile(int i, Color accent, string name, string value, string note, Color? ink = null)
             {
                 float bx = (i % 2 == 0) != Loc.Arabic ? 0 : 184, by = 142 + i / 2 * 101;
                 Box(bx, by, 174, 96, Theme.Card);
                 Box(bx + 12, by + 12, 10, 24, accent, 4);
                 T(name, bx + 96, by + 24, 13, grey);
-                T(value, bx + 87, by + 55, 22, Theme.Ink, true);
+                T(value, bx + 87, by + 55, 22, ink ?? Theme.Ink, true);
                 T(note, bx + 87, by + 80, 11, grey);
             }
             var cells = Enumerable.Range(1, 32).Count(n => Data.ContainsKey("x_cell" + n));
-            Tile(0, Color.FromArgb(255, 184, 107), L("Temperature", "الحرارة"), V("btemp"), "");
+            Tile(0, Color.FromArgb(255, 184, 107), L("Temperature", "الحرارة"), V("btemp"), "", Heat("btemp", 40, 45, 5));
             Tile(1, green, cells > 0 ? cells + L(" cells", " خلايا") : L("Cells", "الخلايا"), V("bdiff"),
                 N("bdiff") is float d ? d <= 0.03f ? L("Balanced", "متوازنة") : L("Check balance", "افحص التوازن") : "");
             Tile(2, Color.FromArgb(255, 143, 177), L("Health", "صحة البطارية"), V("x_health"),

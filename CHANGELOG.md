@@ -1,5 +1,12 @@
 # Changelog
 
+## v98 (not built or tested)
+- PC Home: flat mains / UPS / load / battery cards instead of the drawn cubes, phone colours, purple bypass, temperature colours. The phone is unchanged.
+
+## v97 (not built or tested)
+- Phone Bluetooth: JBD / Xiaoxiang BMS, experimental, read only (pack, cells, protections). Settings and model info are not read. PC Bluetooth too.
+- PC: reads a UPS from a NUT server when none is connected (PC settings, "name@host"). Experimental, readings only.
+
 ## v96 (not built or tested)
 - A reading with no listed name now still shows on phone Details and PC details (DEVICES-PLAN phase 0).
 - Phone Settings: Raw data, with share. PC: Export readings to the desktop. The control key and PC address are left out.

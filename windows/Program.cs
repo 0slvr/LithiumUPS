@@ -85,6 +85,7 @@ partial class MainForm : Form
     static string StartCommand => "\"" + Application.ExecutablePath + "\" --tray";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
+    readonly TextBox nutBox = new() { Width = 260, PlaceholderText = "name@192.168.1.5", Margin = new Padding(0, 9, 8, 8) };
     readonly TextBox macBox = new() { Width = 260, PlaceholderText = Loc.T("Searching for the battery…"), Margin = new Padding(0, 9, 8, 8) };
 
     Button Action(string text, EventHandler click)
@@ -130,6 +131,13 @@ partial class MainForm : Form
             k.SetValue("ShowPercent", showPercent ? 1 : 0);
             trayState = ""; // redraw on the next poll
         };
+        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS"))
+            nutBox.Text = k.GetValue("Nut") as string ?? "";
+        nutBox.TextChanged += (_, _) =>
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
+            k.SetValue("Nut", nutBox.Text.Trim());
+        };
         var mac = macBox;
         mac.Text = LoadMac();
         mac.TextChanged += (_, _) =>
@@ -154,6 +162,7 @@ partial class MainForm : Form
         options.Controls.Add(new Row("Language / اللغة", language));
         options.Controls.Add(new Row("Show percentage inside tray icon", number));
         Section("Battery Bluetooth (found automatically)", new Field(mac, 260), Action("Search again", (_, _) => mac.Text = ""));
+        Section("NUT server (experimental, used when no UPS is connected)", new Field(nutBox, 260));
         Section("UPS", UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"));
         Section("Input source (teach while it is running)", Teach("Grid"), Teach("Generator"),
             Action("Forget", (_, _) => SourceDetector.Forget()));
@@ -665,6 +674,9 @@ partial class MainForm : Form
             {
                 Dictionary<string, string>? data = null;
                 try { data = await Task.Run(Ups.Read); } catch (Exception) { }
+                // No UPS on this PC: read a NUT server, when one is set.
+                var nut = nutBox.Text.Trim();
+                if (data == null && nut != "") data = await Task.Run(() => NutClient.Read(nut));
                 if (IsDisposed) return;
                 var battery = FreshBms();
                 var sources = Sources(data);
