@@ -1,5 +1,11 @@
 # Changelog
 
+## v86 (not built or tested)
+- Phone Home: the 3D drawing now matches owner design v5 (readings on the parts), and the banner has a status tag.
+- Phone Settings: UPS options show directly (no button), no large page title, mint General heading.
+- Phone Settings: low battery and cell difference alert limits (defaults 20% and 100 mV, as before), and a switch to stop Home animation.
+- Phone Details: cells are listed one per row with a voltage bar.
+
 ## v85 (not built or tested)
 - New isometric Home design with real readings; darker colours on other pages.
 - Details and Settings: bordered cards and pill tabs to match Home. Cells, UPS and BMS drawings redrawn in the Home style. Tapping a part on Home zooms in, as in the owner design.

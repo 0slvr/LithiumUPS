@@ -169,16 +169,20 @@ class DetailsView(context: Context) : LinearLayout(context) {
                     addView(bold(text(s("Cell voltage", "فولتية الخلايا"), 15f)), LayoutParams(0, -2, 1f))
                     addView(text(s("Difference ", "الفرق ") + value("bdiff"), 13f, teal))
                 })
-                for (four in cells.chunked(4)) addView(LinearLayout(context).apply {
-                    for ((i, v) in four) {
-                        val c = shade(v)
-                        addView(box(tile).apply {
-                            setPadding(dp(2), dp(4), dp(2), dp(4))
-                            addView(text("$i", 10f, Color.LTGRAY).apply { gravity = Gravity.CENTER })
-                            addView(bold(text("%.3f".format(java.util.Locale.US, v), 15f, if (c == Color.rgb(63, 207, 142)) Color.WHITE else c)).apply { gravity = Gravity.CENTER })
-                        }, LayoutParams(0, -2, 1f).apply { setMargins(dp(2), dp(4), dp(2), 0) })
-                    }
-                    repeat(4 - four.size) { addView(View(context), LayoutParams(0, 0, 1f)) }
+                // One row per cell with a bar (2.8 to 3.65 V), as in design v5.
+                for ((i, v) in cells) addView(LinearLayout(context).apply {
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(6), 0, 0)
+                    val c = shade(v)
+                    val part = ((v - 2.8) / 0.85).coerceIn(0.0, 1.0).toFloat()
+                    addView(text("Cell $i", 11f, Color.LTGRAY), LayoutParams(dp(52), -2))
+                    addView(LinearLayout(context).apply {
+                        background = back(tile, 99)
+                        addView(View(context).apply { background = back(c, 99) }, LayoutParams(0, dp(6), part))
+                        addView(View(context), LayoutParams(0, dp(6), 1f - part))
+                    }, LayoutParams(0, -2, 1f))
+                    addView(bold(text("%.3fV".format(java.util.Locale.US, v), 13f)).apply { gravity = Gravity.END }, LayoutParams(dp(64), -2))
                 })
                 if (high != low) addView(text(s("Blue: highest cell    Orange: lowest cell", "الأزرق: أعلى خلية    البرتقالي: أوطأ خلية"), 11f, Color.LTGRAY).apply { setPadding(0, dp(8), 0, 0) })
             }, gap())

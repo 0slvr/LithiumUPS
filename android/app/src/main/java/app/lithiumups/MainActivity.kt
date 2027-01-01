@@ -338,6 +338,24 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("monitor", true)
         }
         btBox.addView(alerts, gap())
+        fun slider(en: String, ar: String, unit: String, key: String, def: Int, min: Int, max: Int) {
+            val name = TextView(this).apply { setTextColor(Color.WHITE) }
+            fun draw(v: Int) { name.text = (if (Tr.arabic) ar else en) + ":  \u2068" + v + " " + unit + "\u2069" }
+            val bar = android.widget.SeekBar(this).apply { this.max = max - min; progress = prefs.getInt(key, def) - min }
+            bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar, p: Int, user: Boolean) { draw(p + min); if (user) prefs.edit().putInt(key, p + min).apply() }
+                override fun onStartTrackingTouch(s: android.widget.SeekBar) {}
+                override fun onStopTrackingTouch(s: android.widget.SeekBar) {}
+            })
+            draw(prefs.getInt(key, def)); btBox.addView(name, gap()); btBox.addView(bar, gap())
+        }
+        slider("Low battery alert", "تنبيه انخفاض البطارية", "%", "socLimit", 20, 5, 50)
+        slider("Cell difference limit", "حد فرق الخلايا", "mV", "diffLimit", 100, 50, 200)
+        btBox.addView(android.widget.Switch(this).apply {
+            text = if (Tr.arabic) "إيقاف الحركة للأجهزة الضعيفة" else "Stop animation on slow devices"
+            setTextColor(Color.WHITE); isChecked = prefs.getBoolean("still", false)
+            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("still", on).apply() }
+        }, gap())
         alerts.setOnCheckedChangeListener { _, on ->
             if (on) startMonitoring()
             else {
@@ -715,13 +733,7 @@ class MainActivity : Activity() {
             open(when (key) { "bdiff" -> "cells"; "btemp" -> "temp"; "brem" -> "remaining"; "load" -> "load"; else -> "ups" })
         }
 
-        // UPS options live in Settings, closed until asked for.
-        button(btBox, if (Tr.arabic) "إعدادات UPS" else "UPS settings", Color.rgb(18, 25, 36)) {
-            val show = controlBox.visibility == View.GONE
-            controlBox.visibility = if (show) View.VISIBLE else View.GONE
-            if (show) loadOptions()
-        }
-        controlBox.visibility = View.GONE
+        // UPS options are shown directly in Settings, as in design v5.
         // Alerts start by themselves the first time; "Stop monitoring" is remembered.
         if (!prefs.contains("monitor")) startMonitoring()
 
@@ -730,14 +742,16 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(4), dp(16), dp(24))
             boxes.forEach { settings.removeView(it); addView(it, gap()) }
         }
-        val heading = label(26f, Color.WHITE).apply { text = Tr.t("Settings"); gravity = Gravity.START; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-        (btBox.getChildAt(0) as TextView).text = if (Tr.arabic) "عام" else "General"
-        val pages = listOf(ui, page(detailsBox), page(heading, cloudBox, btBox, controlBox))
+        (btBox.getChildAt(0) as TextView).apply {
+            text = if (Tr.arabic) "عام" else "General"; setTextColor(Color.rgb(92, 242, 184))
+        }
+        val pages = listOf(ui, page(detailsBox), page(cloudBox, btBox, controlBox))
         val tabs = row()
         val tabButtons = mutableListOf<Button>()
         var current = 0
         fun show(index: Int) {
             current = index
+            if (index == 2) loadOptions()
             pages.forEachIndexed { i, p -> p.visibility = if (i == index) View.VISIBLE else View.GONE }
             tabButtons.forEachIndexed { i, b ->
                 interactive(b, if (i == index) Color.rgb(92, 242, 184) else panel, 99)
@@ -886,6 +900,7 @@ class MainActivity : Activity() {
                         shown["low"] = flag(low)
                         shown["bt"] = flag(b != null)
                         shown["lineText"] = data?.optString("line", "")?.let { Tr.t(it) } ?: ""
+                        shown["still"] = if (prefs.getBoolean("still", false)) "1" else "0"
                         web.evaluateJavascript("window.render&&render(${JSONObject(shown as Map<*, *>)})", null)
                         btChip.text = if (b != null) { if (Tr.arabic) "البلوتوث متصل" else "Bluetooth connected" }
                             else if (phoneBt.isChecked) { if (Tr.arabic) "البلوتوث يبحث" else "Bluetooth on" }

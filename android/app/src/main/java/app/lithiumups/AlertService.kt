@@ -27,14 +27,18 @@ class AlertService : Service() {
     @Volatile private var refusedKey = ""
     @Volatile private var refusedAt = 0L
 
+    private fun limit(key: String, def: Int) = getSharedPreferences("MainActivity", MODE_PRIVATE).getInt(key, def)
+    private fun socLimit() = limit("socLimit", 20)
+
     private var diffSince = 0L
     private var diffAlarm = false
 
-    // Power cuts make cells differ for a moment: warn above 0.10 V for 2 minutes, clear below 0.07 V.
+    // Power cuts make cells differ for a moment: warn above the limit for 2 minutes, clear 30 mV below it.
     @Synchronized private fun cellDiffHigh(diff: Double): Boolean {
         val now = System.currentTimeMillis()
-        if (diff < 0.07) { diffSince = 0L; diffAlarm = false }
-        else if (diff <= 0.10) diffSince = 0L
+        val high = limit("diffLimit", 100) / 1000.0
+        if (diff < high - 0.03) { diffSince = 0L; diffAlarm = false }
+        else if (diff <= high) diffSince = 0L
         else {
             if (diffSince == 0L) diffSince = now
             if (now - diffSince >= 120000) diffAlarm = true
@@ -47,7 +51,7 @@ class AlertService : Service() {
         val own = BmsState.data
         if (own != null && System.currentTimeMillis() - own.time < 15000) return
         fun num(key: String) = json.optString(key).substringBefore(' ').toDoubleOrNull()
-        num("bsoc")?.let { check(nm, it <= 20, "Battery charge low") }
+        num("bsoc")?.let { check(nm, it <= socLimit(), "Battery charge low") }
         num("bdiff")?.let { check(nm, cellDiffHigh(it), "High cell voltage difference") }
         num("btemp")?.let { check(nm, it >= 45, "Battery temperature high") }
         num("berr")?.let { check(nm, it > 0, "BMS reports a fault, open the JK app") }
@@ -60,7 +64,7 @@ class AlertService : Service() {
         var sent = 0L
         reader = BmsReader(this, mac) { b ->
             BmsState.data = b
-            check(nm, b.soc <= 20, "Battery charge low")
+            check(nm, b.soc <= socLimit(), "Battery charge low")
             check(nm, cellDiffHigh(b.diff), "High cell voltage difference")
             check(nm, b.temp >= 45, "Battery temperature high")
             check(nm, b.fault, "BMS reports a fault, open the JK app")
