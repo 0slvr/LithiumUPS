@@ -59,8 +59,8 @@ class BentoView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.scale(width / 358f, width / 358f)
-        val panel = Color.rgb(20, 27, 43); val dark = Color.rgb(15, 21, 36)
-        val mint = Color.rgb(125, 255, 195); val grey = Color.rgb(154, 166, 188)
+        val panel = Color.rgb(13, 18, 26); val dark = Color.rgb(9, 13, 20)
+        val mint = Color.rgb(92, 242, 184); val grey = Color.rgb(154, 166, 188)
         fun poly(color: Int, vararg p: Float) {
             paint.style = Paint.Style.FILL; paint.color = color
             val path = Path(); path.moveTo(p[0], p[1])

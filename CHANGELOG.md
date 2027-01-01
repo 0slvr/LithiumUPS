@@ -1,5 +1,9 @@
 # Changelog
 
+## v85 (not built or tested)
+- New isometric Home design with real readings; darker colours on other pages.
+- Details and Settings: bordered cards and pill tabs to match Home. Cells, UPS and BMS drawings redrawn in the Home style.
+
 ## v84 (not built or tested)
 - Phone: UPS options as grouped tiles; status banner and BMS title match the other cards.
 - PC: cards behind every section.

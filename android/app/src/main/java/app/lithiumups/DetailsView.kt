@@ -16,12 +16,12 @@ class DetailsView(context: Context) : LinearLayout(context) {
     private val red = Color.rgb(240, 90, 90)
     private val amber = Color.rgb(252, 185, 0)
     private val green = Color.rgb(108, 203, 95)
-    private val card = Color.rgb(20, 27, 43)
+    private val card = Color.rgb(13, 18, 26)
     private var items: List<Pair<String, String>> = listOf()
     private var all: Map<String, String> = mapOf()
-    private val teal = Color.rgb(125, 255, 195)
+    private val teal = Color.rgb(92, 242, 184)
     private val muted = Color.rgb(152, 163, 184)
-    private val tile = Color.rgb(15, 21, 36)
+    private val tile = Color.rgb(9, 13, 20)
     private var tab = ""
     private var cell: String? = null
     private var marked: String? = null
@@ -38,7 +38,7 @@ class DetailsView(context: Context) : LinearLayout(context) {
     private fun s(en: String, ar: String) = if (Tr.arabic) ar else en
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun num(key: String) = all[key]?.trim()?.substringBefore(' ')?.toDoubleOrNull()
-    private fun back(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(18).toFloat() }
+    private fun back(color: Int, radius: Int = 20) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), Color.rgb(28, 37, 51)) }
     private fun tint(c: Int) = Color.argb(48, Color.red(c), Color.green(c), Color.blue(c))
     private fun text(value: String, size: Float = 14f, color: Int = Color.WHITE) = TextView(context).apply {
         text = value; textSize = size; setTextColor(color); gravity = Gravity.START
@@ -127,12 +127,12 @@ class DetailsView(context: Context) : LinearLayout(context) {
         tab = home(tab)
         if (tab !in tabs) tab = tabs.first()
         addView(LinearLayout(context).apply {
-            background = back(card); setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = back(card, 99); setPadding(dp(4), dp(4), dp(4), dp(4))
             for (id in tabs) {
                 val count = found.count { home(it.group) == id }
                 val name = if (id == "#BMS settings") "BMS" else Tr.t(titles[id] ?: "")
                 addView(text(name + (if (count > 0) "  ⚠ $count" else ""), 14f, if (id == tab) Color.rgb(6, 43, 27) else Color.WHITE).apply {
-                    background = back(if (id == tab) teal else card); gravity = Gravity.CENTER; minHeight = dp(44); isFocusable = true; maxLines = 1; bold(this)
+                    background = back(if (id == tab) teal else card, 99); gravity = Gravity.CENTER; minHeight = dp(44); isFocusable = true; maxLines = 1; bold(this)
                     setOnClickListener { tab = id; marked = null; draw() }
                 }, LayoutParams(0, -2, 1f))
             }
@@ -245,33 +245,46 @@ private class PackView(context: Context, private val charge: String, private val
         }
         fun mix(a: Int, b: Int, t: Float) = Color.rgb((Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
             (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(), (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt())
-        fill(Color.rgb(20, 27, 43)); canvas.drawRoundRect(0f, 0f, 358f, if (cells.isEmpty()) 90f else 262f, 18f, 18f, paint)
+        fill(Color.rgb(13, 18, 26)); canvas.drawRoundRect(0f, 0f, 358f, if (cells.isEmpty()) 90f else 262f, 20f, 20f, paint)
+        paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 1f; paint.color = Color.rgb(28, 37, 51); canvas.drawRoundRect(0.5f, 0.5f, 357.5f, (if (cells.isEmpty()) 90f else 262f) - 0.5f, 20f, 20f, paint)
         text(charge, 14f, 44f, 34f, Color.WHITE)
         text(capacity, 14f, 66f, 11f, Color.LTGRAY)
         text(volts, 344f, 32f, 18f, Color.WHITE, android.graphics.Paint.Align.RIGHT)
-        text(amps, 344f, 52f, 11f, Color.rgb(125, 255, 195), android.graphics.Paint.Align.RIGHT)
+        text(amps, 344f, 52f, 11f, Color.rgb(92, 242, 184), android.graphics.Paint.Align.RIGHT)
         if (cells.isEmpty()) return
-        fill(Color.rgb(12, 17, 30)); canvas.drawOval(6f, 218f, 354f, 250f, paint)
+        val edge = Color.rgb(58, 76, 106)
+        fun face(color: Int, vararg p: Float) {
+            poly(color, *p)
+            paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 0.8f; paint.color = edge
+            val path = android.graphics.Path(); path.moveTo(p[0], p[1])
+            for (i in 2 until p.size step 2) path.lineTo(p[i], p[i + 1])
+            path.close(); canvas.drawPath(path, paint)
+        }
+        poly(Color.rgb(12, 18, 28), 179f, 176f, 352f, 214f, 179f, 252f, 6f, 214f)
         val step = 316f / cells.size
-        val w = step * 0.82f
-        val depth = minOf(24f, step * 0.7f)
-        val rise = depth * 0.72f
+        val w = step * 0.72f
+        val depth = minOf(20f, step * 0.5f)
+        val rise = depth * 0.6f
         cells.forEachIndexed { i, (number, color) ->
-            val x = 9f + i * step
-            val y = 126f
-            poly(mix(color, Color.WHITE, 0.5f), x, y, x + depth, y - rise, x + depth + w, y - rise, x + w, y)
-            poly(mix(color, Color.BLACK, 0.3f), x + w, y, x + w + depth, y - rise, x + w + depth, y + 106f - rise, x + w, y + 106f)
-            fill(color); canvas.drawRoundRect(x, y, x + w, y + 106f, 3f, 3f, paint)
-            fill(Color.rgb(232, 237, 247)); canvas.drawOval(x + depth / 2 + w / 2 - 5f, y - rise / 2 - 3f, x + depth / 2 + w / 2 + 5f, y - rise / 2 + 3f, paint)
-            if (cells.size <= 16) text("$number", x + w / 2, y + 60f, minOf(16f, w * 0.7f), Color.rgb(6, 33, 15), android.graphics.Paint.Align.CENTER)
+            val x = 14f + i * step
+            val y = 118f
+            face(Color.rgb(38, 51, 72), x, y, x + depth, y - rise, x + depth + w, y - rise, x + w, y)
+            face(Color.rgb(14, 20, 31), x + w, y, x + w + depth, y - rise, x + w + depth, y + 100f - rise, x + w, y + 100f)
+            face(Color.rgb(21, 30, 44), x, y, x + w, y, x + w, y + 100f, x, y + 100f)
+            fill(Color.rgb(7, 10, 16)); canvas.drawRoundRect(x + w * 0.2f, y + 10f, x + w * 0.8f, y + 70f, 3f, 3f, paint)
+            fill(color); canvas.drawRoundRect(x + w * 0.32f, y + 15f, x + w * 0.68f, y + 65f, 2f, 2f, paint)
+            paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = color
+            canvas.drawOval(x + depth / 2 + w / 2 - 4f, y - rise / 2 - 2.5f, x + depth / 2 + w / 2 + 4f, y - rise / 2 + 2.5f, paint)
+            if (cells.size <= 16) text("$number", x + w / 2, y + 89f, minOf(13f, w * 0.7f), Color.rgb(140, 154, 176), android.graphics.Paint.Align.CENTER)
         }
-        // Copper bridges between neighbours, as a picture of a series pack.
-        paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 4f; paint.color = Color.rgb(224, 145, 90)
+        // Dashed links, as the energy lines on Home.
+        paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = Color.rgb(92, 242, 184)
+        paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f, 6f), 0f)
         for (i in 0 until cells.size - 1) {
-            val x = 9f + i * step + depth / 2 + w / 2
-            val y = 126f - rise / 2
-            canvas.drawLine(x, y, x + step, y, paint)
+            val x = 14f + i * step + depth / 2 + w / 2
+            canvas.drawLine(x + 5f, 118f - rise / 2, x + step - 5f, 118f - rise / 2, paint)
         }
+        paint.pathEffect = null
     }
 }
 
@@ -287,7 +300,7 @@ private class Scene3D(context: Context, private val board: Boolean, private val 
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         canvas.scale(width / 358f, width / 358f)
-        val mint = Color.rgb(125, 255, 195); val grey = Color.rgb(154, 166, 188)
+        val mint = Color.rgb(92, 242, 184); val grey = Color.rgb(154, 166, 188)
         fun fill(color: Int) { paint.style = android.graphics.Paint.Style.FILL; paint.color = color }
         fun card(x: Float, y: Float, w: Float, h: Float, color: Int) { fill(color); canvas.drawRoundRect(x, y, x + w, y + h, 18f, 18f, paint) }
         fun text(t: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE) {
@@ -305,14 +318,20 @@ private class Scene3D(context: Context, private val board: Boolean, private val 
             poly(r, x, y + q, x + a, y, x + a, y + h, x, y + q + h)
             poly(top, x, y - q, x + a, y, x, y + q, x - a, y)
         }
-        val top = Color.rgb(74, 90, 124); val left = Color.rgb(51, 65, 95); val right = Color.rgb(37, 48, 74)
-        card(0f, 0f, 358f, if (board) 286f else 206f, Color.rgb(20, 27, 43))
+        val top = Color.rgb(38, 51, 72); val left = Color.rgb(21, 30, 44); val right = Color.rgb(14, 20, 31)
+        card(0f, 0f, 358f, if (board) 286f else 206f, Color.rgb(28, 37, 51))
+        card(1f, 1f, 356f, if (board) 284f else 204f, Color.rgb(13, 18, 26))
         if (!board) {
             // One UPS tower beside its readings, so it does not repeat the Home scene.
-            poly(Color.rgb(27, 36, 56), 92f, 138f, 164f, 170f, 92f, 202f, 20f, 170f)
+            poly(Color.rgb(12, 18, 28), 92f, 138f, 164f, 170f, 92f, 202f, 20f, 170f)
             cube(92f, 52f, 46f, 100f, top, left, right)
-            poly(if (ok) mint else Color.rgb(255, 184, 107), 56f, 72f, 82f, 85f, 82f, 111f, 56f, 98f)
-            for (i in 0..3) poly(Color.rgb(20, 27, 43), 102f, 128f + i * 9f, 128f, 115f + i * 9f, 128f, 118f + i * 9f, 102f, 131f + i * 9f)
+            val glow = if (ok) mint else Color.rgb(245, 158, 11)
+            poly(Color.rgb(7, 10, 16), 54f, 66f, 84f, 81f, 84f, 142f, 54f, 127f)
+            poly(glow, 59f, 76f, 79f, 86f, 79f, 98f, 59f, 88f)
+            poly(Color.rgb(16, 41, 35), 61f, 79f, 77f, 87f, 77f, 95f, 61f, 87f)
+            paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 2.5f; paint.color = glow
+            canvas.drawCircle(69f, 115f, 6f, paint)
+            for (i in 0..3) poly(Color.rgb(48, 63, 90), 102f, 128f + i * 9f, 128f, 115f + i * 9f, 128f, 118f + i * 9f, 102f, 131f + i * 9f)
             val rtl = Tr.arabic
             fun side(t: String, atStart: Boolean, y: Float, size: Float, color: Int) {
                 fill(color); paint.textSize = size
@@ -337,17 +356,17 @@ private class Scene3D(context: Context, private val board: Boolean, private val 
         paint.textAlign = if (Tr.arabic) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
         canvas.drawText(title, if (Tr.arabic) 342f else 16f, 30f, paint)
         paint.typeface = android.graphics.Typeface.DEFAULT
-        poly(Color.rgb(27, 36, 56), 179f, 66f, 339f, 140f, 179f, 214f, 19f, 140f)
-        cube(179f, 122f, 112f, 14f, Color.rgb(41, 165, 110), Color.rgb(28, 112, 78), Color.rgb(22, 90, 62))
-        cube(179f, 104f, 42f, 20f, top, left, right)
+        poly(Color.rgb(12, 18, 28), 179f, 66f, 339f, 140f, 179f, 214f, 19f, 140f)
+        cube(179f, 122f, 112f, 14f, top, left, right)
+        cube(179f, 104f, 42f, 20f, Color.rgb(51, 69, 97), left, right)
         text("BMS", 179f, 109f, 13f, if (ok) mint else Color.rgb(240, 90, 90))
         for (i in 0..3) {
-            cube(104f + i * 17f, 124f + i * 8.5f, 7f, 8f, Color.rgb(255, 211, 160), Color.rgb(224, 145, 90), Color.rgb(170, 105, 60))
-            cube(203f + i * 17f, 149.5f - i * 8.5f, 7f, 8f, Color.rgb(165, 190, 255), Color.rgb(100, 130, 220), Color.rgb(75, 100, 180))
+            cube(104f + i * 17f, 124f + i * 8.5f, 7f, 8f, mint, Color.rgb(49, 160, 120), Color.rgb(35, 115, 88))
+            cube(203f + i * 17f, 149.5f - i * 8.5f, 7f, 8f, Color.rgb(56, 189, 248), Color.rgb(38, 128, 170), Color.rgb(28, 95, 128))
         }
         tiles.forEachIndexed { i, (name, value) ->
             val x = 12f + (if (Tr.arabic) 2 - i else i) * 113f
-            card(x, 222f, 108f, 52f, Color.rgb(15, 21, 36))
+            card(x, 222f, 108f, 52f, Color.rgb(9, 13, 20))
             text(value, x + 54f, 245f, if (value.length > 12) 10f else 15f)
             text(name, x + 54f, 263f, 11f, grey)
         }

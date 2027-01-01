@@ -38,6 +38,7 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
+- v85 (not built or tested): Details and Settings restyled too (check both). Home redrawn as assets/home.html in a WebView, darker colours. Test: every tap, BT pill, no BMS, no UPS, both languages, mains cut.
 - v81 (not built or tested): new phone Details (includes v80). Test: each tab, warnings, ignore, no-BMS case, Arabic.
 - v80 (not built or tested): owner feedback on v79. Test: logo, Bluetooth dialog, phone Home without scrolling, PC pop-ups, wheel and finger scroll.
 - v79 (not built or tested): new phone Home design. Test: taps, Bluetooth dialog, Change device, both languages. PC: wide Home, card clicks, Bluetooth chip, narrow window.

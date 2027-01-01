@@ -53,13 +53,13 @@ class MainActivity : Activity() {
         val fromY = touchY
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; isClickable = true; alpha = 0f
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(42, 52, 74)); cornerRadius = 24 * d }
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(18, 25, 36)); cornerRadius = 24 * d }
             setPadding(dp(24), dp(20), dp(24), dp(20))
         }
         fun line(t: String, size: Float, color: Int) = card.addView(TextView(this).apply {
             text = t; textSize = size; setTextColor(color); setPadding(0, dp(6), 0, dp(6))
         })
-        line(title, 22f, Color.rgb(125, 255, 195))
+        line(title, 22f, Color.rgb(92, 242, 184))
         for (row in rows.ifEmpty { listOf("—") }) line(row, 17f, Color.WHITE)
         val scroll = android.widget.ScrollView(this).apply { addView(card); isVerticalScrollBarEnabled = false }
         val root = android.widget.FrameLayout(this).apply {
@@ -109,17 +109,17 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun shape(color: Int, stroke: Int = 0) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(18).toFloat()
-        if (stroke != 0) setStroke(dp(2), stroke)
+    private fun shape(color: Int, stroke: Int = 0, radius: Int = 20) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat()
+        if (stroke != 0) setStroke(dp(2), stroke) else setStroke(dp(1), Color.rgb(28, 37, 51))
     }
 
     // Visible press (touch), hover (mouse) and focus (keyboard) states.
-    private fun interactive(v: View, color: Int) {
+    private fun interactive(v: View, color: Int, radius: Int = 20) {
         val states = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), shape(color, Color.rgb(125, 255, 195)))
-            addState(intArrayOf(android.R.attr.state_hovered), shape(color, Color.rgb(120, 130, 150)))
-            addState(intArrayOf(), shape(color))
+            addState(intArrayOf(android.R.attr.state_focused), shape(color, Color.rgb(92, 242, 184), radius))
+            addState(intArrayOf(android.R.attr.state_hovered), shape(color, Color.rgb(120, 130, 150), radius))
+            addState(intArrayOf(), shape(color, radius = radius))
         }
         v.background = RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), states, null)
         v.isFocusable = true
@@ -145,10 +145,10 @@ class MainActivity : Activity() {
         Tr.load(this)
         window.decorView.layoutDirection = if (Tr.arabic) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         ip = prefs.getString("ip", "") ?: ""
-        val bg = Color.rgb(10, 14, 24)
+        val bg = Color.rgb(7, 9, 13)
         window.statusBarColor = bg; window.navigationBarColor = bg
-        val panel = Color.rgb(20, 27, 43)
-        val accent = Color.rgb(125, 255, 195) // one mint everywhere
+        val panel = Color.rgb(13, 18, 26)
+        val accent = Color.rgb(92, 242, 184) // one mint everywhere
 
         fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun row() = LinearLayout(this)
@@ -190,8 +190,12 @@ class MainActivity : Activity() {
         // The 3D view shows these; only the connection notes stay visible here.
         listOf(battery, state, soc, line).forEach { it.visibility = View.GONE }
         hero.background = null; hero.setPadding(0, 0, 0, 0)
-        val bento = BentoView(this)
-        ui.addView(bento, gap())
+        // The Home design is a local page; it only draws the readings handed to it.
+        val web = android.webkit.WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.setBackgroundColor(bg)
+        web.isVerticalScrollBarEnabled = false
+        ui.addView(web, gap())
         val review = label(15f, Color.rgb(255, 197, 107)).apply { background = shape(Color.rgb(42, 33, 16)); visibility = View.GONE; setPadding(dp(12), dp(14), dp(12), dp(14)) }
         ui.addView(review, gap())
         val views = mutableMapOf<String, TextView>()
@@ -210,7 +214,7 @@ class MainActivity : Activity() {
         val settings = column().apply { visibility = View.GONE }
         fun section(title: String): LinearLayout {
             val box = column().apply { background = shape(panel); setPadding(dp(16), dp(12), dp(16), dp(16)) }
-            box.addView(label(15f, Color.rgb(125, 255, 195)).apply { text = Tr.t(title); gravity = Gravity.START; typeface = android.graphics.Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(-1, -2))
+            box.addView(label(15f, Color.rgb(92, 242, 184)).apply { text = Tr.t(title); gravity = Gravity.START; typeface = android.graphics.Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(-1, -2))
             settings.addView(box, gap())
             return box
         }
@@ -240,7 +244,7 @@ class MainActivity : Activity() {
         for (i in 0 until languages.childCount) (languages.getChildAt(i) as android.widget.RadioButton).apply {
             val on = Tr.arabic == (i == 1)
             buttonDrawable = null; gravity = Gravity.CENTER
-            interactive(this, if (on) Color.rgb(125, 255, 195) else Color.rgb(15, 21, 36))
+            interactive(this, if (on) Color.rgb(92, 242, 184) else Color.rgb(9, 13, 20))
             setTextColor(if (on) Color.rgb(6, 43, 27) else Color.WHITE)
             layoutParams = android.widget.RadioGroup.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }
         }
@@ -285,7 +289,7 @@ class MainActivity : Activity() {
                     override fun onError(e: GetCredentialException) { toast("Google sign-in failed") }
                 })
         }
-        button(cloudBox, "Sign out", Color.rgb(42, 52, 74), LinearLayout.LayoutParams(-2, dp(44)).apply { gravity = Gravity.END }) {
+        button(cloudBox, "Sign out", Color.rgb(18, 25, 36), LinearLayout.LayoutParams(-2, dp(44)).apply { gravity = Gravity.END }) {
             Cloud.signOut(this); showAccount(); toast("Done")
         }.apply { tag = "out"; textSize = 13f; minHeight = 0; minimumHeight = 0 }
         showAccount()
@@ -316,7 +320,7 @@ class MainActivity : Activity() {
         phoneBt.textSize = 13f; phoneBt.minHeight = dp(48); phoneBt.switchPadding = dp(8)
         val btCard = column().apply { background = shape(panel); setPadding(dp(14), 0, dp(10), 0) }
         btCard.addView(phoneBt, LinearLayout.LayoutParams(-2, -2))
-        val btChip = label(14f, Color.rgb(125, 255, 195)).apply {
+        val btChip = label(14f, Color.rgb(92, 242, 184)).apply {
             interactive(this, panel); minHeight = dp(44); setPadding(dp(16), 0, dp(16), 0)
             text = if (Tr.arabic) "البلوتوث" else "Bluetooth"
             setOnClickListener {
@@ -325,6 +329,7 @@ class MainActivity : Activity() {
                     .setPositiveButton(if (Tr.arabic) "إغلاق" else "Close", null).show()
             }
         }
+        btChip.visibility = View.GONE // the BT pill in the page opens it
         ui.addView(btChip, 0, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
         (ui.getChildAt(1).layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
         val alerts = android.widget.Switch(this).apply {
@@ -359,7 +364,7 @@ class MainActivity : Activity() {
             val list = object : android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1) {
                 override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
                     val v = super.getView(position, convertView, parent) as TextView
-                    v.setTextColor(if (found[position].third) Color.rgb(125, 255, 195) else Color.WHITE)
+                    v.setTextColor(if (found[position].third) Color.rgb(92, 242, 184) else Color.WHITE)
                     return v
                 }
             }
@@ -392,7 +397,7 @@ class MainActivity : Activity() {
             scanner.startScan(callback)
             dialog.listView.postDelayed({ try { scanner.stopScan(callback) } catch (e: Exception) {} }, 15000)
         }
-        val change = label(13f, Color.rgb(125, 255, 195)).apply {
+        val change = label(13f, Color.rgb(92, 242, 184)).apply {
             text = if (Tr.arabic) "تغيير الجهاز" else "Change device"
             minHeight = dp(40); isClickable = true; isFocusable = true
             visibility = if (phoneBt.isChecked) View.VISIBLE else View.GONE
@@ -401,9 +406,9 @@ class MainActivity : Activity() {
         // Two equal full-width rows under a title, inside the app-styled dialog.
         btCard.background = null; btCard.setPadding(dp(20), dp(20), dp(20), dp(4))
         btCard.addView(label(18f, Color.WHITE).apply { text = if (Tr.arabic) "إعدادات البلوتوث" else "Bluetooth settings"; gravity = Gravity.START; setPadding(0, 0, 0, dp(4)) }, 0, LinearLayout.LayoutParams(-1, -2))
-        phoneBt.textSize = 16f; phoneBt.background = shape(Color.rgb(42, 52, 74)); phoneBt.setPadding(dp(16), 0, dp(16), 0)
+        phoneBt.textSize = 16f; phoneBt.background = shape(Color.rgb(18, 25, 36)); phoneBt.setPadding(dp(16), 0, dp(16), 0)
         phoneBt.layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) }
-        change.textSize = 16f; interactive(change, Color.rgb(42, 52, 74))
+        change.textSize = 16f; interactive(change, Color.rgb(18, 25, 36))
         btCard.addView(change, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
         phoneBt.setOnCheckedChangeListener { _, on ->
             prefs.edit().putBoolean("phoneBt", on).apply()
@@ -460,7 +465,7 @@ class MainActivity : Activity() {
                         if (at < 0) return value
                         val state = value.substring(at + 2)
                         return android.text.SpannableString(state + "\n" + value.substring(0, at)).apply {
-                            setSpan(android.text.style.ForegroundColorSpan(if (state == Tr.t("Off")) Color.rgb(152, 163, 184) else Color.rgb(125, 255, 195)), 0, state.length, 33)
+                            setSpan(android.text.style.ForegroundColorSpan(if (state == Tr.t("Off")) Color.rgb(152, 163, 184) else Color.rgb(92, 242, 184)), 0, state.length, 33)
                             setSpan(android.text.style.RelativeSizeSpan(1.25f), 0, state.length, 33)
                             setSpan(android.text.style.ForegroundColorSpan(Color.rgb(152, 163, 184)), state.length, length, 33)
                             setSpan(android.text.style.RelativeSizeSpan(0.85f), state.length, length, 33)
@@ -480,7 +485,7 @@ class MainActivity : Activity() {
                         val line = if (id != "PF" && last != null && last.childCount < 2) last
                             else LinearLayout(this).also { optionsBox.addView(it) }
                         val cell = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(6), dp(3), 0) }
-                        button(line, text, Color.rgb(15, 21, 36), cell, action).apply {
+                        button(line, text, Color.rgb(9, 13, 20), cell, action).apply {
                             tag = id; this.text = styled(Tr.t(text)); gravity = Gravity.CENTER
                             stateListAnimator = null; minHeight = dp(64); setPadding(dp(4), dp(8), dp(4), dp(8))
                         }
@@ -700,14 +705,18 @@ class MainActivity : Activity() {
             val rows = keys.mapNotNull { key -> latest[key]?.let { Tr.t(names[key] ?: key) + ":  \u2068" + Tr.t(it) + "\u2069" } }
             grow(Tr.t(title), rows)
         }
-        bento.onTap = { open(it) }
+        web.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface
+            fun tap(card: String) { runOnUiThread { if (card == "bt") btChip.performClick() else open(card) } }
+        }, "app")
+        web.loadUrl("file:///android_asset/home.html")
         hero.setOnClickListener { open("battery") }
         for ((key, view) in views) view.setOnClickListener {
             open(when (key) { "bdiff" -> "cells"; "btemp" -> "temp"; "brem" -> "remaining"; "load" -> "load"; else -> "ups" })
         }
 
         // UPS options live in Settings, closed until asked for.
-        button(btBox, if (Tr.arabic) "إعدادات UPS" else "UPS settings", Color.rgb(42, 52, 74)) {
+        button(btBox, if (Tr.arabic) "إعدادات UPS" else "UPS settings", Color.rgb(18, 25, 36)) {
             val show = controlBox.visibility == View.GONE
             controlBox.visibility = if (show) View.VISIBLE else View.GONE
             if (show) loadOptions()
@@ -731,7 +740,7 @@ class MainActivity : Activity() {
             current = index
             pages.forEachIndexed { i, p -> p.visibility = if (i == index) View.VISIBLE else View.GONE }
             tabButtons.forEachIndexed { i, b ->
-                interactive(b, if (i == index) Color.rgb(125, 255, 195) else panel)
+                interactive(b, if (i == index) Color.rgb(92, 242, 184) else panel, 99)
                 b.setTextColor(if (i == index) Color.rgb(6, 43, 27) else Color.LTGRAY)
             }
         }
@@ -760,7 +769,7 @@ class MainActivity : Activity() {
         setContentView(column().apply {
             setBackgroundColor(bg); fitsSystemWindows = true
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            tabs.background = shape(panel); tabs.setPadding(dp(2), dp(6), dp(2), dp(6))
+            tabs.background = shape(panel, radius = 99); tabs.setPadding(dp(2), dp(6), dp(2), dp(6))
             addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(6), dp(16), dp(10)) })
         })
         show(0)
@@ -868,7 +877,16 @@ class MainActivity : Activity() {
                             if (Tr.arabic) "للامتلاء: ${minutes / 60} س ${minutes % 60} د" else "Full in ${minutes / 60} h ${minutes % 60} min"
                         } else if (Tr.arabic) "البطارية" else "Battery"
                         if (f.isNotEmpty()) shown["mainsNote"] = if (f[0] == '0') { if (Tr.arabic) "موجودة" else "On" } else { if (Tr.arabic) "مقطوعة" else "Lost" }
-                        bento.show(shown, f.startsWith("0"))
+                        fun flag(on: Boolean) = if (on) "1" else "0"
+                        shown["ar"] = flag(Tr.arabic)
+                        shown["hasUps"] = flag(hasUps)
+                        shown["onBattery"] = flag(onBattery)
+                        shown["bypass"] = flag(bypass)
+                        shown["fault"] = flag(fault)
+                        shown["low"] = flag(low)
+                        shown["bt"] = flag(b != null)
+                        shown["lineText"] = data?.optString("line", "")?.let { Tr.t(it) } ?: ""
+                        web.evaluateJavascript("window.render&&render(${JSONObject(shown as Map<*, *>)})", null)
                         btChip.text = if (b != null) { if (Tr.arabic) "البلوتوث متصل" else "Bluetooth connected" }
                             else if (phoneBt.isChecked) { if (Tr.arabic) "البلوتوث يبحث" else "Bluetooth on" }
                             else { if (Tr.arabic) "البلوتوث مطفي" else "Bluetooth off" }
