@@ -361,8 +361,8 @@ class Board : Canvas
         if (count > 0)
         {
             y += 10;
-            var back = Color.FromArgb(42, 33, 16);
-            global::Ui.Box(g, new RectangleF(0, y, 360, 44), back, Theme.Stroke, 40);
+            var tint = Color.FromArgb(42, 33, 16);
+            global::Ui.Box(g, new RectangleF(0, y, 360, 44), tint, Theme.Stroke, 40);
             Str(g, Loc.Arabic ? "تحتاج مراجعة: " + count : "Needs review: " + count, 180, y + 22, 14, Color.FromArgb(255, 197, 107));
             Hit(0, y, 360, 44, () => Open("notes"));
             y += 44;
