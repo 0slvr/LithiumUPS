@@ -70,10 +70,12 @@ static partial class Ups
 partial class MainForm : Form
 {
     Board board = null!;
-    readonly Label footer = new() { AutoSize = true };
     volatile string json = "{}";
     readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "LithiumUPS", Visible = true };
-    readonly Page options = new() { Visible = false };
+    readonly SettingsView options = new() { Visible = false };
+    Action refreshPc = null!;
+    readonly Label bleStatus = new() { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8) };
+    string bleState = "Searching for the battery…";
     readonly UpsPanel upsSettings = new();
     DetailsBoard details = null!;
     readonly List<Btn> tabs = new();
@@ -104,12 +106,12 @@ partial class MainForm : Form
         catch (Exception e) { Loc.Show(e.Message); }
     });
 
-    void Section(string title, params Control[] items)
+    void Section(Page page, string title, params Control[] items)
     {
-        options.Heading(title);
-        var row = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(560, 0) };
+        page.Heading(title);
+        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Tag = "split" };
         row.Controls.AddRange(items);
-        options.Controls.Add(row);
+        page.Controls.Add(row);
     }
 
     void Setup()
@@ -147,12 +149,13 @@ partial class MainForm : Form
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
             k.SetValue("Mac", mac.Text.Trim());
         };
-        // The phone's order first (remote access, general, log, UPS control), then what only a PC has.
-        AccountSection.Build(options);
-        options.Heading("General");
-        options.Controls.Add(new Row("Start with Windows", auto));
+        var general = options.General;
+        var battery = options.Battery;
+        var advanced = options.Advanced;
+        general.Heading("General");
+        general.Controls.Add(new Row("Start with Windows", auto));
         // Two buttons side by side, as on the phone. Both names stay visible in either language.
-        options.Controls.Add(new Label { AutoSize = true, Text = "Language / اللغة" });
+        general.Controls.Add(new Label { AutoSize = true, Text = "Language / اللغة" });
         var languages = new[] { "English", "العربية" }.Select((name, index) =>
             new Btn { Text = name, Primary = Loc.Arabic == (index == 1), Margin = new Padding(0, 0, 8, 0) }).ToArray();
         for (int i = 0; i < languages.Length; i++)
@@ -171,27 +174,37 @@ partial class MainForm : Form
         }
         var choice = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Tag = "split", Margin = new Padding(0, 0, 0, 8) };
         choice.Controls.AddRange(languages);
-        options.Controls.Add(choice);
+        general.Controls.Add(choice);
         var alerts = new Toggle { On = Prefs.Alerts };
         alerts.Click += (_, _) => Prefs.Alerts = alerts.On = !alerts.On;
-        options.Controls.Add(new Row("Alerts", alerts));
-        options.Controls.Add(new Slider("Low battery alert", "%", 5, 50, Prefs.SocLimit, v => Prefs.SocLimit = v));
-        options.Controls.Add(new Slider("Cell difference limit", "mV", 50, 200, Prefs.DiffLimit, v => Prefs.DiffLimit = v));
-        options.Controls.Add(new Row("Show percentage inside tray icon", number));
-        options.Heading("Log");
+        general.Controls.Add(new Row("Alerts", alerts));
+        general.Controls.Add(new Row("Show percentage inside tray icon", number));
+        AccountSection.Build(general);
+        general.Heading("Log");
         var log = new Btn { Text = "Open log", Tag = "wide" };
         log.Click += (_, _) => OpenLog();
-        options.Controls.Add(log);
-        options.Heading("UPS control");
-        options.Controls.Add(upsSettings);
-        Section("Battery test", UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"));
-        options.Controls[^1].Tag = "split"; // two equal buttons, as on the phone
-        Section("Battery Bluetooth (found automatically)", new Field(mac, 260), Action("Search again", (_, _) => mac.Text = ""));
-        Section("Input source (teach while it is running)", Teach("Grid"), Teach("Generator"),
+        general.Controls.Add(log);
+
+        options.UpsPage.Heading("UPS control");
+        options.UpsPage.Controls.Add(upsSettings);
+        Section(options.UpsPage, "Battery test", UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"));
+
+        battery.Heading("Battery Bluetooth (found automatically)");
+        battery.Controls.Add(bleStatus);
+        battery.Controls.Add(new Field(mac, 260));
+        var again = new Btn { Text = "Search again", Tag = "wide", Margin = new Padding(0, 8, 0, 0) };
+        again.Click += (_, _) => mac.Text = "";
+        battery.Controls.Add(again);
+        battery.Heading("Alert limits");
+        battery.Controls.Add(new Slider("Low battery alert", "%", 5, 50, Prefs.SocLimit, v => Prefs.SocLimit = v));
+        battery.Controls.Add(new Slider("Cell difference limit", "mV", 50, 200, Prefs.DiffLimit, v => Prefs.DiffLimit = v));
+
+        refreshPc = PcSettingsSection.Build(options.Shutdown, advanced, () => Text = Title());
+        advanced.Heading("UPS hardware");
+        advanced.Controls.Add(upsSettings.Extra);
+        Section(advanced, "Input source (teach while it is running)", Teach("Grid"), Teach("Generator"),
             Action("Forget", (_, _) => SourceDetector.Forget()));
-        Section("NUT server (experimental, used when no UPS is connected)", new Field(nutBox, 260));
-        Section("Phone connection", footer);
-        PcSettingsSection.Build(options, () => Text = Title());
+        Section(advanced, "NUT server (experimental, used when no UPS is connected)", new Field(nutBox, 260));
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open", null, (_, _) => Restore());
         menu.Items.Add("History files", null, (_, _) =>
@@ -525,10 +538,9 @@ partial class MainForm : Form
         nav.SizeChanged += (_, _) => Spread();
         Spread();
         // The Bluetooth chip on Home opens its setting.
-        board.BluetoothClicked += () => { Open("Settings"); options.ScrollControlIntoView(macBox.Parent); };
+        board.BluetoothClicked += () => { Open("Settings"); options.Pick(options.Battery); };
         // "Needs review" opens Details, as on the phone.
         board.ReviewClicked += () => Open("Details");
-        board.DetailsClicked += id => { details.Select(id); Open("Details"); };
         Controls.Add(board);
         Controls.Add(details);
         Controls.Add(options);
@@ -566,7 +578,10 @@ partial class MainForm : Form
         macBox.PlaceholderText = Loc.T("Searching for the battery…");
         // A MAC address always reads left to right.
         macBox.RightToLeft = macBox.Text == "" ? Loc.Direction : RightToLeft.No;
-        foreach (var row in options.Controls.OfType<Row>()) row.PerformLayout();
+        refreshPc();
+        bleStatus.Text = Loc.T(bleState);
+        foreach (var page in options.Controls.OfType<Page>())
+            foreach (var row in page.Controls.OfType<Row>()) row.PerformLayout();
         if (tray.ContextMenuStrip is { } menu)
         {
             menu.RightToLeft = Loc.Direction;
@@ -692,7 +707,7 @@ partial class MainForm : Form
                 TrackBattery(battery);
                 json = JsonSerializer.Serialize((data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value));
                 CloudSync.Push(board.Data, pin);
-                footer.Text = Loc.T(data == null ? "UPS not connected" : "UPS connected");
+                bleStatus.Text = Loc.T(PcFresh ? "Battery connected" : PhoneFresh ? "Reading the battery from the phone" : bleState);
             }
             catch (Exception e) { Program.Log(e); } // skip this round, keep updating
             await Task.Delay(500);
@@ -718,7 +733,8 @@ partial class MainForm : Form
                     // No address yet: find the battery and keep the first one that answers with valid data.
                     try
                     {
-                        foreach (var candidate in await Task.Run(() => BmsBle.Scan()))
+                        var found = await Task.Run(() => BmsBle.Scan());
+                        foreach (var candidate in found)
                         {
                             Dictionary<string, string>? data = null;
                             try { data = await Task.Run(() => BmsBle.ReadOnce(candidate)); } catch (Exception) { }
@@ -727,17 +743,19 @@ partial class MainForm : Form
                             macBox.Text = string.Join(":", Enumerable.Range(0, 6).Select(i => candidate.ToString("X12").Substring(i * 2, 2)));
                             break;
                         }
+                        if (LoadMac() == "") bleState = "Battery not found. Keep it near and close the JK app.";
                     }
-                    catch (Exception) { } // Bluetooth off or missing
-                }
+                    catch (Exception) { bleState = "Bluetooth is off or missing"; }
+                                    }
                 else if (text.Length == 12 && ulong.TryParse(text, NumberStyles.HexNumber, null, out var address))
                 {
                     try
                     {
                         var data = await Task.Run(() => BmsBle.ReadOnce(address));
                         if (data != null) { pcBms = data; pcAt = DateTime.UtcNow; }
+                        else bleState = "Battery not answering. Keep it near and close the JK app.";
                     }
-                    catch (Exception) { }
+                    catch (Exception) { bleState = "Battery not answering. Keep it near and close the JK app."; }
                 }
             }
             catch (Exception e) { Program.Log(e); } // skip this round, keep updating

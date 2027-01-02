@@ -1,8 +1,19 @@
 # Changelog
 
+## v104 (not built or tested; not compiled)
+- Settings in sections, one at a time: General, PC shutdown (PC only), UPS, Battery, Advanced.
+- PC shutdown settings save by themselves (no Save button); dependent options are disabled; a line says whether automatic shutdown is on.
+- Advanced: run files, purchase info, battery setup, UPS scan, NUT server, input source teaching; phone: battery setup and animation switch.
+- Battery Bluetooth shows its state instead of staying on "Searching".
+- New app icon: isometric UPS tower in the Home drawing style; separate white notification icon on the phone.
+- PC: no sideways scroll bar, wider column, card borders. "Phone connection" status removed.
+
 ## v103 (not built or tested)
+- Home: the fourth tile shows mains voltage while mains is on, so the grid stays full.
+- Home: time left and banner also work from the BMS while the UPS reading is missing.
+- Home, phone and PC: device names from the readings, bars follow the cell count, 50/60 Hz, empty cards hidden, UPS runtime estimate without a BMS.
 - PC Home: the same changes as the phone Home; the duplicate mode badge on the battery card is removed.
-- Phone Home: outage banner and duration, time left from the BMS, two larger battery readings, clearer cell and temperature tiles, outage and capacity tiles, gap badge only from 0.5 V, drawing taps on UPS/battery open Details.
+- Phone Home: outage banner and duration, time left from the BMS, two larger battery readings, clearer cell and temperature tiles, outage and capacity tiles, gap badge only from 0.5 V.
 
 ## v102 (not built or tested; not compiled)
 - PC Home: fits the window (two columns when wide), smooth wheel scrolling, cleaner text.

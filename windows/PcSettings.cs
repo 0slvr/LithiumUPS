@@ -107,76 +107,97 @@ class ShutdownGuard
     }
 }
 
-// Settings only a PC has, at the end of the Settings page.
+// Settings only a PC has. Every change is saved at once.
 static class PcSettingsSection
 {
-    public static void Build(Page list, Action saved)
+    // Returns what to run after a language change.
+    public static Action Build(Page shutdown, Page advanced, Action saved)
     {
         var s = PcSettings.Load();
-        var apply = new List<Action>();
+        var refresh = () => { };
+        void Store() { s.Save(); refresh(); saved(); }
 
-        void Title(string t) => list.Heading(t);
-        void Add(string name, Control c, string note = "") => list.Controls.Add(new Row(name, c, note));
-        void Check(string name, bool value, Action<bool> set, string note = "")
+        Row Add(Page page, string name, Control c, string note = "")
+        {
+            var row = new Row(name, c, note);
+            page.Controls.Add(row);
+            return row;
+        }
+        Row Check(string name, bool value, Action<bool> set, string note = "")
         {
             var c = new Toggle { On = value };
-            c.Click += (_, _) => c.On = !c.On;
-            apply.Add(() => set(c.On));
-            Add(name, c, note);
+            c.Click += (_, _) => { set(c.On = !c.On); Store(); };
+            return Add(shutdown, name, c, note);
         }
-        void Number(string name, int value, int max, Action<int> set, string note = "")
+        Row Number(Page page, string name, int value, int max, Action<int> set, string note = "")
         {
             var c = new Num { Maximum = max, Value = value };
-            apply.Add(() => set((int)c.Value));
-            Add(name, c, note);
+            c.Changed += () => { set((int)c.Value); Store(); };
+            return Add(page, name, c, note);
         }
-        void Input(string name, string value, Action<string> set, string hint = "")
+        void Input(string name, string value, Action<string> set, string hint = "", bool date = false)
         {
             var c = new TextBox { Text = value, PlaceholderText = Loc.T(hint), Tag = hint };
-            apply.Add(() => set(c.Text.Trim()));
-            Add(name, new Field(c));
+            var field = new Field(c);
+            Add(advanced, name, field);
+            c.TextChanged += (_, _) =>
+            {
+                var text = c.Text.Trim();
+                // A half typed or wrong date is not saved: it would silently turn the reminder off.
+                if (date && text != "" && !DateTime.TryParseExact(text, "yyyy-MM-dd",
+                        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                {
+                    c.ForeColor = Color.FromArgb(251, 113, 133);
+                    return;
+                }
+                c.ForeColor = Theme.Ink;
+                set(text);
+                Store();
+            };
         }
 
-        Title("PC shutdown on power cut");
-        list.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8), Text = Loc.T("Choose when to shut down, then press Save at the bottom."),
-            Tag = "Choose when to shut down, then press Save at the bottom." });
+        shutdown.Heading("PC shutdown on power cut");
+        var summary = new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8) };
+        shutdown.Controls.Add(summary);
         Check("Shut down after a time", s.AfterOn, v => s.AfterOn = v, "Counts from the moment mains is lost.");
-        Number("Minutes", s.AfterMinutes, 999, v => s.AfterMinutes = v, "Default: 10");
+        var minutes = Number(shutdown, "Minutes", s.AfterMinutes, 999, v => s.AfterMinutes = v, "Default: 10");
         Check("Shut down at charge level (BMS)", s.SocOn, v => s.SocOn = v, "Needs the battery Bluetooth.");
-        Number("Percent", s.Soc, 100, v => s.Soc = v, "Default: 20");
+        var percent = Number(shutdown, "Percent", s.Soc, 100, v => s.Soc = v, "Default: 20");
         Check("Shut down on UPS low battery", s.OnLow, v => s.OnLow = v);
-        Check("Sleep instead of shutdown", s.Sleep, v => s.Sleep = v);
-        Check("Also turn the UPS off", s.UpsOff, v => s.UpsOff = v, "Power to everything on the UPS will stop.");
-        Number("Warning seconds", s.WarnSeconds, 600, v => s.WarnSeconds = v, "Time to cancel. Default: 30");
+        shutdown.Heading("When shutting down");
+        var sleep = Check("Sleep instead of shutdown", s.Sleep, v => s.Sleep = v);
+        var upsOff = Check("Also turn the UPS off", s.UpsOff, v => s.UpsOff = v, "Power to everything on the UPS will stop.");
+        var warning = Number(shutdown, "Warning seconds", s.WarnSeconds, 600, v => s.WarnSeconds = v, "Time to cancel. Default: 30");
+        minutes.Child = percent.Child = true;
+
+        advanced.Heading("Run a file");
         Input("Run file before shutdown", s.RunFile, v => s.RunFile = v, "Optional: full file path");
         Input("Run file on cancel", s.CancelFile, v => s.CancelFile = v, "Optional: full file path");
-        Title("Purchase info");
+        advanced.Heading("Purchase info");
         Input("UPS alias", s.Alias, v => s.Alias = v, "Example: Office UPS");
         Input("UPS P/N", s.PartNumber, v => s.PartNumber = v);
-        Input("UPS purchase date (yyyy-mm-dd)", s.UpsBought, v => s.UpsBought = v, "Example: 2026-01-31");
-        Number("UPS warranty (years)", s.UpsWarrantyYears, 50, v => s.UpsWarrantyYears = v, "0 = not set");
-        Input("Battery purchase date (yyyy-mm-dd)", s.BatteryBought, v => s.BatteryBought = v, "Example: 2026-01-31");
-        Number("Battery warranty (years)", s.BatteryWarrantyYears, 50, v => s.BatteryWarrantyYears = v, "0 = not set");
-        Number("Battery lifecycle (months)", s.BatteryLifeMonths, 600, v => s.BatteryLifeMonths = v, "0 = no replacement reminder");
+        Input("UPS purchase date (yyyy-mm-dd)", s.UpsBought, v => s.UpsBought = v, "Example: 2026-01-31", true);
+        Number(advanced, "UPS warranty (years)", s.UpsWarrantyYears, 50, v => s.UpsWarrantyYears = v, "0 = not set");
+        Input("Battery purchase date (yyyy-mm-dd)", s.BatteryBought, v => s.BatteryBought = v, "Example: 2026-01-31", true);
+        Number(advanced, "Battery warranty (years)", s.BatteryWarrantyYears, 50, v => s.BatteryWarrantyYears = v, "0 = not set");
+        Number(advanced, "Battery lifecycle (months)", s.BatteryLifeMonths, 600, v => s.BatteryLifeMonths = v, "0 = no replacement reminder");
 
-        var save = new Btn { Text = "Save", Primary = true, Width = 160, Margin = new Padding(0, 16, 0, 0) };
-        save.Click += (_, _) =>
+        refresh = () =>
         {
-            apply.ForEach(a => a());
-            // A mistyped date would silently turn the reminder off.
-            if (new[] { s.UpsBought, s.BatteryBought }.Any(d => d != "" && !DateTime.TryParseExact(d, "yyyy-MM-dd",
-                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)))
-            {
-                Loc.Show("Enter the date like this: 2026-12-31");
-                return;
-            }
-            s.Save();
-            save.Text = "Saved";
-            save.Invalidate();
-            _ = Task.Delay(2000).ContinueWith(_ => { if (!save.IsDisposed) { save.Text = "Save"; save.Invalidate(); } },
-                TaskScheduler.FromCurrentSynchronizationContext());
-            saved();
+            minutes.Active = s.AfterOn;
+            percent.Active = s.SocOn;
+            bool any = s.AfterOn || s.SocOn || s.OnLow;
+            sleep.Active = warning.Active = any;
+            upsOff.Active = any && !s.Sleep; // sleeping never turns the UPS off
+            string L(string en, string ar) => Loc.Arabic ? ar : en;
+            var when = new List<string>();
+            if (s.AfterOn) when.Add(L($"after {s.AfterMinutes} min", $"بعد {s.AfterMinutes} دقيقة"));
+            if (s.SocOn) when.Add(L($"at {s.Soc}% charge", $"عند شحن {s.Soc}%"));
+            if (s.OnLow) when.Add(L("on UPS low battery", "عند ضعف بطارية الـUPS"));
+            summary.Text = any ? L("Automatic shutdown: on, ", "الإطفاء التلقائي: شغال، ") + string.Join(L(" or ", " أو "), when)
+                : L("Automatic shutdown: off. The PC will not shut down by itself.", "الإطفاء التلقائي: متوقف. الحاسبة ما راح تطفي وحدها.");
         };
-        list.Controls.Add(save);
+        refresh();
+        return refresh;
     }
 }

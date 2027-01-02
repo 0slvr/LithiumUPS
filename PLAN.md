@@ -38,7 +38,8 @@ Lightweight Windows + Android app for people who add external lithium batteries 
 - [ ] Optional: Windows laptop-battery integration (`elupus/nut_hid`)
 
 ## Status
-- v103 (not built or tested): phone and PC Home changes. Test: build; mains off and on; time left; tap UPS and battery; both languages.
+- v104 (not built or tested; not compiled, no .NET or Android SDK): Settings in sections with autosave, PC and phone. Test: build both; every section in both languages; shutdown switches grey out dependents and stay saved after restart; no sideways scroll; one UPS setting; battery status with Bluetooth off. Also check the new app icon and the notification icon.
+- v103 (not built or tested): phone and PC Home changes. Test: build; mains off and on; time left; tap every part of the drawing; both languages.
 - v102 (not built or tested; not compiled, no .NET): PC Home responsive, Details and Settings like the phone. Test: build; Home narrow and maximized; each Details tab, Ignore; every Settings section, one UPS setting, limit dialog; both languages.
 - v101 (not built or tested): PC Home drawn like the phone, with the isometric drawing. Not compiled in this session (no .NET). Test: build, both languages, resize, every tap area, Bluetooth chip, Needs review, tabs. Next: Details and Settings pages.
 - v100 (not built or tested): PC Home and tabs in the phone order. Test: both languages, resize, every card and tab. Next: one Settings page.

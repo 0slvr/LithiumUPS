@@ -202,7 +202,7 @@ static class Loc
         ("BMS information", "معلومات الـBMS"),
         ("BMS protection settings (read only)", "إعدادات حماية الـBMS (قراءة فقط)"),
         ("All details", "كل التفاصيل"),
-        ("Advanced", "المتقدم"),
+        ("Advanced", "متقدم"),
         ("UPS (live)", "الـUPS (مباشر)"),
         ("UPS (device replies)", "الـUPS (ردود الجهاز)"),
         ("Battery (BMS)", "البطارية (BMS)"),
@@ -512,7 +512,17 @@ static class Loc
         ("Warning code", "رمز تحذير"),
         ("Account", "الحساب"),
         ("Details", "التفاصيل"),
-        ("Sync", "المزامنة")
+        ("Sync", "المزامنة"),
+        ("PC shutdown", "إطفاء الحاسبة"),
+        ("UPS device", "اليوبي اس"),
+        ("When shutting down", "عند الإطفاء"),
+        ("Run a file", "تشغيل ملف"),
+        ("Alert limits", "حدود التنبيه"),
+        ("UPS hardware", "عتاد الـUPS"),
+        ("Reading the battery from the phone", "قراءة البطارية من الموبايل"),
+        ("Bluetooth is off or missing", "البلوتوث مطفي أو غير موجود"),
+        ("Battery not found. Keep it near and close the JK app.", "ما انلكت البطارية. خليها قريبة وسد تطبيق JK."),
+        ("Battery not answering. Keep it near and close the JK app.", "البطارية ما ترد. خليها قريبة وسد تطبيق JK.")
     };
 
     public static string T(string text)

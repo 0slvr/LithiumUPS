@@ -137,7 +137,7 @@ class AlertService : Service() {
     override fun onBind(intent: Intent?) = null
 
     private fun note(channel: String, text: String): Notification =
-        Notification.Builder(this, channel).setSmallIcon(R.drawable.logo_ups)
+        Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_notify)
             .setContentTitle("LithiumUPS").setContentText(Tr.t(text)).build()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

@@ -304,6 +304,12 @@ class MainActivity : Activity() {
         }.apply { tag = "out"; textSize = 13f; minHeight = 0; minimumHeight = 0 }
         showAccount()
         val controlBox = section("UPS control")
+        val batteryBox = section("Battery")
+        val advancedBox = section("Advanced")
+        val hardwareBox = column() // battery setup from the UPS
+        advancedBox.addView(hardwareBox, gap())
+        val bleState = TextView(this).apply { setTextColor(Color.WHITE); textSize = 15f }
+        batteryBox.addView(bleState, gap())
 
         fun startMonitoring() {
             prefs.edit().putString("mac", mac.text.toString().trim().uppercase()).apply()
@@ -340,6 +346,7 @@ class MainActivity : Activity() {
             }
         }
         btChip.visibility = View.GONE // the BT pill in the page opens it
+        button(batteryBox, "Bluetooth settings", Color.rgb(18, 25, 36)) { btChip.performClick() }
         ui.addView(btChip, 0, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
         (ui.getChildAt(1).layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
         val alerts = android.widget.Switch(this).apply {
@@ -357,11 +364,11 @@ class MainActivity : Activity() {
                 override fun onStartTrackingTouch(s: android.widget.SeekBar) {}
                 override fun onStopTrackingTouch(s: android.widget.SeekBar) {}
             })
-            draw(prefs.getInt(key, def)); btBox.addView(name, gap()); btBox.addView(bar, gap())
+            draw(prefs.getInt(key, def)); batteryBox.addView(name, gap()); batteryBox.addView(bar, gap())
         }
         slider("Low battery alert", "تنبيه انخفاض البطارية", "%", "socLimit", 20, 5, 50)
         slider("Cell difference limit", "حد فرق الخلايا", "mV", "diffLimit", 100, 50, 200)
-        btBox.addView(android.widget.Switch(this).apply {
+        advancedBox.addView(android.widget.Switch(this).apply {
             text = if (Tr.arabic) "إيقاف الحركة للأجهزة الضعيفة" else "Stop animation on slow devices"
             setTextColor(Color.WHITE); isChecked = prefs.getBoolean("still", false)
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("still", on).apply() }
@@ -518,19 +525,19 @@ class MainActivity : Activity() {
                             setSpan(android.text.style.RelativeSizeSpan(0.85f), state.length, length, 33)
                         }
                     }
-                    fun header(en: String, ar: String) {
-                        if (optionsBox.findViewWithTag<View>(en) != null) return
-                        optionsBox.addView(TextView(this).apply {
+                    fun header(en: String, ar: String, into: LinearLayout = optionsBox) {
+                        if (into.findViewWithTag<View>(en) != null) return
+                        into.addView(TextView(this).apply {
                             tag = en; text = if (Tr.arabic) ar else en; textSize = 13f; setTextColor(Color.WHITE)
                             typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(dp(4), dp(10), dp(4), dp(2))
                         })
                     }
-                    fun item(id: String, text: String, action: () -> Unit) {
-                        val old = optionsBox.findViewWithTag<Button>(id)
+                    fun item(id: String, text: String, into: LinearLayout = optionsBox, action: () -> Unit) {
+                        val old = into.findViewWithTag<Button>(id)
                         if (old != null) { old.text = styled(Tr.t(text)); old.setOnClickListener { action() }; return }
-                        val last = optionsBox.getChildAt(optionsBox.childCount - 1) as? LinearLayout
+                        val last = into.getChildAt(into.childCount - 1) as? LinearLayout
                         val line = if (id != "PF" && last != null && last.childCount < 2) last
-                            else LinearLayout(this).also { optionsBox.addView(it) }
+                            else LinearLayout(this).also { into.addView(it) }
                         val cell = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(6), dp(3), 0) }
                         button(line, text, Color.rgb(9, 13, 20), cell, action).apply {
                             tag = id; this.text = styled(Tr.t(text)); gravity = Gravity.CENTER
@@ -559,11 +566,11 @@ class MainActivity : Activity() {
                         if (limits?.has(command) != true) continue
                         val now = limits.optString(command)
                         when {
-                            command.startsWith("BAT") -> header("Battery setup", "إعداد البطارية")
+                            command.startsWith("BAT") -> header("Battery setup", "إعداد البطارية", hardwareBox)
                             command.startsWith("HE") || command.startsWith("FRE") -> header("ECO limits", "حدود ECO")
                             else -> header("Bypass limits", "حدود الـBypass")
                         }
-                        item(command, Tr.t(name) + ": " + now) {
+                        item(command, Tr.t(name) + ": " + now, if (command.startsWith("BAT")) hardwareBox else optionsBox) {
                             val number = EditText(this).apply {
                                 setText(now)
                                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -771,12 +778,11 @@ class MainActivity : Activity() {
             grow(Tr.t(title), rows)
         }
         var zoomed = false
-        var goDetails: (String) -> Unit = {}
         web.addJavascriptInterface(object {
             @android.webkit.JavascriptInterface
             fun zoomed(on: Boolean) { runOnUiThread { zoomed = on } }
             @android.webkit.JavascriptInterface
-            fun tap(card: String) { runOnUiThread { when (card) { "bt" -> btChip.performClick(); "goUps" -> goDetails("#UPS"); "goBattery" -> goDetails("#Battery"); else -> open(card) } } }
+            fun tap(card: String) { runOnUiThread { if (card == "bt") btChip.performClick() else open(card) } }
         }, "app")
         web.loadUrl("file:///android_asset/home.html")
         hero.setOnClickListener { open("battery") }
@@ -801,7 +807,27 @@ class MainActivity : Activity() {
         (btBox.getChildAt(0) as TextView).apply {
             text = if (Tr.arabic) "عام" else "General"; setTextColor(Color.rgb(92, 242, 184))
         }
-        val pages = listOf(ui, page(detailsBox), page(cloudBox, btBox, logBox, controlBox))
+        // Settings in sections, one shown at a time, as on the PC (PC shutdown is PC only).
+        val groups = listOf(page(btBox, cloudBox, logBox), page(controlBox), page(batteryBox), page(advancedBox))
+        val chips = row().apply { setPadding(dp(13), dp(8), dp(13), 0) }
+        val chipButtons = mutableListOf<Button>()
+        fun pick(at: Int) {
+            groups.forEachIndexed { i, g -> g.visibility = if (i == at) View.VISIBLE else View.GONE }
+            chipButtons.forEachIndexed { i, b ->
+                interactive(b, if (i == at) Color.rgb(92, 242, 184) else panel, 99)
+                b.setTextColor(if (i == at) Color.rgb(6, 43, 27) else Color.WHITE)
+            }
+        }
+        listOf("General", "UPS device", "Battery", "Advanced").forEachIndexed { i, name ->
+            val b = button(chips, name, panel, share()) { pick(i) }
+            b.textSize = 13f; b.maxLines = 1; b.minWidth = 0; b.minimumWidth = 0; b.stateListAnimator = null; b.setPadding(0, 0, 0, 0)
+            chipButtons.add(b)
+        }
+        val settingsPage = column()
+        settingsPage.addView(chips)
+        groups.forEach { settingsPage.addView(it) }
+        pick(0)
+        val pages = listOf(ui, page(detailsBox), settingsPage)
         val tabs = row()
         val tabButtons = mutableListOf<Button>()
         var current = 0
@@ -827,7 +853,6 @@ class MainActivity : Activity() {
             tabButtons.add(b)
         }
         review.setOnClickListener { history.add(current); show(1) }
-        goDetails = { id -> detailsView.open(id); history.add(current); show(1) }
         closeSettings = {
             when {
                 current == 0 && zoomed -> { zoomed = false; web.evaluateJavascript("zoom(null)", null); true }
@@ -937,6 +962,8 @@ class MainActivity : Activity() {
                         }
                         info.text = Tr.t(listOf(cloudNote, BmsState.status, BmsState.pc).filter { it.isNotEmpty() && it != "Battery connected" }.joinToString("\n"))
                         info.visibility = if (info.text.isEmpty()) View.GONE else View.VISIBLE
+                        bleState.text = if (prefs.getBoolean("phoneBt", false)) Tr.t(BmsState.status)
+                            else if (Tr.arabic) "بلوتوث الموبايل مطفي، قراءة البطارية من الحاسبة" else "Phone Bluetooth is off; the battery is read by the PC"
                         val f = data?.optString("flags", "") ?: ""
                         if (f.isNotEmpty()) {
                             val now = f[0] == '0'

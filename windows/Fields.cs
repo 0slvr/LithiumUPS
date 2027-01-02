@@ -21,7 +21,7 @@ class Field : Control
     {
         base.OnLayout(e);
         Box.BackColor = Theme.Card;
-        Box.ForeColor = Theme.Ink;
+        Box.ForeColor = Box.ReadOnly ? Theme.Muted : Theme.Ink;
         Box.SetBounds(10, (Height - Box.PreferredHeight) / 2, Width - 20, Box.PreferredHeight);
     }
 
@@ -44,11 +44,30 @@ class Num : FlowLayoutPanel
     public decimal Value
     {
         get { Read(); return value; }
-        set { this.value = Math.Clamp(value, minimum, maximum); box.Text = this.value.ToString("F" + DecimalPlaces, CultureInfo.InvariantCulture); }
+        set { this.value = Math.Clamp(value, minimum, maximum); box.Text = this.value.ToString("F" + DecimalPlaces, CultureInfo.InvariantCulture); pause?.Stop(); }
+    }
+
+    // Raised a moment after the value stops changing, so a half typed number is not saved.
+    public event Action? Changed;
+    readonly System.Windows.Forms.Timer pause = new() { Interval = 800 };
+
+    public bool Active
+    {
+        set
+        {
+            foreach (var step in Controls.OfType<Btn>()) { step.Enabled = value; step.Invalidate(); }
+            box.ReadOnly = !value;
+            box.TabStop = value;
+            box.BackColor = Theme.Card;
+            box.ForeColor = value ? Theme.Ink : Theme.Muted;
+        }
     }
 
     public Num()
     {
+        pause.Tick += (_, _) => { pause.Stop(); Changed?.Invoke(); };
+        box.TextChanged += (_, _) => { pause.Stop(); pause.Start(); };
+        Disposed += (_, _) => pause.Dispose();
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Margin = Padding.Empty;
@@ -57,13 +76,13 @@ class Num : FlowLayoutPanel
         Btn Step(string text, int by)
         {
             var b = new Btn { Text = text, Size = new Size(36, 36), MinimumSize = new Size(36, 36), Margin = new Padding(2, 0, 2, 0) };
-            b.Click += (_, _) => Value = Value + by;
+            b.Click += (_, _) => { Value = Value + by; pause.Start(); };
             return b;
         }
         Controls.Add(Step("−", -1));
         Controls.Add(new Field(box, 72) { Margin = Padding.Empty });
         Controls.Add(Step("+", 1));
-        box.Leave += (_, _) => Value = Value; // tidy what was typed
+        box.Leave += (_, _) => { Value = Value; Changed?.Invoke(); }; // tidy what was typed
     }
 
     void Read()

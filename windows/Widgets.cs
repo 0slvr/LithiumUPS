@@ -110,6 +110,7 @@ class Toggle : Control
         var g = e.Graphics;
         g.Clear(Parent?.BackColor ?? Theme.Card);
         float h = Height - 4, w = Width - 4;
+        if (!Enabled) { Ui.Box(g, new RectangleF(2, 2, w, h), Theme.Card, Theme.Stroke, h); using var off = new SolidBrush(Theme.Stroke); g.FillEllipse(off, On != Loc.Arabic ? w - h + 6 : 6, 6, h - 8, h - 8); return; }
         Ui.Box(g, new RectangleF(2, 2, w, h), On ? Theme.Accent : Theme.Card, Focused ? Theme.Ink : On ? Theme.Accent : Theme.Muted, h);
         using var knob = new SolidBrush(On ? Ui.OnAccent : Theme.Muted);
         g.FillEllipse(knob, On != Loc.Arabic ? w - h + 6 : 6, 6, h - 8, h - 8);
@@ -121,6 +122,20 @@ class Row : Control
 {
     readonly string title, note;
     readonly Control side;
+
+    bool active = true;
+    public bool Child; // belongs to the switch above it: drawn indented
+    public bool Active
+    {
+        get => active;
+        set
+        {
+            active = value;
+            if (side is Num number) number.Active = value;
+            else side.Enabled = value;
+            Invalidate();
+        }
+    }
 
     public Row(string title, Control side, string note = "")
     {
@@ -143,10 +158,12 @@ class Row : Control
         var g = e.Graphics;
         g.Clear(Parent?.BackColor ?? Theme.Window);
         Ui.Box(g, new RectangleF(0, 0, Width - 1, Height - 1), Theme.Card, Theme.Stroke);
-        int left = Loc.Arabic ? side.Right + 8 : 16;
-        int room = Math.Max(10, Loc.Arabic ? Width - left - 16 : side.Left - 24);
+        int indent = Child ? 22 : 0;
+        if (Child) Ui.Box(g, new RectangleF(Loc.Arabic ? Width - 18 : 14, 12, 3, Height - 24), Theme.Stroke, Theme.Stroke, 3);
+        int left = Loc.Arabic ? side.Right + 8 : 16 + indent;
+        int room = Math.Max(10, Loc.Arabic ? Width - left - 16 - indent : side.Left - 8 - left);
         var flags = TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | Loc.Flags(Loc.T(title));
-        TextRenderer.DrawText(g, Loc.T(title), Font, new Rectangle(left, 0, room, note == "" ? Height : 40), Theme.Ink, flags);
+        TextRenderer.DrawText(g, Loc.T(title), Font, new Rectangle(left, 0, room, note == "" ? Height : 40), Active ? Theme.Ink : Theme.Muted, flags);
         if (note == "") return;
         using var small = new Font(Font.FontFamily, Font.Size - 1.5f);
         TextRenderer.DrawText(g, Loc.T(note), small, new Rectangle(left, 34, room, 26), Theme.Muted, flags);
@@ -156,6 +173,16 @@ class Row : Control
 // A scrolling column whose rows stretch to the window.
 class Page : FlowLayoutPanel
 {
+    public const int Column = 820; // widest the column gets, before display scaling
+
+    // A settings column never scrolls sideways.
+    [DllImport("user32.dll")] static extern bool ShowScrollBar(IntPtr h, int bar, bool show);
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0083) ShowScrollBar(Handle, 0, false);
+        base.WndProc(ref m);
+    }
+
     public Page()
     {
         Dock = DockStyle.Fill;
@@ -190,6 +217,8 @@ class Page : FlowLayoutPanel
             path.AddArc(card.X, card.Bottom - d, d, d, 90, 90);
             path.CloseFigure();
             e.Graphics.FillPath(brush, path);
+            using var edge = new Pen(Theme.Stroke);
+            e.Graphics.DrawPath(edge, path);
             card = Rectangle.Empty;
         }
         foreach (Control c in Controls)
@@ -217,8 +246,9 @@ class Page : FlowLayoutPanel
 
     void Stretch(Control c)
     {
+        c.Margin = new Padding(0, c.Margin.Top, 0, c.Margin.Bottom);
         if (c is Row) c.Width = RowWidth;
-        else if (c is UpsPanel ups) ups.Fit(RowWidth);
+        else if (c is TilePanel tiles) tiles.Fit(RowWidth);
         else if (c is FlowLayoutPanel)
         {
             c.MaximumSize = new Size(RowWidth, 0);
@@ -233,7 +263,7 @@ class Page : FlowLayoutPanel
         base.OnClientSizeChanged(e);
         SuspendLayout(); // one layout for all rows while the window is resized
         // One centred column, as wide as the phone's page on a big screen.
-        int side = Math.Max(20, (ClientSize.Width - 600 * DeviceDpi / 96) / 2);
+        int side = Math.Max(20, (ClientSize.Width - Column * DeviceDpi / 96) / 2);
         Padding = new Padding(side, 12, side, 20);
         foreach (Control c in Controls) Stretch(c);
         ResumeLayout(true);

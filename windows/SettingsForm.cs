@@ -2,8 +2,39 @@ using System.Globalization;
 
 // UPS settings (Voltronic PI01), two tiles in a line as on the phone. Values come from the UPS; every change
 // is confirmed, answered by the UPS (ACK/NAK) and read back. The phone has the same settings (Program.cs).
-class UpsPanel : FlowLayoutPanel
+// A column of headings and two-per-line tiles.
+class TilePanel : FlowLayoutPanel
 {
+    public TilePanel()
+    {
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        Margin = Padding.Empty;
+        Fit(560);
+    }
+
+    public void Fit(int width)
+    {
+        if (MaximumSize.Width == width) return;
+        SuspendLayout();
+        MinimumSize = MaximumSize = Size.Empty;
+        MaximumSize = new Size(width, 0);
+        MinimumSize = new Size(width, 0);
+        foreach (Control child in Controls) StretchChild(child, width);
+        ResumeLayout(true);
+    }
+
+    protected static void StretchChild(Control c, int width)
+    {
+        if (c is Tile) c.Width = width / 2 - 6;
+        else if (c is Label) c.MinimumSize = c.MaximumSize = new Size(width - 6, 0);
+    }
+}
+
+class UpsPanel : TilePanel
+{
+    // Battery setup and the scan, shown under Advanced.
+    public readonly TilePanel Extra = new();
     static readonly (char Code, string Name, string Warning)[] Options =
     {
         ('E', "ECO mode", "Output comes straight from mains."),
@@ -37,62 +68,39 @@ class UpsPanel : FlowLayoutPanel
     Dictionary<string, string>? replies;
     bool loading;
 
-    public UpsPanel()
-    {
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        Margin = Padding.Empty;
-        Fit(560);
-    }
-
-    public void Fit(int width)
-    {
-        if (MaximumSize.Width == width) return;
-        SuspendLayout();
-        MinimumSize = MaximumSize = Size.Empty;
-        MaximumSize = new Size(width, 0);
-        MinimumSize = new Size(width, 0);
-        foreach (Control child in Controls) StretchChild(child, width);
-        ResumeLayout(true);
-    }
-
-    static void StretchChild(Control c, int width)
-    {
-        if (c is Tile) c.Width = width / 2 - 6;
-        else if (c is Label) c.MinimumSize = c.MaximumSize = new Size(width - 6, 0);
-    }
-
     public async Task Reload()
     {
         if (loading) return;
         loading = true;
-        Enabled = false;
+        Enabled = Extra.Enabled = false;
         if (replies == null) Build();
         var fresh = await Task.Run(() => new[] { "QFLAG", "QBV" }.Concat(Limits.Select(l => l.Query)).ToDictionary(q => q, q => Ups.Query(q)));
         loading = false;
         if (IsDisposed) return;
         replies = fresh;
         Build();
-        Enabled = true;
+        Enabled = Extra.Enabled = true;
     }
 
     public void Build()
     {
         SuspendLayout(); // lay out once, not after every tile
-        foreach (var old in Controls.Cast<Control>().ToArray()) old.Dispose();
+        Extra.SuspendLayout();
+        foreach (var old in Controls.Cast<Control>().Concat(Extra.Controls.Cast<Control>()).ToArray()) old.Dispose();
+        FlowLayoutPanel target = this;
         void Add(Control c)
         {
-            Controls.Add(c);
-            StretchChild(c, MaximumSize.Width);
+            target.Controls.Add(c);
+            StretchChild(c, target.MaximumSize.Width);
         }
         void Header(string text)
         {
             var label = new Label { AutoSize = true, Text = Loc.T(text), Margin = new Padding(3, 10, 3, 2) };
             Add(label);
             label.ForeColor = Theme.Muted;
-            SetFlowBreak(label, true);
+            target.SetFlowBreak(label, true);
         }
-        void Last() { if (Controls.Count > 0) SetFlowBreak(Controls[^1], true); }
+        void Last() { if (target.Controls.Count > 0) target.SetFlowBreak(target.Controls[^1], true); }
 
         if (replies == null) Header("Reading from the UPS…");
         else
@@ -147,6 +155,7 @@ class UpsPanel : FlowLayoutPanel
             var qbv = replies["QBV"].TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (qbv.Length >= 3 && int.TryParse(qbv[1], out var count) && int.TryParse(qbv[2], out var groups))
             {
+                target = Extra;
                 Header("Battery setup");
                 void Battery(string name, int value, int max, Func<int, string> command)
                 {
@@ -165,9 +174,11 @@ class UpsPanel : FlowLayoutPanel
             }
         }
 
+        target = Extra;
         var scan = new Btn { Text = "Scan UPS", Size = new Size(160, 36), Margin = new Padding(3, 10, 3, 3) };
         scan.Click += async (_, _) => await Scan();
         Add(scan);
+        Extra.ResumeLayout(true);
         ResumeLayout(true);
     }
 
@@ -200,10 +211,10 @@ class UpsPanel : FlowLayoutPanel
 
     async Task Scan()
     {
-        Enabled = false;
+        Extra.Enabled = false;
         var lines = await Task.Run(() => ReadCommands.Select(q => q + ": " + Ups.Query(q)).ToArray());
         if (IsDisposed) return;
-        Enabled = true;
+        Extra.Enabled = true;
         try
         {
             var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "ups-scan.txt");

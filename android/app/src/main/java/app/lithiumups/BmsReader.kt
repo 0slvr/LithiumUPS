@@ -66,7 +66,7 @@ class BmsReader(private val context: Context, private val saved: String, private
             val scanner = adapter.bluetoothLeScanner ?: run { BmsState.status = "Turn Bluetooth on"; return }
             scanner.startScan(scanCallback)
             scanning = true
-            BmsState.status = "Searching for the battery…"
+            BmsState.status = if (searches++ == 0) "Searching for the battery…" else "Battery not found. Keep it near and close the JK app."
         } catch (e: Exception) { step("Search failed: ${e.message}") }
     }
 
@@ -77,6 +77,7 @@ class BmsReader(private val context: Context, private val saved: String, private
     }
     @Volatile private var active = true
     private var stage = ""
+    private var searches = 0
     private var bytes = 0
 
     private fun step(text: String) { stage = text; BmsState.status = text }
@@ -98,6 +99,7 @@ class BmsReader(private val context: Context, private val saved: String, private
     fun stop() { active = false; handler.removeCallbacksAndMessages(null); stopScan(); gatt?.close() }
 
     private fun connect() {
+        searches = 0
         try {
             BmsState.status = if (stage.isEmpty()) "Connecting to battery…"
                 else "Reconnecting… last stopped at: $stage ($bytes bytes received)"
