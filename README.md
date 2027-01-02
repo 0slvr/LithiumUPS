@@ -2,16 +2,16 @@
 ​<img src="android/app/src/main/res/drawable/logo_ups.png" alt="LithiumUPS Logo" width="110" />
 ​<h1>LithiumUPS</h1>
 ​<p>
-<strong>منصة متكاملة لمراقبة بطاريات الليثيوم وأنظمة الـ UPS لحظياً</strong>
+<strong>Real-time monitoring platform for Lithium batteries and UPS systems</strong>
 
-تحكّم ذكي، تنبيهات فورية، ومزامنة سلسة بين <b>Windows</b> و <b>Android</b>.
+Smart control, instant alerts, and seamless sync between <b>Windows</b> and <b>Android</b>.
 </p>
 ​<p>
 <a href="../../releases/latest">
-<img src="https://img.shields.io/badge/تحميل_أحدث_إصدار-v1.0.0-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest Release" />
+<img src="https://img.shields.io/badge/Download_Latest-v1.0.0-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest Release" />
 </a>
-<a href="#البناء-من-المصدر">
-<img src="https://img.shields.io/badge/البناء_من_المصدر-Docs-3B82F6?style=for-the-badge&logo=bookstack&logoColor=white" alt="Build Docs" />
+<a href="#build-from-source">
+<img src="https://img.shields.io/badge/Build_from_Source-Docs-3B82F6?style=for-the-badge&logo=bookstack&logoColor=white" alt="Build Docs" />
 </a>
 </p>
 ​<p>
@@ -21,8 +21,8 @@
 <img src="https://img.shields.io/badge/Protocol-NUT-F59E0B?style=flat-square&logo=linux&logoColor=white" />
 </p>
 ​<!-- 
-أضف صورة العرض الرئيسية للتطبيق هنا:
+Add your main UI preview image here:
 <img src="docs/preview.png" alt="LithiumUPS UI Preview" width="85%" />
 -->
 ​</div>
-​✨ أبرز المميزات
+​✨ Key Features
