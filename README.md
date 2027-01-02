@@ -25,4 +25,6 @@ Add your main UI preview image here:
 <img src="docs/preview.png" alt="LithiumUPS UI Preview" width="85%" />
 -->
 ​</div>
+​📖 Overview
+​LithiumUPS is a lightweight, real-time monitoring app for LiFePO4 battery packs and UPS systems across Windows and Android. It connects directly to Smart BMS units (such as JK BMS and JBD) over Bluetooth (BLE) and to UPS servers via NUT, giving you instant visibility into voltage, current, SOC, cell balance, power source status, and faults—with background alerts and optional cloud sync.
 ​✨ Key Features
