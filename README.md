@@ -80,6 +80,4 @@ Swap a UPS's lead-acid batteries for an external **LiFePO4** pack and your setup
 - **Android (`android/`):** Open `android/` in Android Studio or build with Gradle.
 - **Python prototype (`prototype/`):** Run `prototype/nut_falcon.py`.
 
-**Project docs:** [CHANGELOG.md](CHANGELOG.md) · [CLOUD.md](CLOUD.md) · [PLAN.md](PLAN.md) · [DEVICES-PLAN.md](DEVICES-PLAN.md) · [UI-PLAN.md](UI-PLAN.md)
-
 </details>
