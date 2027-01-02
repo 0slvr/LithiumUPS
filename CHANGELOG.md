@@ -1,6 +1,8 @@
 # Changelog
 
 ## v104 (not built or tested; not compiled)
+- Fix: one missed UPS read no longer restarts input source checking; PC "Full in" no longer overlaps the open panel.
+- Fix: "If power cuts now" uses only a draw that lasted 30 s; earlier saved values are dropped.
 - PC Bluetooth: turning it on opens the device list, and the list fills while searching.
 - Fix: a failed UPS-off command no longer cancels the PC shutdown.
 - Fix: phone monitoring starts again when the app opens, if it is switched on.

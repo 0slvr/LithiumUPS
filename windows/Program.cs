@@ -679,6 +679,18 @@ partial class MainForm : Form
         Loc.Show(line.Learn(name) ? name + " saved" : "Wait for one minute of steady input, then try again", "LithiumUPS"));
 
 
+    readonly List<(DateTime At, float Amps)> drawSamples = new();
+
+    // Only a discharge lasting 30 s counts (its median), not the current while mains switches back.
+    void MeasureDraw(float amps)
+    {
+        if (amps >= -0.3f) { drawSamples.Clear(); return; }
+        drawSamples.Add((DateTime.UtcNow, -amps));
+        if (DateTime.UtcNow - drawSamples[0].At < TimeSpan.FromSeconds(30)) return;
+        Prefs.LastDraw = drawSamples.Select(x => x.Amps).OrderBy(x => x).ElementAt(drawSamples.Count / 2);
+        drawSamples.Clear();
+    }
+
     async Task Poll()
     {
         while (!IsDisposed)
@@ -712,8 +724,9 @@ partial class MainForm : Form
                 board.TrackOutage(data == null ? null : Power.Look(battery, data).OnBattery);
                 // Kept here, not in the drawing code: the window may be hidden during the outage.
                 if (data != null && Power.Look(battery, data).OnBattery && battery.TryGetValue("bcur", out var bcur)
-                    && float.TryParse(bcur.Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var amps) && amps < -0.3f)
-                    Prefs.LastDraw = -amps;
+                    && float.TryParse(bcur.Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var amps))
+                    MeasureDraw(amps);
+                else drawSamples.Clear();
                 // Redraw only when something changed, so the page does not flicker or stutter.
                 if (previous.Count != board.Data.Count || previous.Except(board.Data).Any() || DateTime.UtcNow - lastDraw > TimeSpan.FromSeconds(2))
                 {

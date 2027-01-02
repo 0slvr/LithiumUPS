@@ -992,7 +992,7 @@ class MainActivity : Activity() {
                             else -> "On battery"
                         })
                         // Also saved while the app is open with monitoring off.
-                        if (onBattery && amps != null && amps < -0.3) prefs.edit().putFloat("lastDraw", (-amps).toFloat()).apply()
+                        if (onBattery && amps != null) DrawMeter.add(prefs, amps)
                         // Everything the 3D view draws, with a dash for anything missing.
                         val shown = all.toMutableMap()
                         shown["soc"] = soc.text.toString()
@@ -1017,7 +1017,7 @@ class MainActivity : Activity() {
                         shown["bt"] = flag(b != null)
                         shown["lineText"] = data?.optString("line", "")?.let { Tr.t(it) } ?: ""
                         shown["diffLimit"] = prefs.getInt("diffLimit", 100).toString()
-                        shown["lastDraw"] = prefs.getFloat("lastDraw", 0f).toString()
+                        shown["lastDraw"] = prefs.getFloat("outageDraw", 0f).toString()
                         shown["outAt"] = prefs.getLong("outAt", 0L).toString()
                         shown["still"] = if (prefs.getBoolean("still", false)) "1" else "0"
                         web.evaluateJavascript("window.render&&render(${JSONObject(shown as Map<*, *>)})", null)

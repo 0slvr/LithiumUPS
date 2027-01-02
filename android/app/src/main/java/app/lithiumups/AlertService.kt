@@ -10,6 +10,25 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
+// Current drawn in an outage, for "if power cuts now". Only a discharge lasting 30 s counts (its median),
+// so the small current while mains switches back is not saved.
+object DrawMeter {
+    private val samples = ArrayDeque<Pair<Long, Double>>()
+
+    @Synchronized fun add(prefs: android.content.SharedPreferences, amp: Double) {
+        if (amp >= -0.3) { samples.clear(); return }
+        val now = System.currentTimeMillis()
+        if (samples.isNotEmpty() && now - samples.last().first > 90000) samples.clear() // not one continuous discharge
+        samples.addLast(now to -amp)
+        while (samples.size > 60) samples.removeFirst()
+        if (now - samples.first().first < 30000) return
+        val median = samples.map { it.second }.sorted()[samples.size / 2]
+        prefs.edit().putFloat("outageDraw", median.toFloat()).apply()
+        // Start the next window.
+        samples.clear()
+    }
+}
+
 class AlertService : Service() {
     @Volatile private var running = false
 
@@ -23,10 +42,7 @@ class AlertService : Service() {
         if (!on && warned.remove(text)) log("Battery", "Ended: $text")
     }
 
-    // Current drawn from the battery, for "if power cuts now". Saved here so it works with the app closed.
-    private fun saveDraw(amp: Double) {
-        if (amp < -0.3) getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putFloat("lastDraw", (-amp).toFloat()).apply()
-    }
+    private fun saveDraw(amp: Double) = DrawMeter.add(getSharedPreferences("MainActivity", MODE_PRIVATE), amp)
 
     // The readings at the moment of an event, shown under it in the log.
     @Volatile private var readings = ""

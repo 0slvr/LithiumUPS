@@ -52,11 +52,11 @@ static class Prefs
     public static int SocLimit { get => soc; set { soc = value; Write("SocLimit", value); } }
     public static int DiffLimit { get => diff; set { diff = value; Write("DiffLimit", value); } } // millivolts
     // Current drawn in the last outage, stored in milliamps.
-    static int draw = Read("LastDraw", 0);
+    static int draw = Read("OutageDraw", 0);
     public static float LastDraw
     {
         get => draw / 1000f;
-        set { int next = (int)(value * 1000); if (Math.Abs(next - draw) < 100) return; draw = next; Write("LastDraw", next); }
+        set { int next = (int)(value * 1000); if (Math.Abs(next - draw) < 100) return; draw = next; Write("OutageDraw", next); }
     }
     public static bool Alerts { get => alerts == 1; set { alerts = value ? 1 : 0; Write("Alerts", alerts); } }
 }
@@ -276,7 +276,7 @@ class Board : Canvas
         var big = shown is int m ? "~" + (m >= 60 ? m / 60 + L(" h ", " س ") : "") + m % 60 + L(" m", " د") : V("brem");
         Str(g, big, At(347), row + 16, 27, Theme.Ink, end, true);
         Str(g, shown == null ? L("Remaining", "المتبقي") : left != null ? L("Time left", "الوقت المتبقي") : L("Time left (UPS estimate)", "الوقت المتبقي (تقدير UPS)"), At(347), row + 42, 10.8f, Theme.Muted, end);
-        if (eta != "") Str(g, eta, At(347), row - 8, 10.8f, Theme.Muted, end);
+        if (eta != "") Str(g, eta, 180, row + 42, 10.8f, Theme.Muted); // between the two labels, clear of the open panel
         Hit(At(8, 110), row, 110, 52, () => Open("battery"));
         Hit(At(242, 110), row, 110, 52, () => Open("remaining"));
         y += art + 68 + 10 + panel;

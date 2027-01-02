@@ -27,6 +27,8 @@ class SourceDetector
     public bool Add(Dictionary<string, string>? ups)
     {
         double Num(string k) => double.TryParse(ups![k].Split(' ')[0], NumberStyles.Float, C, out var x) ? x : 0;
+        // One missed read must not restart the minute of samples.
+        if (ups == null && DateTime.UtcNow - last < TimeSpan.FromSeconds(10)) return false;
         if (ups == null || ups["flags"][0] == '1' || Num("in") < 90 || Num("freq") < 40)
         {
             // A power cut usually comes before a changeover: start again.
