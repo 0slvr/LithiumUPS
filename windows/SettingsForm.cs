@@ -1,8 +1,8 @@
 using System.Globalization;
 
-// UPS settings (Voltronic PI01). Values come from the UPS; every change is confirmed,
-// answered by the UPS (ACK/NAK) and read back. The phone has the same settings (Program.cs).
-class SettingsForm : Form
+// UPS settings (Voltronic PI01), two tiles in a line as on the phone. Values come from the UPS; every change
+// is confirmed, answered by the UPS (ACK/NAK) and read back. The phone has the same settings (Program.cs).
+class UpsPanel : FlowLayoutPanel
 {
     static readonly (char Code, string Name, string Warning)[] Options =
     {
@@ -33,100 +33,165 @@ class SettingsForm : Form
         ("QBYF", "Bypass frequency", "PSF", "PGF", "00.0", 40, 70),
     };
 
-    readonly Page list = new();
+    // The last replies, kept so a language change redraws without asking the UPS again.
+    Dictionary<string, string>? replies;
+    bool loading;
 
-    public SettingsForm()
+    public UpsPanel()
     {
-        Text = Loc.T("UPS settings");
-        RightToLeft = Loc.Direction;
-        Font = new Font(Loc.Face, 10);
-        Controls.Add(list);
-        list.Controls.Add(new Label { AutoSize = true, Text = Loc.T("Reading from the UPS…") });
-        Load += async (_, _) => await Reload();
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        Margin = Padding.Empty;
+        Fit(560);
     }
 
-    static FlowLayoutPanel Inline(params Control[] items)
+    public void Fit(int width)
     {
-        var p = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
-        p.Controls.AddRange(items);
-        p.Size = p.PreferredSize;
-        return p;
+        if (MaximumSize.Width == width) return;
+        SuspendLayout();
+        MinimumSize = MaximumSize = Size.Empty;
+        MaximumSize = new Size(width, 0);
+        MinimumSize = new Size(width, 0);
+        foreach (Control child in Controls) StretchChild(child, width);
+        ResumeLayout(true);
     }
 
-    static Btn Set() => new() { Text = "Set", Size = new Size(72, 36), MinimumSize = new Size(72, 36) };
-
-    async Task Reload()
+    static void StretchChild(Control c, int width)
     {
-        list.Enabled = false;
-        var replies = await Task.Run(() => new[] { "QFLAG", "QBV" }.Concat(Limits.Select(l => l.Query)).ToDictionary(q => q, q => Ups.Query(q)));
+        if (c is Tile) c.Width = width / 2 - 6;
+        else if (c is Label) c.MinimumSize = c.MaximumSize = new Size(width - 6, 0);
+    }
+
+    public async Task Reload()
+    {
+        if (loading) return;
+        loading = true;
+        Enabled = false;
+        if (replies == null) Build();
+        var fresh = await Task.Run(() => new[] { "QFLAG", "QBV" }.Concat(Limits.Select(l => l.Query)).ToDictionary(q => q, q => Ups.Query(q)));
+        loading = false;
         if (IsDisposed) return;
-        list.SuspendLayout(); // lay out once, not after every row
-        foreach (var old in list.Controls.Cast<Control>().ToArray()) old.Dispose();
-        var scan = new Btn { Text = Loc.T("Scan UPS"), Size = new Size(160, 36) };
-        scan.Click += async (_, _) => await Scan();
-        list.Controls.Add(scan);
-        list.Heading("Options");
+        replies = fresh;
+        Build();
+        Enabled = true;
+    }
 
-        var flags = replies["QFLAG"];
-        int split = flags.IndexOf('D');
-        if (!flags.StartsWith("(E") || split < 0)
-            list.Controls.Add(new Label { AutoSize = true, Text = Loc.T("Could not read settings:") + " " + flags });
+    public void Build()
+    {
+        SuspendLayout(); // lay out once, not after every tile
+        foreach (var old in Controls.Cast<Control>().ToArray()) old.Dispose();
+        void Add(Control c)
+        {
+            Controls.Add(c);
+            StretchChild(c, MaximumSize.Width);
+        }
+        void Header(string text)
+        {
+            var label = new Label { AutoSize = true, Text = Loc.T(text), Margin = new Padding(3, 10, 3, 2) };
+            Add(label);
+            label.ForeColor = Theme.Muted;
+            SetFlowBreak(label, true);
+        }
+        void Last() { if (Controls.Count > 0) SetFlowBreak(Controls[^1], true); }
+
+        if (replies == null) Header("Reading from the UPS…");
         else
-            foreach (var (code, name, warning) in Options)
-            {
-                char letter = char.ToLowerInvariant(code);
-                bool on = flags[2..split].Contains(letter);
-                bool listed = on || flags[(split + 1)..].Contains(letter);
-                var toggle = new Toggle { On = on, Visible = listed };
-                toggle.Click += async (_, _) => await Apply(name, warning, (on ? "PD" : "PE") + code);
-                list.Controls.Add(new Row(name, toggle, listed ? warning : "Not reported by the UPS"));
-            }
-
-        foreach (var limit in Limits)
         {
-            // Reply is "(maximum minimum".
-            var p = replies[limit.Query].TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var c = CultureInfo.InvariantCulture;
-            if (p.Length != 2 || !decimal.TryParse(p[0], NumberStyles.Number, c, out var max) || !decimal.TryParse(p[1], NumberStyles.Number, c, out var min)) continue;
-            void Edit(string title, decimal value, string command)
+            var flags = replies["QFLAG"];
+            int split = flags.IndexOf('D');
+            if (!flags.StartsWith("(E") || split < 0) Header(Loc.T("Could not read settings:") + " " + flags);
+            else
             {
-                var box = new Num { Width = 90, Minimum = 0, Maximum = 999, DecimalPlaces = limit.Format.Contains('.') ? 1 : 0, Value = Math.Clamp(value, 0, 999) };
-                var save = Set();
-                save.Click += async (_, _) =>
+                Header("Modes");
+                foreach (var (code, name, warning) in Options)
                 {
-                    bool isMin = command == limit.Min;
-                    if (box.Value < limit.Low || box.Value > limit.High || (isMin ? box.Value >= max : box.Value <= min))
-                    {
-                        Loc.Show("Invalid value");
-                        return;
-                    }
-                    await Apply($"{limit.Name}: {box.Value}", "Check the value; it affects equipment protection.", command + box.Value.ToString(limit.Format, c));
-                };
-                box.Margin = new Padding(3, 7, 3, 3);
-                // One row per value: two on one row covered the setting's name in narrow windows.
-                list.Controls.Add(new Row(Loc.T(limit.Name) + " - " + Loc.T(title), Inline(box, save)));
+                    char letter = char.ToLowerInvariant(code);
+                    bool on = flags[2..split].Contains(letter);
+                    if (!on && !flags[(split + 1)..].Contains(letter)) continue; // not reported by the UPS
+                    var tile = new Tile(on ? "On" : "Off", name, on);
+                    tile.Click += async (_, _) => await Apply(name, warning, (on ? "PD" : "PE") + code);
+                    Add(tile);
+                }
+                Last();
             }
-            Edit("Min", min, limit.Min);
-            Edit("Max", max, limit.Max);
-        }
-        // QBV reply: "(voltage count groups percent minutes".
-        var qbv = replies["QBV"].TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (qbv.Length >= 3 && int.TryParse(qbv[1], out var count) && int.TryParse(qbv[2], out var groups))
-        {
-            void Battery(string name, int value, int max, Func<int, string> command)
+
+            var c = CultureInfo.InvariantCulture;
+            foreach (var limit in Limits)
             {
-                var box = new Num { Width = 80, Minimum = 1, Maximum = max, Value = Math.Clamp(value, 1, max) };
-                box.Margin = new Padding(3, 7, 3, 3);
-                var save = Set();
-                save.Click += async (_, _) => await Apply($"{name}: {box.Value}", "Changes charge and runtime estimates. Your 24 V unit = 2 batteries.", command((int)box.Value));
-                list.Controls.Add(new Row(name, Inline(box, save)));
+                // Reply is "(maximum minimum".
+                var p = replies[limit.Query].TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length != 2 || !decimal.TryParse(p[0], NumberStyles.Number, c, out var max) || !decimal.TryParse(p[1], NumberStyles.Number, c, out var min)) continue;
+                Header(limit.Name);
+                int places = limit.Format.Contains('.') ? 1 : 0;
+                void Edit(string title, decimal value, bool isMin)
+                {
+                    var tile = new Tile(value.ToString(c), title, true);
+                    tile.Click += async (_, _) =>
+                    {
+                        if (Ask(Loc.T(limit.Name) + " - " + Loc.T(title), value, places) is not decimal chosen) return;
+                        if (chosen < limit.Low || chosen > limit.High || (isMin ? chosen >= max : chosen <= min))
+                        {
+                            Loc.Show("Invalid value");
+                            return;
+                        }
+                        await Apply($"{Loc.T(limit.Name)}: {chosen}", "Check the value; it affects equipment protection.",
+                            (isMin ? limit.Min : limit.Max) + chosen.ToString(limit.Format, c));
+                    };
+                    Add(tile);
+                }
+                Edit("Min", min, true);
+                Edit("Max", max, false);
+                Last();
             }
-            Battery("Batteries in series", count, 9, n => "BATN" + n);
-            Battery("Parallel groups", groups, 99, n => "BATGN" + n.ToString("00"));
+            // QBV reply: "(voltage count groups percent minutes".
+            var qbv = replies["QBV"].TrimStart('(').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (qbv.Length >= 3 && int.TryParse(qbv[1], out var count) && int.TryParse(qbv[2], out var groups))
+            {
+                Header("Battery setup");
+                void Battery(string name, int value, int max, Func<int, string> command)
+                {
+                    var tile = new Tile(value.ToString(), name, true);
+                    tile.Click += async (_, _) =>
+                    {
+                        if (Ask(Loc.T(name), value, 0) is not decimal chosen) return;
+                        if (chosen < 1 || chosen > max) { Loc.Show("Invalid value"); return; }
+                        await Apply($"{Loc.T(name)}: {(int)chosen}", "Changes charge and runtime estimates. Your 24 V unit = 2 batteries.", command((int)chosen));
+                    };
+                    Add(tile);
+                }
+                Battery("Batteries in series", count, 9, n => "BATN" + n);
+                Battery("Parallel groups", groups, 99, n => "BATGN" + n.ToString("00"));
+                Last();
+            }
         }
 
-        list.ResumeLayout(true);
-        list.Enabled = true;
+        var scan = new Btn { Text = "Scan UPS", Size = new Size(160, 36), Margin = new Padding(3, 10, 3, 3) };
+        scan.Click += async (_, _) => await Scan();
+        Add(scan);
+        ResumeLayout(true);
+    }
+
+    // A small window to type a value; null when closed.
+    decimal? Ask(string name, decimal value, int places)
+    {
+        using var box = new Form { Text = name, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent,
+            MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            RightToLeft = Loc.Direction, Font = new Font(Loc.Face, 10.5f) };
+        var column = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(16) };
+        var number = new Num { Minimum = 0, Maximum = 999, DecimalPlaces = places, Value = Math.Clamp(value, 0, 999) };
+        var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 14, 0, 0) };
+        var set = new Btn { Text = "Set", Primary = true, DialogResult = DialogResult.OK };
+        var close = new Btn { Text = "Close", DialogResult = DialogResult.Cancel };
+        buttons.Controls.Add(set);
+        buttons.Controls.Add(close);
+        column.Controls.Add(new Label { AutoSize = true, Text = name, Margin = new Padding(0, 0, 0, 10) });
+        column.Controls.Add(number);
+        column.Controls.Add(buttons);
+        box.Controls.Add(column);
+        box.AcceptButton = set;
+        box.CancelButton = close;
+        Theme.Apply(box);
+        return box.ShowDialog(FindForm()) == DialogResult.OK ? number.Value : null;
     }
 
     // Asks the UPS every known read-only question and saves the answers. Nothing is changed.
@@ -135,10 +200,10 @@ class SettingsForm : Form
 
     async Task Scan()
     {
-        list.Enabled = false;
+        Enabled = false;
         var lines = await Task.Run(() => ReadCommands.Select(q => q + ": " + Ups.Query(q)).ToArray());
         if (IsDisposed) return;
-        list.Enabled = true;
+        Enabled = true;
         try
         {
             var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "ups-scan.txt");
@@ -154,10 +219,11 @@ class SettingsForm : Form
     async Task Apply(string name, string warning, string command)
     {
         if (Loc.Show($"{name}\n{warning}\n\nChange this setting?", "LithiumUPS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        list.Enabled = false;
+        Enabled = false;
         var reply = await Task.Run(() => Ups.Query(command));
         if (IsDisposed) return;
         if (!reply.Contains("ACK")) Loc.Show("The UPS rejected the change: " + reply);
         await Reload();
+        Enabled = true;
     }
 }

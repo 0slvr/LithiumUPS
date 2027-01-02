@@ -1,20 +1,15 @@
-// Sign-in and sync state on one page, so the user can see whether readings reach the cloud.
-class AccountForm : Form
+// Remote access: sign-in and sync state, so the user can see whether readings reach the cloud.
+static class AccountSection
 {
-    public AccountForm()
+    public static void Build(Page list)
     {
-        Text = Loc.T("Account");
-        RightToLeft = Loc.Direction;
-        Font = new Font(Loc.Face, 10);
-        var list = new Page();
-        void Add(string name, Control c, string note = "") => list.Controls.Add(new Row(name, c, note));
-        list.Heading("Sync");
-        var status = new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8), Font = new Font(Loc.Face, 11, FontStyle.Bold) };
+        list.Heading("Remote access");
+        var status = new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8) };
         list.Controls.Add(status);
         // Each control is shown only when signed out, except "Sign out".
         var signedOut = new List<Control>();
         Btn? signOut = null;
-        void Refresh()
+        void Show()
         {
             var c = CloudSync.Config;
             foreach (var control in signedOut) control.Visible = c.Refresh == "";
@@ -25,30 +20,32 @@ class AccountForm : Form
                 : Loc.T("Waiting for the first reading to be sent…"));
         }
         var timer = new System.Windows.Forms.Timer { Interval = 1000 };
-        timer.Tick += (_, _) => Refresh();
-        Disposed += (_, _) => timer.Dispose();
-        Refresh();
+        timer.Tick += (_, _) => { if (list.Visible) Show(); };
+        list.Disposed += (_, _) => timer.Dispose();
+        Show();
         timer.Start();
-        list.Heading("Account");
         var cloud = CloudConfig.Load();
-        var email = new TextBox { Text = cloud.Email, PlaceholderText = "name@example.com" };
-        var password = new TextBox { UseSystemPasswordChar = true };
-        Add("Email", new Field(email));
-        signedOut.Add(list.Controls[^1]);
-        Add("Password", new Field(password), "At least 6 characters.");
-        signedOut.Add(list.Controls[^1]);
+        var email = new TextBox { Text = cloud.Email, PlaceholderText = Loc.T("Email"), Tag = "Email" };
+        var password = new TextBox { UseSystemPasswordChar = true, PlaceholderText = Loc.T("Password"), Tag = "Password" };
+        // Full-width fields and buttons, as on the phone.
+        foreach (var box in new[] { email, password })
+        {
+            var field = new Field(box) { Height = 44, Margin = new Padding(0, 0, 0, 8) };
+            list.Controls.Add(field);
+            signedOut.Add(field);
+        }
         void Account(string name, Func<Task<string>> run)
         {
-            var b = new Btn { Text = name, Width = 160 };
+            var b = new Btn { Text = name, Tag = "wide", Height = 44, Primary = name is "Sign in" or "Sign in with Google", Margin = new Padding(0, 0, 0, 8) };
             b.Click += async (_, _) =>
             {
                 b.Enabled = false;
                 var error = await run();
-                if (IsDisposed) return;
+                if (list.IsDisposed) return;
                 b.Enabled = true;
                 password.Text = "";
                 Loc.Show(error == "" ? "Done" : error);
-                Refresh();
+                Show();
             };
             list.Controls.Add(b);
             if (name == "Sign out") signOut = b;
@@ -59,15 +56,15 @@ class AccountForm : Form
         Account("Sign in with Google", async () =>
         {
             using var stop = new CancellationTokenSource();
-            Disposed += (_, _) => { try { stop.Cancel(); } catch (ObjectDisposedException) { } };
+            list.Disposed += (_, _) => { try { stop.Cancel(); } catch (ObjectDisposedException) { } };
             var error = await CloudSync.SignInGoogle(stop.Token);
-            if (error == "" && !IsDisposed) email.Text = CloudConfig.Load().Email;
+            if (error == "" && !list.IsDisposed) email.Text = CloudConfig.Load().Email;
             return error;
         });
         Account("Sign out", () => { CloudSync.SignOut(); email.Text = ""; return Task.FromResult(""); });
         list.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 12, 0, 0),
-            Text = Loc.T("On the phone, sign in with the same account.") });
-        Refresh();
-        Controls.Add(list);
+            Text = Loc.T("On the phone, sign in with the same account."),
+            Tag = "On the phone, sign in with the same account." });
+        Show();
     }
 }

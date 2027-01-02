@@ -180,6 +180,7 @@ class Page : FlowLayoutPanel
         void Draw()
         {
             if (card.IsEmpty) return;
+            card = new Rectangle(Padding.Left, card.Y, RowWidth, card.Height);
             card.Inflate(10, 6);
             using var path = new System.Drawing.Drawing2D.GraphicsPath();
             const int d = 28;
@@ -211,14 +212,30 @@ class Page : FlowLayoutPanel
     protected override void OnControlAdded(ControlEventArgs e)
     {
         base.OnControlAdded(e);
-        if (e.Control is Row row) row.Width = RowWidth;
+        if (e.Control != null) Stretch(e.Control);
+    }
+
+    void Stretch(Control c)
+    {
+        if (c is Row) c.Width = RowWidth;
+        else if (c is UpsPanel ups) ups.Fit(RowWidth);
+        else if (c is FlowLayoutPanel)
+        {
+            c.MaximumSize = new Size(RowWidth, 0);
+            if (c.Tag as string == "split")
+                foreach (Control half in c.Controls) half.Width = RowWidth / c.Controls.Count - half.Margin.Horizontal;
+        }
+        else if (c is Field || c.Tag as string == "wide") c.Width = RowWidth;
     }
 
     protected override void OnClientSizeChanged(EventArgs e)
     {
         base.OnClientSizeChanged(e);
         SuspendLayout(); // one layout for all rows while the window is resized
-        foreach (var row in Controls.OfType<Row>()) row.Width = RowWidth;
+        // One centred column, as wide as the phone's page on a big screen.
+        int side = Math.Max(20, (ClientSize.Width - 600 * DeviceDpi / 96) / 2);
+        Padding = new Padding(side, 12, side, 20);
+        foreach (Control c in Controls) Stretch(c);
         ResumeLayout(true);
     }
 
@@ -230,5 +247,112 @@ class Page : FlowLayoutPanel
         var last = Controls.Cast<Control>().LastOrDefault(c => c.Visible);
         if (last != null) AutoScrollMinSize = new Size(0, last.Bottom - AutoScrollPosition.Y + 32);
         Invalidate();
+    }
+}
+
+// A setting as on the phone: its value on top, its name under it.
+class Tile : Button
+{
+    readonly string value, title;
+    readonly bool lit;
+    bool hover;
+
+    public Tile(string value, string title, bool lit)
+    {
+        (this.value, this.title, this.lit) = (value, title, lit);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        Height = 68 * DeviceDpi / 96;
+        Margin = new Padding(3);
+        Cursor = Cursors.Hand;
+        AccessibleName = title + " " + value;
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hover = true; base.OnMouseEnter(e); Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; base.OnMouseLeave(e); Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? Theme.Card);
+        var edge = Focused && ShowFocusCues ? Theme.Ink : hover ? Theme.Accent : Theme.Stroke;
+        Ui.Box(g, new RectangleF(0.5f, 0.5f, Width - 2, Height - 2), Color.FromArgb(9, 13, 20), edge, 28);
+        using var big = new Font(Font.FontFamily, Font.Size + 2, FontStyle.Bold);
+        var top = new Rectangle(8, 6, Width - 16, Height / 2);
+        var bottom = new Rectangle(8, Height / 2 + 2, Width - 16, Height / 2 - 6);
+        void Line(string text, Font font, Rectangle area, Color color) => TextRenderer.DrawText(g, text, font, area, color, Color.FromArgb(9, 13, 20),
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | (Loc.HasArabic(text) ? TextFormatFlags.RightToLeft : 0));
+        Line(Loc.T(value), big, top, lit ? Theme.Accent : Theme.Muted);
+        Line(Loc.T(title), Font, bottom, Theme.Muted);
+    }
+}
+
+// A titled slider, drawn like the rest of the page. Arrow keys work too.
+class Slider : Control
+{
+    readonly string title, unit;
+    readonly int min, max;
+    readonly Action<int> changed;
+    int value;
+
+    public Slider(string title, string unit, int min, int max, int value, Action<int> changed)
+    {
+        (this.title, this.unit, this.min, this.max, this.changed) = (title, unit, min, max, changed);
+        this.value = Math.Clamp(value, min, max);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+            | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+        Height = 62 * DeviceDpi / 96;
+        Margin = new Padding(0, 0, 0, 4);
+        Cursor = Cursors.Hand;
+        TabStop = true;
+        Tag = "wide";
+        AccessibleName = title;
+    }
+
+    int Side => 14 * DeviceDpi / 96;
+
+    void Set(int next)
+    {
+        next = Math.Clamp(next, min, max);
+        if (next == value) return;
+        value = next;
+        changed(next);
+        Invalidate();
+    }
+
+    void PickAt(int x)
+    {
+        float part = Math.Clamp((x - Side) / (float)Math.Max(1, Width - Side * 2), 0, 1);
+        if (Loc.Arabic) part = 1 - part;
+        Set(min + (int)Math.Round(part * (max - min)));
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); if (e.Button == MouseButtons.Left) PickAt(e.X); }
+    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (e.Button == MouseButtons.Left) PickAt(e.X); }
+    protected override bool IsInputKey(Keys key) => key is Keys.Left or Keys.Right || base.IsInputKey(key);
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode is Keys.Left or Keys.Right) Set(value + ((e.KeyCode == Keys.Right) != Loc.Arabic ? 1 : -1));
+    }
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? Theme.Card);
+        var head = new Rectangle(Side, 4, Width - Side * 2, Height / 2);
+        var name = Loc.T(title);
+        TextRenderer.DrawText(g, name, Font, head, Theme.Ink, Loc.Flags(name) | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, value + " " + unit, Font, head, Theme.Accent,
+            TextFormatFlags.VerticalCenter | (Loc.Arabic ? TextFormatFlags.Left : TextFormatFlags.Right));
+        float y = Height * 0.72f, wide = Width - Side * 2;
+        float filled = wide * (value - min) / (max - min);
+        float knob = Loc.Arabic ? Width - Side - filled : Side + filled;
+        Ui.Box(g, new RectangleF(Side, y - 3, wide, 6), Theme.Stroke, Theme.Stroke, 6);
+        if (filled > 6) Ui.Box(g, new RectangleF(Loc.Arabic ? knob : Side, y - 3, filled, 6), Theme.Accent, Theme.Accent, 6);
+        float r = 8 * DeviceDpi / 96f;
+        using var brush = new SolidBrush(Focused ? Theme.Ink : Theme.Accent);
+        g.FillEllipse(brush, knob - r, y - r, r * 2, r * 2);
     }
 }

@@ -74,7 +74,9 @@ partial class MainForm : Form
     volatile string json = "{}";
     readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "LithiumUPS", Visible = true };
     readonly Page options = new() { Visible = false };
-    Form? page;
+    readonly UpsPanel upsSettings = new();
+    DetailsBoard details = null!;
+    readonly List<Btn> tabs = new();
     FlowLayoutPanel nav = null!;
     DateTime lastMode;
     string mode = "";
@@ -105,7 +107,7 @@ partial class MainForm : Form
     void Section(string title, params Control[] items)
     {
         options.Heading(title);
-        var row = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(640, 0) };
+        var row = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(560, 0) };
         row.Controls.AddRange(items);
         options.Controls.Add(row);
     }
@@ -145,28 +147,51 @@ partial class MainForm : Form
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
             k.SetValue("Mac", mac.Text.Trim());
         };
+        // The phone's order first (remote access, general, log, UPS control), then what only a PC has.
+        AccountSection.Build(options);
         options.Heading("General");
         options.Controls.Add(new Row("Start with Windows", auto));
-        var language = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = 180 };
-        language.Items.AddRange(new object[] { "English", "العربية" });
-        language.SelectedIndex = Loc.Arabic ? 1 : 0;
-        language.SelectedIndexChanged += (_, _) =>
+        // Two buttons side by side, as on the phone. Both names stay visible in either language.
+        options.Controls.Add(new Label { AutoSize = true, Text = "Language / اللغة" });
+        var languages = new[] { "English", "العربية" }.Select((name, index) =>
+            new Btn { Text = name, Primary = Loc.Arabic == (index == 1), Margin = new Padding(0, 0, 8, 0) }).ToArray();
+        for (int i = 0; i < languages.Length; i++)
         {
-            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
-            k.SetValue("Arabic", language.SelectedIndex);
-            Loc.Arabic = language.SelectedIndex == 1;
-            // After this event returns: changing direction recreates the list itself.
-            BeginInvoke(SwitchLanguage);
-        };
-        // Both names stay visible in either language, so the choice can always be found.
-        options.Controls.Add(new Row("Language / اللغة", language));
+            bool arabic = i == 1;
+            languages[i].Click += (_, _) =>
+            {
+                if (Loc.Arabic == arabic) return;
+                using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
+                k.SetValue("Arabic", arabic ? 1 : 0);
+                Loc.Arabic = arabic;
+                foreach (var b in languages) { b.Primary = (b == languages[1]) == arabic; b.Invalidate(); }
+                // After this event returns: changing direction recreates controls.
+                BeginInvoke(SwitchLanguage);
+            };
+        }
+        var choice = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Tag = "split", Margin = new Padding(0, 0, 0, 8) };
+        choice.Controls.AddRange(languages);
+        options.Controls.Add(choice);
+        var alerts = new Toggle { On = Prefs.Alerts };
+        alerts.Click += (_, _) => Prefs.Alerts = alerts.On = !alerts.On;
+        options.Controls.Add(new Row("Alerts", alerts));
+        options.Controls.Add(new Slider("Low battery alert", "%", 5, 50, Prefs.SocLimit, v => Prefs.SocLimit = v));
+        options.Controls.Add(new Slider("Cell difference limit", "mV", 50, 200, Prefs.DiffLimit, v => Prefs.DiffLimit = v));
         options.Controls.Add(new Row("Show percentage inside tray icon", number));
+        options.Heading("Log");
+        var log = new Btn { Text = "Open log", Tag = "wide" };
+        log.Click += (_, _) => OpenLog();
+        options.Controls.Add(log);
+        options.Heading("UPS control");
+        options.Controls.Add(upsSettings);
+        Section("Battery test", UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"));
+        options.Controls[^1].Tag = "split"; // two equal buttons, as on the phone
         Section("Battery Bluetooth (found automatically)", new Field(mac, 260), Action("Search again", (_, _) => mac.Text = ""));
-        Section("NUT server (experimental, used when no UPS is connected)", new Field(nutBox, 260));
-        Section("UPS", UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"));
         Section("Input source (teach while it is running)", Teach("Grid"), Teach("Generator"),
             Action("Forget", (_, _) => SourceDetector.Forget()));
+        Section("NUT server (experimental, used when no UPS is connected)", new Field(nutBox, 260));
         Section("Phone connection", footer);
+        PcSettingsSection.Build(options, () => Text = Title());
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open", null, (_, _) => Restore());
         menu.Items.Add("History files", null, (_, _) =>
@@ -183,6 +208,18 @@ partial class MainForm : Form
             if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
             else tray.Visible = false;
         };
+    }
+
+    // The events file, or its folder while nothing has happened yet.
+    static void OpenLog()
+    {
+        try
+        {
+            Directory.CreateDirectory(DataFolder);
+            var file = Path.Combine(DataFolder, "events.csv");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(File.Exists(file) ? file : DataFolder) { UseShellExecute = true });
+        }
+        catch (Exception e) { Loc.Show(e.Message); }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -360,7 +397,7 @@ partial class MainForm : Form
             if (!on) warned.Remove(text);
             else if (warned.Add(text)) Alert(text);
         }
-        Check(Num("bsoc") <= 20, "Battery charge low");
+        Check(Num("bsoc") <= Prefs.SocLimit, "Battery charge low");
         Check(CellDiffHigh(Num("bdiff")), "High cell voltage difference");
         Check(Num("btemp") >= 45, "Battery temperature high");
         Check(Num("berr") > 0, "BMS reports a fault, open the JK app");
@@ -385,8 +422,9 @@ partial class MainForm : Form
     // and clear only below 0.07 V so it does not repeat around the limit.
     bool CellDiffHigh(float? diff)
     {
-        if (diff == null || diff < 0.07f) { diffSince = null; diffAlarm = false; }
-        else if (diff <= 0.10f) diffSince = null;
+        float limit = Prefs.DiffLimit / 1000f; // the slider in Settings
+        if (diff == null || diff < limit * 0.7f) { diffSince = null; diffAlarm = false; }
+        else if (diff <= limit) diffSince = null;
         else
         {
             diffSince ??= DateTime.UtcNow;
@@ -402,7 +440,7 @@ partial class MainForm : Form
     // Shows the alert and keeps it in events.csv.
     void Alert(string text)
     {
-        tray.ShowBalloonTip(5000, "LithiumUPS", Loc.T(text), ToolTipIcon.Warning);
+        if (Prefs.Alerts) tray.ShowBalloonTip(5000, "LithiumUPS", Loc.T(text), ToolTipIcon.Warning); // the log is kept either way
         try
         {
             Directory.CreateDirectory(DataFolder);
@@ -464,55 +502,35 @@ partial class MainForm : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)!;
         tray.Icon = Icon;
         board = new Board { Dock = DockStyle.Fill };
-        nav = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 60, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(8), Tag = "nav" };
-        // Same three sections as the phone. Settings has its own row, account first.
-        var items = new List<Btn>();
-        var chips = new List<Btn>();
-        var sub = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(12, 8, 12, 0), WrapContents = false, Visible = false };
-        void Chip(Btn chip) { chips.ForEach(c => { c.Primary = c == chip; c.Invalidate(); }); Open((string)chip.Tag!); }
-        foreach (var (text, target) in new[] { ("Account", "Account"), ("General", "Settings"), ("UPS", "UPS"), ("PC", "PC") })
-        {
-            var chip = new Btn { Text = text, Tag = target, Size = new Size(120, 40), Margin = new Padding(0, 0, 8, 0) };
-            chip.Click += (_, _) => Chip(chip);
-            chips.Add(chip);
-            sub.Controls.Add(chip);
-        }
+        details = new DetailsBoard(() => board.Data) { Dock = DockStyle.Fill, Visible = false };
+        nav = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Tag = "nav" };
+        // The same three tabs as the phone, in a column no wider than the pages.
         foreach (var name in new[] { "Home", "Details", "Settings" })
         {
-            var item = new Btn { Text = name, Size = new Size(164, 40), Nav = true, Icon = name switch { "Home" => "\uE80F", "Details" => "\uE9D9", _ => "\uE713" }, Selected = name == "Home", Margin = new Padding(0, 0, 0, 4) };
-            item.Click += (_, _) =>
-            {
-                items.ForEach(i => { i.Selected = i == item; i.Invalidate(); });
-                sub.Visible = name == "Settings";
-                if (name == "Settings") Chip(chips[0]); else Open(name);
-            };
-            items.Add(item);
+            var item = new Btn { Text = name, Nav = true, Selected = name == "Home" };
+            item.Click += (_, _) => Open(name);
+            tabs.Add(item);
             nav.Controls.Add(item);
         }
-        // Bottom tabs in equal thirds, as on the phone.
-        void Spread() { foreach (var item in items) item.Width = Math.Max(96, (nav.ClientSize.Width - 16) / 3 - 8); }
+        float scale = DeviceDpi / 96f;
+        nav.Height = (int)(60 * scale);
+        foreach (var item in tabs) { item.Height = (int)(40 * scale); item.Margin = new Padding(0, 0, 8, 0); }
+        void Spread()
+        {
+            int side = Math.Max(8, (nav.ClientSize.Width - (int)(600 * scale)) / 2);
+            nav.Padding = new Padding(side, 8, side, 8);
+            int width = Math.Max(96, (nav.ClientSize.Width - side * 2) / 3 - 8);
+            foreach (var item in tabs) item.Width = width;
+        }
         nav.SizeChanged += (_, _) => Spread();
-        nav.Height = 60 * DeviceDpi / 96;
-        foreach (var item in items) { item.Height = 40 * DeviceDpi / 96; item.Margin = new Padding(0, 0, 8, 0); }
         Spread();
-        subBar = sub;
-        // The Bluetooth chip on Home opens Settings, PC page.
-        board.BluetoothClicked += () =>
-        {
-            items.ForEach(i => { i.Selected = i == items[2]; i.Invalidate(); });
-            sub.Visible = true;
-            Chip(chips[3]);
-        };
+        // The Bluetooth chip on Home opens its setting.
+        board.BluetoothClicked += () => { Open("Settings"); options.ScrollControlIntoView(macBox.Parent); };
         // "Needs review" opens Details, as on the phone.
-        board.ReviewClicked += () =>
-        {
-            items.ForEach(i => { i.Selected = i == items[1]; i.Invalidate(); });
-            sub.Visible = false;
-            Open("Details");
-        };
+        board.ReviewClicked += () => Open("Details");
         Controls.Add(board);
+        Controls.Add(details);
         Controls.Add(options);
-        Controls.Add(subBar);
         Controls.Add(nav);
         Setup();
         Theme.Apply(this);
@@ -541,12 +559,9 @@ partial class MainForm : Form
     {
         SuspendLayout();
         Font = new Font(Loc.Face, 10);
-        nav.RightToLeft = subBar.RightToLeft = options.RightToLeft = board.RightToLeft = Loc.Direction;
-        foreach (var label in options.Controls.OfType<Label>().Where(l => l.Tag is string))
-        {
-            label.Text = Loc.T((string)label.Tag!);
-            label.Font = new Font(Loc.Face, 10.5f, FontStyle.Bold);
-        }
+        nav.RightToLeft = options.RightToLeft = board.RightToLeft = details.RightToLeft = Loc.Direction;
+        Retext(options);
+        upsSettings.Build();
         macBox.PlaceholderText = Loc.T("Searching for the battery…");
         // A MAC address always reads left to right.
         macBox.RightToLeft = macBox.Text == "" ? Loc.Direction : RightToLeft.No;
@@ -562,40 +577,29 @@ partial class MainForm : Form
         Invalidate(true);
     }
 
-    FlowLayoutPanel subBar = null!;
+    // Texts built once keep their English key in Tag.
+    static void Retext(Control parent)
+    {
+        foreach (Control c in parent.Controls)
+        {
+            if (c is Label { Tag: string key } label)
+            {
+                label.Text = Loc.T(key);
+                if (label.Font.Bold) label.Font = new Font(Loc.Face, 10.5f, FontStyle.Bold);
+            }
+            if (c is TextBox { Tag: string hint } box) box.PlaceholderText = Loc.T(hint);
+            c.Invalidate();
+            Retext(c);
+        }
+    }
 
-    // UPS and PC settings open inside the window, not as separate dialogs.
     void Open(string name)
     {
-        // The old page stays on screen until the new one is ready, so there is no blank flash.
-        var old = page;
-        page = null;
-        if (name == "PC")
-        {
-            var pc = new PcSettingsForm();
-            pc.Saved += () => Text = Title();
-            page = pc;
-        }
-        else if (name == "Account") page = new AccountForm();
-        else if (name == "UPS") page = new SettingsForm();
-        else if (name == "Details") page = new AdvancedForm(() => board.Data);
-        if (page == null)
-        {
-            board.Visible = name == "Home";
-            options.Visible = name == "Settings";
-            if (options.Visible) options.BringToFront(); // laid out below the chips, not under them
-            old?.Dispose();
-            return;
-        }
-        page.TopLevel = false;
-        page.FormBorderStyle = FormBorderStyle.None;
-        page.Dock = DockStyle.Fill;
-        Controls.Add(page);
-        Theme.Apply(page);
-        page.BringToFront();
-        page.Show();
-        board.Visible = options.Visible = false;
-        old?.Dispose();
+        foreach (var tab in tabs) { tab.Selected = tab.Text == name; tab.Invalidate(); }
+        board.Visible = name == "Home";
+        details.Visible = name == "Details";
+        options.Visible = name == "Settings";
+        if (name == "Settings") _ = upsSettings.Reload();
     }
 
     // Reads which operating mode is enabled. "" means unknown.

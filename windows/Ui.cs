@@ -34,11 +34,24 @@ static class Theme
             b.FlatAppearance.BorderSize = b.Tag as string == "nav" ? 0 : 1;
         }
         else if (c is TextBoxBase or ComboBox or NumericUpDown or ListControl) c.BackColor = Card;
-        else if (c is FlowLayoutPanel && (c.Parent is Row || c.Parent?.Parent is Row)) c.BackColor = Card;
+        else if (c is FlowLayoutPanel && (c.Parent is Page || c.Parent is Row || c.Parent?.Parent is Row)) c.BackColor = Card;
         else if (c is Form or Panel or TabPage) c.BackColor = Window;
         c.ControlAdded += (_, e) => Apply(e.Control!);
         foreach (Control child in c.Controls) Apply(child);
     }
+}
+
+// The phone's alert settings, with the same defaults.
+static class Prefs
+{
+    const string Root = @"HKEY_CURRENT_USER\Software\LithiumUPS";
+    static int Read(string name, int fallback) => Microsoft.Win32.Registry.GetValue(Root, name, null) is int v ? v : fallback;
+    static void Write(string name, int value) => Microsoft.Win32.Registry.SetValue(Root, name, value);
+
+    static int soc = Read("SocLimit", 20), diff = Read("DiffLimit", 100), alerts = Read("Alerts", 1);
+    public static int SocLimit { get => soc; set { soc = value; Write("SocLimit", value); } }
+    public static int DiffLimit { get => diff; set { diff = value; Write("DiffLimit", value); } } // millivolts
+    public static bool Alerts { get => alerts == 1; set { alerts = value ? 1 : 0; Write("Alerts", alerts); } }
 }
 
 // One battery state for the tray icon and the home page. Android uses the same rules.
@@ -54,7 +67,7 @@ record Power(bool Ups, bool Charging, bool Low, bool Fault, bool Bypass, bool On
         bool fault = status.Contains("UPS FAULT") || Num("berr") > 0;
         // Mains present means charging, even when the percentage is not rising.
         bool charging = ups != null ? !onBattery : Num("bcur") > 0.05f;
-        return new(ups != null, charging, status.Contains("LOW BATTERY") || Num("bsoc") <= 20, fault,
+        return new(ups != null, charging, status.Contains("LOW BATTERY") || Num("bsoc") <= Prefs.SocLimit, fault,
             !onBattery && flags.Length > 2 && flags[2] == '1', onBattery, Num("bsoc") ?? Num("usoc"));
     }
 
@@ -65,25 +78,15 @@ record Power(bool Ups, bool Charging, bool Low, bool Fault, bool Bypass, bool On
         : !Ups ? "UPS not connected" : Low ? "On battery, low" : "On battery";
 }
 
-// The home page, drawn to fit the window. Scrolls by wheel or finger when the window is small.
-class Board : Panel
+// The home page: the phone's layout, scaled to the window. A wide window puts the cards beside the drawing.
+class Board : Canvas
 {
     public Dictionary<string, string> Data = new();
     public readonly List<(float V, float Load)> History = new();
-    public Board() { DoubleBuffered = true; ResizeRedraw = true; }
-
-    // Own thin scrollbar: it matches the page and stops where the content ends.
-    float scroll, content, dragY, dragScroll;
-    bool dragging, dragged;
-    void ScrollTo(float value) { scroll = Math.Clamp(value, 0, Math.Max(0, content - ClientSize.Height)); Invalidate(); }
-    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); dragging = e.Button == MouseButtons.Left; dragged = false; dragY = e.Y; dragScroll = scroll; }
-    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); dragging = false; }
 
     public event Action? BluetoothClicked;
     public event Action? ReviewClicked;
     public readonly List<float> Hz = new(); // the small frequency line, as on the phone
-    // Home cards that open their readings.
-    readonly List<(RectangleF Area, string Card)> cardAreas = new();
 
     void Open(string card)
     {
@@ -137,92 +140,26 @@ class Board : Panel
         box.ShowDialog(FindForm());
     }
 
-    protected override void OnMouseMove(MouseEventArgs e)
-    {
-        base.OnMouseMove(e);
-        if (dragging && Math.Abs(e.Y - dragY) > 8) dragged = true;
-        if (dragging && dragged)
-        {
-            // On the bar the page follows the pointer; elsewhere it follows the finger.
-            bool bar = Loc.Arabic ? e.X < 24 : e.X > ClientSize.Width - 24;
-            ScrollTo(dragScroll + (bar ? (e.Y - dragY) * content / ClientSize.Height : dragY - e.Y));
-            return;
-        }
-        Cursor = cardAreas.Any(c => c.Area.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
-    }
-
-    // Fonts are reused between repaints: creating dozens on every frame made scrolling heavy.
-    static readonly Dictionary<(string, float), Font> fonts = new();
-    static Font Cached(string face, float px) => fonts.TryGetValue((face, px), out var f) ? f : fonts[(face, px)] = new Font(face, px, GraphicsUnit.Pixel);
-
-
-    protected override void OnMouseClick(MouseEventArgs e)
-    {
-        base.OnMouseClick(e);
-        if (dragged) return;
-        if (e.Button == MouseButtons.Left)
-            foreach (var (area, card) in cardAreas.ToArray())
-                if (area.Contains(e.Location)) { Open(card); return; }
-    }
-
-    protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); ScrollTo(scroll - e.Delta); }
-
-    static readonly Color Mint = Color.FromArgb(92, 242, 184), Cyan = Color.FromArgb(56, 189, 248), Amber = Color.FromArgb(245, 158, 11),
-        Coral = Color.FromArgb(251, 113, 133), Purple = Color.FromArgb(157, 140, 255), Dim = Color.FromArgb(94, 109, 132);
-
-    static Color Hex(int rgb) => Color.FromArgb(unchecked((int)0xFF000000) | rgb);
-
     float? N(string k) => float.TryParse(Data.GetValueOrDefault(k, "").Replace("≈", "").Trim().Split(' ')[0],
         System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
 
-    // The phone's Home page (home.html), in the same order and proportions.
-    // Everything is drawn in one 360 unit wide column, then scaled to the window.
-    protected override void OnPaint(PaintEventArgs e)
+    // Everything is drawn in 360 unit wide columns, then scaled to the window.
+    protected override float Render(Graphics g, float scrolled)
     {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-        float s = DeviceDpi / 96f;
-        float k = Math.Max(0.5f, Math.Min(ClientSize.Width - 32 * s, 540 * s) / 360f);
-        float ox = (ClientSize.Width - 360 * k) / 2, oy = 8 * s - scroll;
-        cardAreas.Clear();
-
-        var state = g.Save();
-        g.TranslateTransform(ox, oy);
-        g.ScaleTransform(k, k);
-        float height = DrawHome(g, (x, y, w, h, card) => cardAreas.Add((new RectangleF(ox + x * k, oy + y * k, w * k, h * k), card)));
-        g.Restore(state);
-
-        content = height * k + 20 * s;
-        if (scroll > Math.Max(0, content - ClientSize.Height)) ScrollTo(scroll);
-        if (content > ClientSize.Height)
-        {
-            float thumb = Math.Max(40 * s, ClientSize.Height * ClientSize.Height / content);
-            float top = scroll / (content - ClientSize.Height) * (ClientSize.Height - thumb);
-            var bar = new RectangleF(Loc.Arabic ? 5 * s : ClientSize.Width - 11 * s, top + 4 * s, 6 * s, thumb - 8 * s);
-            global::Ui.Box(g, bar, Theme.Stroke, Theme.Stroke, 6 * s);
-        }
+        float s = Dpi, cw = ClientSize.Width, ch = ClientSize.Height;
+        float wide = Math.Min(Math.Min((cw - 40 * s) / 732f, (ch - 16 * s) / 410f), 2.4f * s);
+        bool two = cw > ch * 1.15f && wide >= s;
+        float k = two ? wide : Math.Max(0.5f, Math.Min(cw - 32 * s, 540 * s) / 360f);
+        float width = two ? 732 : 360;
+        float top = two ? Math.Max(8 * s, (ch - 403 * k) / 2) : 8 * s;
+        float height = 0;
+        float left = (cw - width * k) / 2 + (two && Loc.Arabic ? 372 * k : 0);
+        Place(g, left, top - scrolled, k, () => height = DrawHome(g, two));
+        return top + height * k + 12 * s;
     }
 
-    // Text placed by its left, centre or right edge (-1, 0, 1), vertically centred on cy.
-    static void Str(Graphics g, string t, float x, float cy, float px, Color c, int align = 0, bool bold = false)
-    {
-        var font = Cached(bold ? "Segoe UI Semibold" : "Segoe UI", px);
-        using var format = (StringFormat)StringFormat.GenericTypographic.Clone();
-        format.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.NoClip | StringFormatFlags.MeasureTrailingSpaces;
-        if (Loc.HasArabic(t)) format.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
-        var size = g.MeasureString(t, font, PointF.Empty, format);
-        format.Alignment = StringAlignment.Center;
-        format.LineAlignment = StringAlignment.Center;
-        using var brush = new SolidBrush(c);
-        g.DrawString(t, font, brush, x - align * size.Width / 2, cy, format);
-    }
-
-    static float Measure(Graphics g, string t, float px, bool bold = false) =>
-        g.MeasureString(t, Cached(bold ? "Segoe UI Semibold" : "Segoe UI", px), PointF.Empty, StringFormat.GenericTypographic).Width;
-
-    // Draws the column and returns its height in design units.
-    float DrawHome(Graphics g, Action<float, float, float, float, string> hit)
+    // Draws the page and returns its height in design units.
+    float DrawHome(Graphics g, bool two)
     {
         string V(string key) => Data.GetValueOrDefault(key, "—");
         string L(string en, string ar) => Loc.Arabic ? ar : en;
@@ -236,7 +173,7 @@ class Board : Panel
         var grid = !ups ? Dim : onBattery ? Coral : Mint;
         var cells = Enumerable.Range(1, 32).Where(n => N("x_cell" + n) != null).Select(n => N("x_cell" + n)!.Value).ToList();
         float? diff = N("bdiff");
-        bool uneven = diff >= 0.1f;
+        bool uneven = diff >= Prefs.DiffLimit / 1000f;
         float? volts = N("bvolt"), amps = N("bcur"), batt = N("batt");
         var soc = Data.ContainsKey("bsoc") ? V("bsoc").Replace(" ", "") : Data.ContainsKey("usoc") ? "≈ " + V("usoc").Replace(" ", "") : "—";
         var line = Data.ContainsKey("line") ? Loc.T(V("line")) : "";
@@ -248,8 +185,6 @@ class Board : Panel
             eta = Loc.Arabic ? $"للامتلاء: {minutes / 60} س {minutes % 60} د" : $"Full in {minutes / 60} h {minutes % 60} min";
         }
 
-        void Card(float x, float y, float w, float h, Color? edge = null, float d = 40) =>
-            global::Ui.Box(g, new RectangleF(x, y, w, h), Theme.Card, edge ?? Theme.Stroke, d);
 
         // Header: name, then UPS, BMS and BT chips with their dots.
         float y = 0;
@@ -263,11 +198,11 @@ class Board : Panel
         {
             float w = Measure(g, name, 10.5f, true) + 31;
             px -= w;
-            Card(At(px, w), y + 1, w, 22, null, 22);
+            Card(g, At(px, w), y + 1, w, 22, null, null, 22);
             Str(g, name, At(px, w) + 9, y + 12, 10.5f, Theme.Muted, -1, true);
             using var brush = new SolidBrush(dot);
             g.FillEllipse(brush, At(px, w) + w - 16, y + 8.5f, 7, 7);
-            if (name == "BT") hit(At(px, w), y, w, 24, "bluetooth");
+            if (name == "BT") Hit(At(px, w), y, w, 24, () => Open("bluetooth"));
             px -= 5;
         }
         y += 34;
@@ -282,7 +217,7 @@ class Board : Panel
 
         // Hero card: the drawing, then charge and remaining capacity.
         const float k = 350f / 344f, art = 232 * k;
-        Card(0, y, 360, art + 68);
+        Card(g, 0, y, 360, art + 68);
         float top = y + 10;
         var state = g.Save();
         g.TranslateTransform(5, top);
@@ -290,7 +225,7 @@ class Board : Panel
         g.TranslateTransform(-8, -2);
         DrawScene(g, V, main, grid, cells, uneven, ups, onBattery, fault, low, soc, amps, volts, batt);
         g.Restore(state);
-        void Part(float sx, float sy, float sw, float sh, string card) => hit(5 + (sx - 8) * k, top + (sy - 2) * k, sw * k, sh * k, card);
+        void Part(float sx, float sy, float sw, float sh, string card) => Hit(5 + (sx - 8) * k, top + (sy - 2) * k, sw * k, sh * k, () => Open(card));
         Part(30, 26, 72, 86, "mains");
         Part(142, 14, 76, 100, "ups");
         Part(258, 22, 74, 92, "load");
@@ -302,16 +237,24 @@ class Board : Panel
         Str(g, V("brem"), At(347), row + 10, 14, Theme.Ink, end, true);
         Str(g, L("Remaining", "المتبقي"), At(347), row + 28, 10.8f, Theme.Muted, end);
         if (eta != "") Str(g, eta, At(347), row + 43, 10.8f, Theme.Muted, end);
-        hit(At(8, 110), row, 110, 52, "battery");
-        hit(At(242, 110), row, 110, 52, "remaining");
+        Hit(At(8, 110), row, 110, 52, () => Open("battery"));
+        Hit(At(242, 110), row, 110, 52, () => Open("remaining"));
         y += art + 68 + 10;
 
+        // Wide window: the rest goes in a second column, level with the status banner.
+        float leftBottom = y - 10, moved = 0;
+        if (two)
+        {
+            moved = 34 - y;
+            Shift(g, Loc.Arabic ? -372 : 372, moved);
+        }
+
         // Battery card.
-        Card(0, y, 360, 112);
+        Card(g, 0, y, 360, 112);
         Str(g, L("Battery", "البطارية") + "  " + (cells.Count > 0 ? cells.Count + "S " : "") + "LiFePO4", At(13), y + 22, 14.5f, Theme.Ink, start, true);
         var mode = !ups ? "—" : onBattery ? "Battery" : bypass ? "Bypass" : "Online";
         float mw = Measure(g, mode, 10.5f, true) + 20;
-        Card(At(347 - mw, mw), y + 11, mw, 22, null, 22);
+        Card(g, At(347 - mw, mw), y + 11, mw, 22, null, null, 22);
         Str(g, mode, At(347 - mw, mw) + mw / 2, y + 22, 10.5f, Theme.Muted, 0, true);
         global::Ui.Box(g, new RectangleF(13, y + 40, 334, 8), Hex(0x090D14), Theme.Stroke, 8);
         float percent = Math.Clamp(look.Soc ?? 0, 0, 100);
@@ -330,7 +273,7 @@ class Board : Panel
             Str(g, three[i].Item2, x + 53, y + 72, 14.5f, Theme.Ink, 0, true);
             Str(g, three[i].Item1, x + 53, y + 90, 10.8f, Theme.Muted);
         }
-        hit(0, y, 360, 112, "battery");
+        Hit(0, y, 360, 112, () => Open("battery"));
         y += 122;
 
         // Four tiles, two in a row.
@@ -338,14 +281,14 @@ class Board : Panel
         {
             float x = At(i % 2 * 184.5f, 175.5f), ty = y + i / 2 * 101;
             if (bad) accent = Coral;
-            Card(x, ty, 175.5f, 92, bad ? Coral : null);
+            Card(g, x, ty, 175.5f, 92, null, bad ? Coral : null);
             float edge = Loc.Arabic ? x + 175.5f - 16 : x + 12;
             global::Ui.Box(g, new RectangleF(edge, ty + 11, 4, 70), accent, accent, 4);
             float tx = Loc.Arabic ? x + 175.5f - 25 : x + 25;
             Str(g, name, tx, ty + 19, name.Length > 24 ? 9.6f : 10.8f, Theme.Muted, start);
             if (value != null) value(tx, ty + 40); else Str(g, text, tx, ty + 40, 16.5f, Theme.Ink, start, true);
             if (note != "") Str(g, note, tx, ty + 60, 10, Dim, start);
-            hit(x, ty, 175.5f, 92, card);
+            Hit(x, ty, 175.5f, 92, () => Open(card));
         }
         float? hz = N("freq");
         Tile(0, Mint, L("Frequency", "التردد"), line, ups && onBattery, "mains", null, V("freq"));
@@ -380,23 +323,18 @@ class Board : Panel
         });
         y += 193;
 
-        // Warnings, by the same limits as the phone's Details page.
-        int count = 0;
-        if (Data.ContainsKey("x_alarms") && V("x_alarms") != "None") count++;
-        if (diff > 0.03f) count++;
-        if (N("s_cut") < 0) count++;
-        if (N("s_cot") > 60) count++;
-        if (N("s_chg") > N("s_capset")) count++;
+        // Warnings: the same list as the Details page.
+        int count = DetailsBoard.Issues(Data).Count;
         if (count > 0)
         {
             y += 10;
             var back = Color.FromArgb(42, 33, 16);
             global::Ui.Box(g, new RectangleF(0, y, 360, 44), back, Theme.Stroke, 40);
             Str(g, Loc.Arabic ? "تحتاج مراجعة: " + count : "Needs review: " + count, 180, y + 22, 14, Color.FromArgb(255, 197, 107));
-            hit(0, y, 360, 44, "notes");
+            Hit(0, y, 360, 44, () => Open("notes"));
             y += 44;
         }
-        return y;
+        return two ? Math.Max(leftBottom, y + moved) : y;
     }
 
     // The isometric drawing of home.html, with the same coordinates.

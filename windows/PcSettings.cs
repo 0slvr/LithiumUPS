@@ -107,17 +107,12 @@ class ShutdownGuard
     }
 }
 
-class PcSettingsForm : Form
+// Settings only a PC has, at the end of the Settings page.
+static class PcSettingsSection
 {
-    public event Action? Saved;
-
-    public PcSettingsForm()
+    public static void Build(Page list, Action saved)
     {
         var s = PcSettings.Load();
-        Text = Loc.T("PC settings");
-        RightToLeft = Loc.Direction;
-        Font = new Font(Loc.Face, 10);
-        var list = new Page();
         var apply = new List<Action>();
 
         void Title(string t) => list.Heading(t);
@@ -137,13 +132,14 @@ class PcSettingsForm : Form
         }
         void Input(string name, string value, Action<string> set, string hint = "")
         {
-            var c = new TextBox { Text = value, PlaceholderText = Loc.T(hint) };
+            var c = new TextBox { Text = value, PlaceholderText = Loc.T(hint), Tag = hint };
             apply.Add(() => set(c.Text.Trim()));
             Add(name, new Field(c));
         }
 
         Title("PC shutdown on power cut");
-        list.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8), Text = Loc.T("Choose when to shut down, then press Save at the bottom.") });
+        list.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8), Text = Loc.T("Choose when to shut down, then press Save at the bottom."),
+            Tag = "Choose when to shut down, then press Save at the bottom." });
         Check("Shut down after a time", s.AfterOn, v => s.AfterOn = v, "Counts from the moment mains is lost.");
         Number("Minutes", s.AfterMinutes, 999, v => s.AfterMinutes = v, "Default: 10");
         Check("Shut down at charge level (BMS)", s.SocOn, v => s.SocOn = v, "Needs the battery Bluetooth.");
@@ -179,9 +175,8 @@ class PcSettingsForm : Form
             save.Invalidate();
             _ = Task.Delay(2000).ContinueWith(_ => { if (!save.IsDisposed) { save.Text = "Save"; save.Invalidate(); } },
                 TaskScheduler.FromCurrentSynchronizationContext());
-            Saved?.Invoke();
+            saved();
         };
         list.Controls.Add(save);
-        Controls.Add(list);
     }
 }

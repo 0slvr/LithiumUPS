@@ -1,5 +1,15 @@
 # Changelog
 
+## v102 (not built or tested; not compiled)
+- PC Home: fits the window (two columns when wide), smooth wheel scrolling, cleaner text.
+- PC Details redrawn like the phone: problems card with Ignore, UPS / Battery / BMS tabs, battery pack, cell bars, UPS and BMS drawings. Two columns when wide.
+- PC Settings is one centred page like the phone: Remote access, General, Log, UPS control tiles, battery test, then the PC-only parts.
+- Removed on PC: the two-minute graphs on Details (the phone has none). Windows/Chart.cs is no longer used.
+- PC Details UPS tab: the phone's readings and device list in the same order (battery test, scheduled shutdown, buzzer, fault code were missing); PC-only readings follow without repeats.
+- PC Details BMS tab: limits in the phone's order, model and versions under Battery as on the phone, and the "unnamed BMS error bit" warning.
+- PC Settings looks like the phone: full-width sign-in fields and buttons, two language buttons, Alerts switch, low battery and cell difference sliders (used by alerts, Home and Details). "Stop animation" is not needed on PC.
+- "Needs review" on PC Home now counts the same list as Details.
+
 ## v101 (not built or tested)
 - PC Home redrawn to match the phone: header chips, status banner, the isometric drawing (GDI+, still dashes), charge row, battery card, four tiles, "Needs review", pill tabs.
 - PC Home no longer has mode buttons (ECO / Converter stay in Settings, UPS), battery source cards, reading tabs or the hour chart. Details and Settings pages are unchanged.
