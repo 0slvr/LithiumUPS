@@ -69,7 +69,7 @@ Swap a UPS's lead-acid batteries for an external **LiFePO4** pack and your setup
 
 1. Grab **`LithiumUPS.exe`** (Windows) or **`LithiumUPS.apk`** (Android) from the **[Latest Release](https://github.com/0slvr/LithiumUPS/releases/latest)**.
 2. On **Android**, allow **Bluetooth (BLE)** and keep background execution enabled so alerts keep firing.
-3. Connect your BMS and/or NUT host — optionally sync both devices using **[CLOUD.md](CLOUD.md)**.
+3. Connect your BMS and/or NUT host
 
 <details>
 <summary><b>Build from source & documentation</b></summary>
