@@ -74,6 +74,7 @@ class DetailsBoard : Canvas
     readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     Dictionary<string, string> all = new(), replies = new();
     string seen = "", tab = "#Battery";
+    public void Select(string id) { tab = id; marked = null; ToTop(); Invalidate(); }
     string? marked;
     DateTime asked;
     bool asking;

@@ -11,7 +11,7 @@ static class Theme
     public static Color Card => Pick(0x0D121A, 0xFFFFFF);
     public static Color Stroke => Pick(0x1C2533, 0xE6E8EC);
     public static Color Ink => Pick(0xF2F6FC, 0x1A1A1A);
-    public static Color Muted => Pick(0x8C9AB0, 0x5D5D5D);
+    public static Color Muted => Pick(0xB7C0D4, 0x5D5D5D);
     public static Color Accent => Pick(0x5CF2B8, 0x0067C0);
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
@@ -86,6 +86,8 @@ class Board : Canvas
 
     public event Action? BluetoothClicked;
     public event Action? ReviewClicked;
+    public event Action<string>? DetailsClicked;
+    DateTime? outAt; bool? wasBattery; // outage time only when the change was seen
     public readonly List<float> Hz = new(); // the small frequency line, as on the phone
 
     void Open(string card)
@@ -169,7 +171,10 @@ class Board : Canvas
 
         var look = Power.Look(Data, Data.ContainsKey("status") ? Data : null);
         bool ups = look.Ups, onBattery = look.OnBattery, fault = look.Fault, bypass = look.Bypass, low = look.Low;
-        var main = fault ? Coral : !ups ? Dim : onBattery ? Cyan : bypass ? Purple : Mint;
+        var main = fault ? Coral : !ups ? Dim : onBattery ? (low ? Amber : Cyan) : Mint;
+        if (!ups) { outAt = null; wasBattery = null; }
+        else { if (onBattery && wasBattery == false) outAt = DateTime.UtcNow; if (!onBattery) outAt = null; wasBattery = onBattery; }
+        var duration = outAt is DateTime since ? (int)(DateTime.UtcNow - since).TotalMinutes + L(" min", " دقيقة") : "";
         var grid = !ups ? Dim : onBattery ? Coral : Mint;
         var cells = Enumerable.Range(1, 32).Where(n => N("x_cell" + n) != null).Select(n => N("x_cell" + n)!.Value).ToList();
         float? diff = N("bdiff");
@@ -210,9 +215,12 @@ class Board : Canvas
         // Status banner.
         var tint = Color.FromArgb((main.R * 16 + 7 * 84) / 100, (main.G * 16 + 9 * 84) / 100, (main.B * 16 + 13 * 84) / 100);
         global::Ui.Box(g, new RectangleF(0, y, 360, 36), tint, main, 36);
-        var health = !ups ? "—" : fault ? L("Fault", "خطر") : onBattery ? L("Battery", "بطارية") : bypass ? "Bypass" : L("OK", "سليم");
-        Str(g, stateText + (line == "" ? "" : " • " + line), At(14), y + 18, 12.5f, Theme.Ink, start, true);
-        Str(g, health, At(346), y + 18, 12.5f, Theme.Ink, end, true);
+        var alarms = Data.GetValueOrDefault("x_alarms", "");
+        var title = fault ? L("Fault", "خطأ") + (alarms is "" or "None" or "0" ? "" : " • " + Loc.T(alarms)) : !ups ? stateText
+            : onBattery ? (low ? L("Power is out, battery low", "الكهرباء طافية والبطارية واطية") : L("Power is out, on battery", "الكهرباء طافية، على البطارية"))
+            : L("Mains on", "الكهرباء موجودة");
+        Str(g, title, At(14), y + 18, 12.5f, Theme.Ink, start, true);
+        if (onBattery) Str(g, duration, At(346), y + 18, 12.5f, Theme.Ink, end, true);
         y += 46;
 
         // Hero card: the drawing, then charge and remaining capacity.
@@ -227,16 +235,18 @@ class Board : Canvas
         g.Restore(state);
         void Part(float sx, float sy, float sw, float sh, string card) => Hit(5 + (sx - 8) * k, top + (sy - 2) * k, sw * k, sh * k, () => Open(card));
         Part(30, 26, 72, 86, "mains");
-        Part(142, 14, 76, 100, "ups");
+        Hit(5 + (142 - 8) * k, top + (14 - 2) * k, 76 * k, 100 * k, () => DetailsClicked?.Invoke("#UPS"));
         Part(258, 22, 74, 92, "load");
         Part(168, 114, 68, 24, "cable");
-        Part(114, 140, 132, 90, "cells");
+        Hit(5 + (114 - 8) * k, top + (140 - 2) * k, 132 * k, 90 * k, () => DetailsClicked?.Invoke("#Battery"));
         float row = top + art - 8;
         Str(g, soc, At(13), row + 16, 27, Theme.Ink, start, true);
         Str(g, L("Battery", "البطارية"), At(13), row + 42, 10.8f, Theme.Muted, start);
-        Str(g, V("brem"), At(347), row + 10, 14, Theme.Ink, end, true);
-        Str(g, L("Remaining", "المتبقي"), At(347), row + 28, 10.8f, Theme.Muted, end);
-        if (eta != "") Str(g, eta, At(347), row + 43, 10.8f, Theme.Muted, end);
+        int? left = onBattery && N("brem") is float ah && amps < -0.3f ? (int)Math.Round(ah / -amps!.Value * 60) : null;
+        var big = left is int m ? "~" + (m >= 60 ? m / 60 + L(" h ", " س ") : "") + m % 60 + L(" m", " د") : V("brem");
+        Str(g, big, At(347), row + 16, 27, Theme.Ink, end, true);
+        Str(g, left == null ? L("Remaining", "المتبقي") : L("Time left", "الوقت المتبقي"), At(347), row + 42, 10.8f, Theme.Muted, end);
+        if (eta != "") Str(g, eta, At(347), row - 8, 10.8f, Theme.Muted, end);
         Hit(At(8, 110), row, 110, 52, () => Open("battery"));
         Hit(At(242, 110), row, 110, 52, () => Open("remaining"));
         y += art + 68 + 10;
@@ -252,26 +262,23 @@ class Board : Canvas
         // Battery card.
         Card(g, 0, y, 360, 112);
         Str(g, L("Battery", "البطارية") + "  " + (cells.Count > 0 ? cells.Count + "S " : "") + "LiFePO4", At(13), y + 22, 14.5f, Theme.Ink, start, true);
-        var mode = !ups ? "—" : onBattery ? "Battery" : bypass ? "Bypass" : "Online";
-        float mw = Measure(g, mode, 10.5f, true) + 20;
-        Card(g, At(347 - mw, mw), y + 11, mw, 22, null, null, 22);
-        Str(g, mode, At(347 - mw, mw) + mw / 2, y + 22, 10.5f, Theme.Muted, 0, true);
         global::Ui.Box(g, new RectangleF(13, y + 40, 334, 8), Hex(0x090D14), Theme.Stroke, 8);
         float percent = Math.Clamp(look.Soc ?? 0, 0, 100);
         if (percent > 2)
         {
             float w = 334 * percent / 100;
-            var fill = low ? Coral : onBattery ? Amber : Mint;
+            var fill = low ? Amber : Mint;
             global::Ui.Box(g, new RectangleF(At(13 + 0, w), y + 40, w, 8), fill, fill, 8);
         }
-        var three = new[] { (L("Voltage", "الفولتية"), V("bvolt")), (L("Current", "التيار"), V("bcur")),
-            (L("Power", "القدرة"), volts != null && amps != null ? (volts.Value * amps.Value).ToString("0") + " W" : "—") };
-        for (int i = 0; i < 3; i++)
+        var two2 = new[] {
+            (amps < -0.05f ? L("Discharging", "تفريغ") : amps > 0.05f ? L("Charging", "شحن") : L("Current", "التيار"), V("bcur").TrimStart('-')),
+            (L("Power", "القدرة"), volts != null && amps != null ? Math.Abs(volts.Value * amps.Value).ToString("0") + " W" : "—") };
+        for (int i = 0; i < 2; i++)
         {
-            float x = At(13 + i * 113.7f, 106.6f);
-            global::Ui.Box(g, new RectangleF(x, y + 57, 106.6f, 45), Hex(0x090D14), Theme.Stroke, 26);
-            Str(g, three[i].Item2, x + 53, y + 72, 14.5f, Theme.Ink, 0, true);
-            Str(g, three[i].Item1, x + 53, y + 90, 10.8f, Theme.Muted);
+            float x = At(13 + i * 170.5f, 163.5f);
+            global::Ui.Box(g, new RectangleF(x, y + 57, 163.5f, 45), Hex(0x090D14), Theme.Stroke, 26);
+            Str(g, two2[i].Item2, x + 81.75f, y + 73, 20, Theme.Ink, 0, true);
+            Str(g, two2[i].Item1, x + 81.75f, y + 92, 10.8f, Theme.Muted);
         }
         Hit(0, y, 360, 112, () => Open("battery"));
         y += 122;
@@ -287,40 +294,29 @@ class Board : Canvas
             float tx = Loc.Arabic ? x + 175.5f - 25 : x + 25;
             Str(g, name, tx, ty + 19, name.Length > 24 ? 9.6f : 10.8f, Theme.Muted, start);
             if (value != null) value(tx, ty + 40); else Str(g, text, tx, ty + 40, 16.5f, Theme.Ink, start, true);
-            if (note != "") Str(g, note, tx, ty + 60, 10, Dim, start);
+            if (note != "") Str(g, note, tx, ty + 60, 11, Theme.Muted, start);
             Hit(x, ty, 175.5f, 92, () => Open(card));
         }
         float? hz = N("freq");
-        Tile(0, Mint, L("Frequency", "التردد"), line, ups && onBattery, "mains", null, V("freq"));
-        if (ups && hz != null && Hz.Count > 1)
+        Tile(0, Mint, onBattery ? L("Grid outage", "انقطاع الكهرباء") : L("Frequency", "التردد"), onBattery ? "" : line, ups && onBattery, "mains",
+            null, onBattery ? (duration != "" ? duration : L("Off", "طافية")) : V("freq"));
+        if (ups && !onBattery && hz != null && Hz.Count > 1)
         {
             float x = At(0, 175.5f) + (Loc.Arabic ? 12 : 25);
             using var pen = new Pen(Mint, 1.6f);
             g.DrawLines(pen, Hz.Select((f, i) => new PointF(x + i * 138f / (Hz.Count - 1),
                 y + 77 - Math.Clamp(f - 50, -2, 2) * 3)).ToArray());
         }
-        Tile(1, Cyan, L("Cell balance", "توازن الخلايا"),
-            cells.Count > 0 ? cells.Min().ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + " – " +
-                cells.Max().ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + " V" : "",
-            uneven, "cells", null, V("bdiff"));
-        Tile(2, Purple, L("BMS / UPS voltage gap", "فرق الفولتية BMS / UPS"), "UPS " + V("batt"), false, "cable", null,
-            volts != null && batt != null ? "Δ " + Math.Abs(volts.Value - batt.Value).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " V" : "—");
+        Tile(1, Cyan, L("Cell balance", "توازن الخلايا"), diff == null ? "" : V("bdiff") + L(" difference", " فرق"),
+            uneven, "cells", null, diff == null ? "—" : uneven ? L("Check balance", "افحص التوازن") : L("Excellent", "ممتاز"));
+        if (left != null) Tile(2, Purple, L("Capacity left", "السعة المتبقية"), "", false, "remaining", null, V("brem"));
         Color Heat(float? t, float warm, float hot, float cold) => t == null ? Theme.Ink : t >= hot ? Coral : t >= warm ? Amber : t < cold ? Cyan : Mint;
         var hc = Heat(N("btemp"), 40, 45, 5);
         var hm = Heat(N("x_mos"), 60, 70, 0);
         var heat = hc == Coral || hm == Coral ? Coral : hc == Amber || hm == Amber ? Amber : hc == Cyan || hm == Cyan ? Cyan
             : N("btemp") == null && N("x_mos") == null ? Dim : Mint;
-        Tile(3, heat, L("Temperature (cells / MOS)", "الحرارة (خلايا / MOS)"), "", N("x_mos") >= N("s_mot"), "temp", (tx, ty) =>
-        {
-            var parts = new[] { (V("btemp"), hc), (" / ", Theme.Ink), (V("x_mos"), hm) };
-            float total = parts.Sum(p => Measure(g, p.Item1, 15, true) + 2);
-            float x = Loc.Arabic ? tx - total : tx;
-            foreach (var (text, color) in parts)
-            {
-                Str(g, text, x, ty, 15, color, -1, true);
-                x += Measure(g, text, 15, true) + 2;
-            }
-        });
+        var word = heat == Dim ? "—" : heat == Coral ? L("Hot", "حارة") : heat == Amber ? L("Warm", "دافية") : heat == Cyan ? L("Cold", "باردة") : L("Normal", "طبيعية");
+        Tile(3, heat, L("Temperature", "الحرارة"), L("Cells ", "الخلايا ") + V("btemp") + " • MOS " + V("x_mos"), N("x_mos") >= N("s_mot"), "temp", null, word);
         y += 193;
 
         // Warnings: the same list as the Details page.
@@ -423,9 +419,11 @@ class Board : Canvas
         // DC cable between the battery and the UPS.
         Line(180, 102, 180, 144, Hex(0x1F2A3C), 7.2f);
         Flow(180, 144, 180, 102, Math.Abs(amps ?? 0) > 0.05f, amps > 0 ? Mint : Cyan);
-        global::Ui.Box(g, new RectangleF(188, 114, 44, 13.5f), Hex(0x090D14), Purple, 8);
-        Svg(volts != null && batt != null ? "Δ" + Math.Abs(volts.Value - batt.Value).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "V" : "—",
-            210, 123.2f, 7.2f, Hex(0xDFD9FF), 40);
+        if (volts != null && batt != null && Math.Abs(volts.Value - batt.Value) >= 0.5f)
+        {
+            global::Ui.Box(g, new RectangleF(188, 114, 44, 13.5f), Hex(0x090D14), Purple, 8);
+            Svg("Δ" + Math.Abs(volts.Value - batt.Value).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "V", 210, 123.2f, 7.2f, Hex(0xDFD9FF), 40);
+        }
 
         // Mains box.
         Unit(66, 68, 68, () =>
@@ -475,7 +473,7 @@ class Board : Canvas
             Poly("277,45 311,29.5 311,53.5 277,69", Hex(0x081A28), Cyan, 0.7f);
             Face(294, 49.2f, -0.4472f, () =>
             {
-                Svg(V("load"), 0, -1.8f, 8.2f, ink);
+                Svg(onBattery && V("load").Split(' ')[0] == "0" && Math.Abs((volts ?? 0) * (amps ?? 0)) > 30 ? "<1 %" : V("load"), 0, -1.8f, 8.2f, ink);
                 Svg("LOAD", 0, 6.2f, 5.6f, Cyan);
             });
         });

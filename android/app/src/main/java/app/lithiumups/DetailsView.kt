@@ -49,6 +49,8 @@ class DetailsView(context: Context) : LinearLayout(context) {
     private fun gap() = LayoutParams(-1, -2).apply { topMargin = dp(8) }
     private fun bold(v: TextView) = v.apply { typeface = android.graphics.Typeface.DEFAULT_BOLD }
 
+    fun open(id: String) { tab = id; marked = null; draw() }
+
     fun show(list: List<Pair<String, String>>, values: Map<String, String>) {
         if (childCount > 0 && list == items && values == all) return
         items = list; all = values.toMap(); draw()

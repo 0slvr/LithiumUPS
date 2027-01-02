@@ -1,5 +1,9 @@
 # Changelog
 
+## v103 (not built or tested)
+- PC Home: the same changes as the phone Home; the duplicate mode badge on the battery card is removed.
+- Phone Home: outage banner and duration, time left from the BMS, two larger battery readings, clearer cell and temperature tiles, outage and capacity tiles, gap badge only from 0.5 V, drawing taps on UPS/battery open Details.
+
 ## v102 (not built or tested; not compiled)
 - PC Home: fits the window (two columns when wide), smooth wheel scrolling, cleaner text.
 - PC Details redrawn like the phone: problems card with Ignore, UPS / Battery / BMS tabs, battery pack, cell bars, UPS and BMS drawings. Two columns when wide.

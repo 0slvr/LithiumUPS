@@ -528,6 +528,7 @@ partial class MainForm : Form
         board.BluetoothClicked += () => { Open("Settings"); options.ScrollControlIntoView(macBox.Parent); };
         // "Needs review" opens Details, as on the phone.
         board.ReviewClicked += () => Open("Details");
+        board.DetailsClicked += id => { details.Select(id); Open("Details"); };
         Controls.Add(board);
         Controls.Add(details);
         Controls.Add(options);

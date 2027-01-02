@@ -15,7 +15,7 @@ body{background:var(--bg);color:var(--t);font-family:system-ui,sans-serif;displa
 #mode,#state.dup,#loadInfo{display:none}
 #banner{display:flex;justify-content:space-between;gap:8px;--c:var(--mint);border:1px solid var(--c);background:color-mix(in srgb,var(--c) 16%,var(--bg));border-radius:99px;padding:8px 13px;font-size:12.5px;font-weight:700}
 .card{background:var(--s);border:1px solid var(--b);border-top-color:var(--bh);border-radius:20px;padding:11px 12px}
-.mut{color:var(--m);font-size:10.8px;font-weight:600}
+.mut{color:#b7c0d4;font-size:10.8px;font-weight:600}
 svg{width:100%;display:block;direction:ltr}#scene{width:calc(100% + 16px);margin:0 -8px}
 .u{cursor:pointer}
 .flow{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-dasharray:4 8;animation:f 1.15s linear infinite}
@@ -25,15 +25,15 @@ svg{width:100%;display:block;direction:ltr}#scene{width:calc(100% + 16px);margin
 .big{font-size:27px;font-weight:800}
 .track{height:8px;border-radius:99px;background:var(--d);border:1px solid var(--b);overflow:hidden;margin:9px 0}
 #prog{height:100%;width:0;background:var(--mint);border-radius:99px}
-.three{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;text-align:center}
+.three{display:grid;grid-template-columns:1fr 1fr;gap:7px;text-align:center}
 .three div{background:var(--d);border:1px solid var(--b);border-radius:13px;padding:8px 4px}
-.three b{font-size:14.5px;display:block}
+.three b{font-size:22px;display:block}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .tile{display:flex;gap:9px;cursor:pointer}
 .tile i{width:4px;border-radius:9px;background:var(--c);flex:none}
 .tile>div{flex:1;min-width:0}
 .tile b{font-size:16.5px;display:block;margin:3px 0}
-.tile small{font-size:10px;color:var(--dim)}
+.tile small{font-size:11px;color:#b7c0d4}
 .tile.bad{--c:var(--coral)!important;border-color:var(--coral)}
 #hero{position:relative}
 #cam{transform-origin:0 0;transition:transform .4s cubic-bezier(.22,1,.36,1)}
@@ -164,22 +164,22 @@ body.kb .card:focus{border-radius:20px}
               </g>
             </svg>
 <div id="pop"><b id="pt"></b><span id="pb"></span></div>
-<div class="row" style="align-items:flex-end;margin-top:-8px"><div data-c="battery"><div class="big n" id="soc">—</div><div class="mut" data-l="bat"></div></div><div data-c="remaining" style="text-align:left"><b class="n" id="ah">—</b><div class="mut" data-l="rem"></div><div class="mut" id="eta"></div></div></div>
+<div class="row" style="align-items:flex-end;margin-top:-8px"><div data-c="battery"><div class="big n" id="soc">—</div><div class="mut" data-l="bat"></div></div><div data-c="remaining" style="text-align:left"><b class="n big" id="ah">—</b><div class="mut" id="ahL"></div><div class="mut" id="eta"></div></div></div>
 </div>
 <div class="card" data-c="battery"><div class="row"><b style="font-size:14.5px"><span data-l="bat"></span> <span class="n" id="pack">LiFePO4</span></b><span class="pill n" id="mode">—</span></div>
 <div id="state" style="font-size:11.5px;font-weight:600;margin-top:3px">—</div><div class="track"><div id="prog"></div></div>
-<div class="three"><div><b class="n" id="volt">—</b><span class="mut" data-l="v"></span></div><div><b class="n" id="amp">—</b><span class="mut" data-l="a"></span></div><div><b class="n" id="watt">—</b><span class="mut" data-l="w"></span></div></div></div>
+<div class="three"><div><b class="n" id="amp">—</b><span class="mut" id="ampL"></span></div><div><b class="n" id="watt">—</b><span class="mut" data-l="w"></span></div></div></div>
 <div class="grid">
-<div class="card tile" id="tF" data-c="mains" style="--c:var(--mint)"><i></i><div><span class="mut" data-l="freq"></span><b class="n" id="hz">—</b><small id="src"></small><svg viewBox="0 0 100 14" preserveAspectRatio="none" style="height:14px"><polyline id="spark" fill="none" stroke="#5cf2b8" stroke-width="1.6"/></svg></div></div>
+<div class="card tile" id="tF" data-c="mains" style="--c:var(--mint)"><i></i><div><span class="mut" id="fL"></span><b class="n" id="hz">—</b><small id="src"></small><svg viewBox="0 0 100 14" preserveAspectRatio="none" style="height:14px"><polyline id="spark" fill="none" stroke="#5cf2b8" stroke-width="1.6"/></svg></div></div>
 <div class="card tile" id="tC" data-c="cells" style="--c:var(--cyan)"><i></i><div><span class="mut" data-l="bal"></span><b class="n" id="diff">—</b><small class="n" id="range"></small></div></div>
-<div class="card tile" data-c="cable" style="--c:var(--purple)"><i></i><div><span class="mut" data-l="drop"></span><b class="n" id="drop">—</b><small class="n" id="upsv"></small></div></div>
-<div class="card tile" id="tT" data-c="temp" style="--c:var(--amber)"><i></i><div><span class="mut" data-l="temp"></span><b class="n" id="temps">—</b></div></div>
+<div class="card tile" data-c="remaining" id="tCap" style="--c:var(--purple)"><i></i><div><span class="mut" data-l="cap"></span><b class="n" id="cap">—</b></div></div>
+<div class="card tile" id="tT" data-c="temp" style="--c:var(--amber)"><i></i><div><span class="mut" data-l="temp"></span><b id="tempW">—</b><small class="n" id="temps"></small></div></div>
 </div>
 <script>
 const $=i=>document.getElementById(i),C={mint:'#5cf2b8',cyan:'#38bdf8',amber:'#f59e0b',coral:'#fb7185',purple:'#9d8cff',dim:'#5e6d84'};
-const L={ar:{tap:'اضغط على أي قطعة',bat:'البطارية',rem:'المتبقي',v:'الفولتية',a:'التيار',w:'القدرة',freq:'التردد',bal:'توازن الخلايا',drop:'فرق الفولتية BMS / UPS',temp:'الحرارة (خلايا / MOS)',cut:'مقطوع'},
-en:{tap:'Tap any part',bat:'Battery',rem:'Remaining',v:'Voltage',a:'Current',w:'Power',freq:'Frequency',bal:'Cell balance',drop:'BMS / UPS voltage gap',temp:'Temperature (cells / MOS)',cut:'Lost'}};
-let hist=[],last={ar:'1'},focus=null,topic=null;
+const L={ar:{tap:'اضغط على أي قطعة',bat:'البطارية',rem:'المتبقي',v:'الفولتية',a:'التيار',w:'القدرة',freq:'التردد',cap:'السعة المتبقية',bal:'توازن الخلايا',drop:'فرق الفولتية BMS / UPS',temp:'الحرارة',cut:'مقطوع'},
+en:{tap:'Tap any part',bat:'Battery',rem:'Remaining',v:'Voltage',a:'Current',w:'Power',freq:'Frequency',cap:'Capacity left',bal:'Cell balance',drop:'BMS / UPS voltage gap',temp:'Temperature',cut:'Lost'}};
+let outAt=0,wasBat=null,hist=[],last={ar:'1'},focus=null,topic=null;
 const F={mains:[66,68,1.55],ups:[180,62,1.45],load:[294,66,1.55],cells:[180,185,1.5],cable:[180,124,1.9]};
 const alias={battery:'cells',remaining:'cells',temp:'cells'};
 function zoom(u){
@@ -212,8 +212,14 @@ function render(d){
  document.querySelectorAll('[data-l]').forEach(e=>e.textContent=l[e.dataset.l]);
  const v=k=>d[k]||'—',num=k=>{const n=parseFloat((d[k]||'').replace('≈',''));return isNaN(n)?null:n};
  const ups=d.hasUps==='1',onBat=d.onBattery==='1',fault=d.fault==='1',bypass=d.bypass==='1',low=d.low==='1';
- const main=fault?C.coral:!ups?C.dim:onBat?C.cyan:bypass?C.purple:C.mint;
- $('banner').style.setProperty('--c',main);$('banner').innerHTML='';[v('state')+(d.lineText?' • '+d.lineText:''),!ups?'—':fault?(ar?'خطر':'Fault'):onBat?(ar?'بطارية':'Battery'):bypass?'Bypass':(ar?'سليم':'OK')].forEach(x=>{const e=document.createElement('span');e.textContent=x;$('banner').appendChild(e)});
+ const s=(e,a)=>ar?a:e;
+ const main=fault?C.coral:!ups?C.dim:onBat?(low?C.amber:C.cyan):C.mint;
+ // Outage time is shown only when this page saw the mains go off.
+ if(ups){if(onBat&&wasBat===false)outAt=Date.now();if(!onBat)outAt=0;wasBat=onBat}else{outAt=0;wasBat=null}
+ const mins=outAt?Math.floor((Date.now()-outAt)/60000):null,dur=mins===null?'':mins+s(' min',' دقيقة');
+ const err=d.x_alarms&&!/^(none|0)$/i.test(d.x_alarms)?' • '+d.x_alarms:'';
+ const title=fault?s('Fault','خطأ')+err:!ups?v('state'):onBat?(low?s('Power is out, battery low','الكهرباء طافية والبطارية واطية'):s('Power is out, on battery','الكهرباء طافية، على البطارية')):s('Mains on','الكهرباء موجودة');
+ $('banner').style.setProperty('--c',main);$('banner').innerHTML='';[title,onBat?dur:''].forEach(x=>{const e=document.createElement('span');e.textContent=x;$('banner').appendChild(e)});
  $('dUps').style.background=main;$('dBt').style.background=d.bt==='1'?C.cyan:C.dim;
  const cells=[];for(let i=1;i<=32;i++){const s=d['x_cell'+i];if(s)cells.push([i,parseFloat(s)])}
  const diff=num('bdiff'),uneven=diff!==null&&diff>=(+d.diffLimit||100)/1000;
@@ -223,7 +229,7 @@ function render(d){
  const set=(i,x,c)=>{const e=$(i);if(x!==null)e.textContent=x;if(c)e.setAttribute(e.tagName==='text'?'fill':'stroke',c)};
  ['gridSine','gridLed','isoGridScreen'].forEach(i=>set(i,null,grid));set('upsLcd',null,main);set('upsRing',null,main);
  set('svgGridV',!ups?'—':onBat?l.cut:v('in'));set('svgGridHz',!ups||onBat?'—':v('freq'),grid);
- set('isoUpsOut',v('out'),main);set('isoUpsTemp',v('temp'));set('svgLoadW',v('load'));set('svgLoadPct','LOAD');
+ set('isoUpsOut',v('out'),main);set('isoUpsTemp',v('temp'));set('svgLoadW',onBat&&num('load')===0&&Math.abs(num('watt')||0)>30?'<1 %':v('load'));set('svgLoadPct','LOAD');
  const flow=(id,on,col)=>{$(id).setAttribute('class','flow'+(on?'':' off'));if(col)$(id).setAttribute('stroke',col)};
  flow('fGrid',ups&&!onBat,grid);flow('fLoad',ups&&(num('load')||0)>0,main);
  const amp=num('amp');flow('fDc',amp!==null&&Math.abs(amp)>0.05,amp>0?C.mint:C.cyan);
@@ -232,24 +238,36 @@ function render(d){
  for(let i=0;i<8;i++){const c=cells[i];$('ic-'+i).setAttribute('fill',!c?C.dim:uneven&&c[1]===hi?C.coral:low?C.amber:C.mint)}
  set('isoSocTxt',v('soc'));set('isoPackV',v('bvolt'));
  $('bmsDot').setAttribute('fill',fault?C.coral:cells.length?C.mint:C.dim);
- const soc=num('soc');$('soc').textContent=v('soc');$('ah').textContent=v('brem');$('eta').textContent=/\d/.test(d.eta||'')?d.eta:'';
- $('prog').style.width=(soc||0)+'%';$('prog').style.background=low?C.coral:onBat?C.amber:C.mint;
+ const soc=num('soc');$('soc').textContent=v('soc');
+ // Time left from the BMS: remaining Ah divided by the discharge current.
+ const ahv=num('brem'),av=num('amp'),left=onBat&&ahv!==null&&av!==null&&av<-0.3?Math.round(ahv/-av*60):null;
+ $('ah').textContent=left===null?v('brem'):'~'+(left>=60?Math.floor(left/60)+s(' h ',' س '):'')+left%60+s(' m',' د');
+ $('ahL').textContent=left===null?s('Remaining','المتبقي'):s('Time left','الوقت المتبقي');$('eta').textContent=/\d/.test(d.eta||'')?d.eta:'';
+ $('prog').style.width=(soc||0)+'%';$('prog').style.background=low?C.amber:C.mint;
  $('pack').textContent=(cells.length?cells.length+'S ':'')+'LiFePO4';
  $('mode').textContent=!ups?'—':onBat?'Battery':bypass?'Bypass':'Online';
  $('state').textContent=v('state');$('state').style.color=main;
  $('state').classList.add('dup');
  // keep readings inside the small screens on the drawing
  [['svgGridV',19],['svgGridHz',19],['isoUpsOut',15]].forEach(([i,w])=>{const e=$(i);e.removeAttribute('textLength');if(e.getComputedTextLength()>w){e.setAttribute('textLength',w);e.setAttribute('lengthAdjust','spacingAndGlyphs')}});
- ['volt','amp','watt'].forEach(k=>$(k).textContent=v(k));
+ ['amp','watt'].forEach(k=>$(k).textContent=v(k).replace(/^-/,''));
+ $('ampL').textContent=av<-0.05?s('Discharging','تفريغ'):av>0.05?s('Charging','شحن'):s('Current','التيار');
  const hz=num('freq');$('hz').textContent=v('freq');$('src').textContent=d.lineText||'';
  if(hz!==null&&ups){hist.push(hz);if(hist.length>30)hist.shift()}else hist=[];
  $('spark').setAttribute('points',hist.map((f,i)=>(i*100/Math.max(1,hist.length-1))+','+(7-Math.max(-2,Math.min(2,f-50))*3)).join(' '));
  $('tF').classList.toggle('bad',ups&&onBat);
- $('diff').textContent=v('bdiff');$('tC').classList.toggle('bad',uneven);
- const vs=cells.map(c=>c[1]);$('range').textContent=vs.length?Math.min(...vs).toFixed(3)+' – '+hi.toFixed(3)+' V':'';
- const b=num('bvolt'),u=num('batt');set('isoCableTxt',b!==null&&u!==null?'Δ'+Math.abs(b-u).toFixed(2)+'V':'—');$('drop').textContent=b!==null&&u!==null?'Δ '+Math.abs(b-u).toFixed(2)+' V':'—';$('upsv').textContent='UPS '+v('batt');
+ $('fL').textContent=onBat?s('Grid outage','انقطاع الكهرباء'):l.freq;
+ if(onBat){$('hz').textContent=dur||s('Off','طافية');$('src').textContent=''}
+ $('spark').parentNode.style.display=onBat?'none':'';
+ $('tCap').style.display=left===null?'none':'';$('cap').textContent=v('brem');
+ $('diff').textContent=diff===null?'—':uneven?s('Check balance','افحص التوازن'):s('Excellent','ممتاز');$('tC').classList.toggle('bad',uneven);
+ const vs=cells.map(c=>c[1]);$('range').textContent=diff===null?'':v('bdiff')+s(' difference',' فرق');
+ const b=num('bvolt'),u=num('batt'),gap=b!==null&&u!==null?Math.abs(b-u):0;
+ set('isoCableTxt','Δ'+gap.toFixed(2)+'V');['isoCablePill','isoCableTxt'].forEach(i=>$(i).style.display=gap>=0.5?'':'none');
  const hc=heat(d.btemp,40,45,5),hm=heat(d.x_mos,60,70,0);
- $('temps').innerHTML='';[[v('btemp'),hc],[' / ',''],[v('x_mos'),hm]].forEach(([x,c])=>{const e=document.createElement('span');e.textContent=x;e.style.color=c;$('temps').appendChild(e)});
+ const known=hc||hm,hot=[hc,hm].includes(C.coral),warm=[hc,hm].includes(C.amber),cold=[hc,hm].includes(C.cyan);
+ $('tempW').textContent=!known?'—':hot?s('Hot','حارة'):warm?s('Warm','دافية'):cold?s('Cold','باردة'):s('Normal','طبيعية');
+ $('temps').textContent=s('Cells ','الخلايا ')+v('btemp')+' • MOS '+v('x_mos');
  $('tT').style.setProperty('--c',[hc,hm].includes(C.coral)?C.coral:[hc,hm].includes(C.amber)?C.amber:[hc,hm].includes(C.cyan)?C.cyan:hc||hm||C.dim);
  $('isoUpsTemp').setAttribute('fill',heat(d.temp,40,50,0)||'#8c9ab0');info();
  const mos=num('x_mos'),cut=num('s_mot');$('tT').classList.toggle('bad',mos!==null&&cut!==null&&mos>=cut);
@@ -259,6 +277,7 @@ document.addEventListener('click',e=>{
  if(e.target.id==='back')return zoom(null);
  if(!t){if(e.target.closest('#scene'))zoom(null);return}
  if(t.dataset.c==='bt'){if(window.app)app.tap('bt');return}
+ if(window.app&&t.closest('#scene')&&(t.dataset.c==='ups'||t.dataset.c==='cells')){app.tap(t.dataset.c==='ups'?'goUps':'goBattery');return}
  topic=t.dataset.c;zoom(alias[t.dataset.c]||t.dataset.c);
 });
 // Keyboard: Tab moves between parts and cards, Enter or Space opens, Esc goes back.

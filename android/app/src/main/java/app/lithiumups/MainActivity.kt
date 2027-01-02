@@ -771,11 +771,12 @@ class MainActivity : Activity() {
             grow(Tr.t(title), rows)
         }
         var zoomed = false
+        var goDetails: (String) -> Unit = {}
         web.addJavascriptInterface(object {
             @android.webkit.JavascriptInterface
             fun zoomed(on: Boolean) { runOnUiThread { zoomed = on } }
             @android.webkit.JavascriptInterface
-            fun tap(card: String) { runOnUiThread { if (card == "bt") btChip.performClick() else open(card) } }
+            fun tap(card: String) { runOnUiThread { when (card) { "bt" -> btChip.performClick(); "goUps" -> goDetails("#UPS"); "goBattery" -> goDetails("#Battery"); else -> open(card) } } }
         }, "app")
         web.loadUrl("file:///android_asset/home.html")
         hero.setOnClickListener { open("battery") }
@@ -826,6 +827,7 @@ class MainActivity : Activity() {
             tabButtons.add(b)
         }
         review.setOnClickListener { history.add(current); show(1) }
+        goDetails = { id -> detailsView.open(id); history.add(current); show(1) }
         closeSettings = {
             when {
                 current == 0 && zoomed -> { zoomed = false; web.evaluateJavascript("zoom(null)", null); true }
