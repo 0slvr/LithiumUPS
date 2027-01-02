@@ -95,7 +95,11 @@ class ShutdownGuard
             if (!fire) { Run(s.CancelFile); return; }
             if (s.Sleep) { Application.SetSuspendState(PowerState.Suspend, false, false); return; }
             // S02: the UPS output goes off after 2 minutes and returns with mains.
-            if (s.UpsOff && !Ups.Query("S02").Contains("ACK")) { /* older models send no reply; the PC still shuts down */ }
+            if (s.UpsOff)
+            {
+                try { Ups.Query("S02"); }
+                catch (Exception e) { Program.Log(e); } // the PC still shuts down
+            }
             Process.Start("shutdown", "/s /t 0");
         };
         form.Controls.Add(label);

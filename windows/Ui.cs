@@ -51,6 +51,13 @@ static class Prefs
     static int soc = Read("SocLimit", 20), diff = Read("DiffLimit", 100), alerts = Read("Alerts", 1);
     public static int SocLimit { get => soc; set { soc = value; Write("SocLimit", value); } }
     public static int DiffLimit { get => diff; set { diff = value; Write("DiffLimit", value); } } // millivolts
+    // Current drawn in the last outage, stored in milliamps.
+    static int draw = Read("LastDraw", 0);
+    public static float LastDraw
+    {
+        get => draw / 1000f;
+        set { int next = (int)(value * 1000); if (Math.Abs(next - draw) < 100) return; draw = next; Write("LastDraw", next); }
+    }
     public static bool Alerts { get => alerts == 1; set { alerts = value ? 1 : 0; Write("Alerts", alerts); } }
 }
 
@@ -86,60 +93,59 @@ class Board : Canvas
 
     public event Action? BluetoothClicked;
     public event Action? ReviewClicked;
-    public event Action<string>? DetailsClicked;
     DateTime? outAt; bool? wasBattery; // outage time only when the change was seen
+    DateTime upsSeen;
+    // Called by the monitoring loop, so it works with the window hidden. null: no UPS.
+    public void TrackOutage(bool? onBattery)
+    {
+        // A short read failure keeps the state; after a minute without the UPS it is unknown.
+        if (onBattery == null && DateTime.UtcNow - upsSeen < TimeSpan.FromMinutes(1)) return;
+        if (onBattery != null) upsSeen = DateTime.UtcNow;
+        if (onBattery == true && wasBattery == false) outAt = DateTime.UtcNow;
+        if (onBattery != true) outAt = null;
+        wasBattery = onBattery;
+    }
     public readonly List<float> Hz = new(); // the small frequency line, as on the phone
+
+    // Tapping a part, a number or a card zooms the drawing on it and lists its readings, as on the phone.
+    string? focus; // the card that is open
+    string Camera => focus is "battery" or "remaining" or "temp" ? "cells" : focus ?? "";
 
     void Open(string card)
     {
         if (card == "bluetooth") { BluetoothClicked?.Invoke(); return; }
         if (card == "notes") { ReviewClicked?.Invoke(); return; }
-        string L(string en, string ar) => Loc.Arabic ? ar : en;
-        var (title, items) = card switch
-        {
-            "battery" => (L("Battery", "البطارية"), new[] { ("bsoc", "Charge", "الشحن"), ("bvolt", "Voltage", "الفولتية"), ("bcur", "Current", "التيار"), ("x_power", "Power", "القدرة"), ("x_health", "Health", "الصحة"), ("x_cycles", "Cycles", "الدورات") }),
-            "mains" => (L("Mains", "الوطنية"), new[] { ("in", "Input", "الدخل"), ("freq", "Frequency", "التردد"), ("line", "Input source (estimate)", "مصدر الدخل (تقدير)"), ("linestat", "Last minute", "آخر دقيقة") }),
-            "ups" => ("UPS", new[] { ("status", "Status", "الحالة"), ("mode", "Operating mode", "وضع التشغيل"), ("in", "Input", "الدخل"), ("out", "Output", "الخرج"), ("freq", "Frequency", "التردد"), ("temp", "UPS temperature", "حرارة UPS"), ("batt", "UPS battery", "بطارية UPS") }),
-            "load" => (L("Load", "الحمل"), new[] { ("load", "Load", "الحمل"), ("out", "Output", "الخرج") }),
-            "cells" => (L("Cells", "الخلايا"), Enumerable.Range(1, 32).Select(n => ("x_cell" + n, "Cell " + n, "خلية " + n)).Prepend(("bdiff", "Difference", "الفرق")).ToArray()),
-            "cable" => (L("DC cable (BMS ↔ UPS)", "كيبل DC (BMS ↔ UPS)"), new[] { ("bvolt", "BMS voltage", "فولتية BMS"), ("batt", "UPS voltage", "فولتية UPS"), ("bcur", "Current", "التيار") }),
-            "temp" => (L("Temperature", "الحرارة"), new[] { ("btemp", "Battery temperature", "حرارة البطارية"), ("x_t1", "Sensor 1", "حساس 1"), ("x_t2", "Sensor 2", "حساس 2"), ("x_mos", "MOSFET temperature", "حرارة MOSFET"), ("temp", "UPS temperature", "حرارة UPS") }),
-            _ => (L("Remaining", "المتبقي"), new[] { ("brem", "Remaining capacity", "السعة المتبقية"), ("x_capacity", "Capacity", "السعة"), ("bsoc", "Charge", "الشحن") })
-        };
-        Popup(title, items.Where(r => Data.ContainsKey(r.Item1)).Select(r => (L(r.Item2, r.Item3), Loc.T(Data[r.Item1]))).ToArray());
+        Zoom(card);
     }
 
-    // Readings in a window with the app's own colours; closes with Esc or the button.
-    void Popup(string title, (string Name, string Value)[] rows)
+    void Zoom(string? card)
     {
-        float s = DeviceDpi / 96f;
-        int P(float v) => (int)(v * s);
-        var box = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
-            BackColor = Theme.Stroke, Padding = new Padding(1), KeyPreview = true, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            RightToLeft = Loc.Direction, Font = new Font(Loc.Face, 10.5f) };
-        var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, BackColor = Theme.Card, Padding = new Padding(P(20)),
-            MaximumSize = new Size(0, P(560)) };
-        Label Text(string t, Color c) => new() { Text = t, ForeColor = c, AutoSize = true, Margin = new Padding(P(4), P(5), P(24), P(5)) };
-        var head = Text(title, Theme.Accent);
-        table.Controls.Add(head, 0, 0);
-        table.SetColumnSpan(head, 2);
-        if (rows.Length == 0) table.Controls.Add(Text("—", Theme.Muted), 0, 1);
-        for (int i = 0; i < rows.Length; i++)
+        focus = card;
+        ToTop();
+        Invalidate();
+    }
+
+    protected override bool IsInputKey(Keys key) => (key == Keys.Escape && focus != null) || base.IsInputKey(key);
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Escape) Zoom(null);
+    }
+
+    (string Title, (string Name, string Value)[] Rows) Readings()
+    {
+        string L(string en, string ar) => Loc.Arabic ? ar : en;
+        (string, string, string) R(string key, string en, string ar) => (key, en, ar);
+        var (title, items) = focus switch
         {
-            table.Controls.Add(Text(rows[i].Name, Theme.Muted), 0, i + 1);
-            table.Controls.Add(Text(rows[i].Value, Theme.Ink), 1, i + 1);
-        }
-        table.AutoScroll = rows.Length > 14;
-        var close = new Button { Text = Loc.Arabic ? "إغلاق" : "Close", FlatStyle = FlatStyle.Flat, BackColor = Theme.Accent, ForeColor = global::Ui.OnAccent,
-            Dock = DockStyle.Fill, Height = P(38), Margin = new Padding(P(4), P(12), P(4), 0) };
-        close.FlatAppearance.BorderSize = 0;
-        close.Click += (_, _) => box.Close();
-        table.Controls.Add(close, 0, rows.Length + 2);
-        table.SetColumnSpan(close, 2);
-        box.Controls.Add(table);
-        box.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) box.Close(); };
-        box.FormClosed += (_, _) => box.Dispose();
-        box.ShowDialog(FindForm());
+            "mains" => (L("Mains", "الوطنية"), new[] { R("in", "Voltage", "الفولتية"), R("freq", "Frequency", "التردد"), R("line", "Source", "المصدر"), R("linestat", "Last minute", "آخر دقيقة"), R("status", "State", "الحالة") }),
+            "ups" => ("UPS", new[] { R("status", "State", "الحالة"), R("mode", "Operating mode", "وضع التشغيل"), R("in", "Input", "الداخل"), R("out", "Output", "الخارج"), R("freq", "Frequency", "التردد"), R("load", "Load", "الحمل"), R("temp", "Temperature", "الحرارة"), R("batt", "UPS battery", "بطارية UPS") }),
+            "load" => (L("Load", "الحمل"), new[] { R("load", "Load", "الحمل"), R("out", "Output voltage", "فولتية الخرج"), R("freq", "Frequency", "التردد"), R("status", "State", "الحالة") }),
+            "temp" => (L("Temperatures", "الحرارة"), new[] { R("btemp", "Battery", "البطارية"), R("x_t1", "Sensor 1", "حساس 1"), R("x_t2", "Sensor 2", "حساس 2"), R("x_mos", "MOSFET", "MOSFET"), R("temp", "UPS", "UPS") }),
+            "cable" => (L("DC cable (BMS ↔ UPS)", "كيبل DC (BMS ↔ UPS)"), new[] { R("bvolt", "BMS voltage", "فولتية BMS"), R("batt", "UPS voltage", "فولتية UPS"), R("bcur", "Current", "التيار") }),
+            _ => (L("Battery", "البطارية"), new[] { R("bsoc", "Charge", "الشحن"), R("bvolt", "Voltage", "الفولتية"), R("bcur", "Current", "التيار"), R("brem", "Remaining", "المتبقي"), R("x_capacity", "Capacity", "السعة"), R("bdiff", "Cell difference", "فرق الخلايا"), R("x_avg", "Average cell", "معدل الخلية"), R("x_health", "Health", "الصحة"), R("x_cycles", "Cycles", "الدورات"), R("x_cycled", "Total cycled", "مجموع السعة المدورة"), R("x_chgstate", "Charge stage", "مرحلة الشحن"), R("x_charge", "Charge MOS", "مفتاح الشحن"), R("x_discharge", "Discharge MOS", "مفتاح التفريغ"), R("x_balaction", "Balancing", "الموازنة") })
+        };
+        return (title, items.Where(r => Data.ContainsKey(r.Item1)).Select(r => (L(r.Item2, r.Item3), Loc.T(Data[r.Item1]))).ToArray());
     }
 
     float? N(string k) => float.TryParse(Data.GetValueOrDefault(k, "").Replace("≈", "").Trim().Split(' ')[0],
@@ -172,8 +178,6 @@ class Board : Canvas
         var look = Power.Look(Data, Data.ContainsKey("status") ? Data : null);
         bool ups = look.Ups, onBattery = look.OnBattery, fault = look.Fault, bypass = look.Bypass, low = look.Low;
         var main = fault ? Coral : !ups ? Dim : onBattery ? (low ? Amber : Cyan) : Mint;
-        if (!ups) { outAt = null; wasBattery = null; }
-        else { if (onBattery && wasBattery == false) outAt = DateTime.UtcNow; if (!onBattery) outAt = null; wasBattery = onBattery; }
         var duration = outAt is DateTime since ? (int)(DateTime.UtcNow - since).TotalMinutes + L(" min", " دقيقة") : "";
         var grid = !ups ? Dim : onBattery ? Coral : Mint;
         var cells = Enumerable.Range(1, 32).Where(n => N("x_cell" + n) != null).Select(n => N("x_cell" + n)!.Value).ToList();
@@ -193,7 +197,7 @@ class Board : Canvas
 
         // Header: name, then UPS, BMS and BT chips with their dots.
         float y = 0;
-        Str(g, "Power Falcon • JK BMS", At(0), y + 12, 14, Theme.Ink, start, true);
+        Str(g, Data.GetValueOrDefault("u_model", "UPS") + (Data.ContainsKey("bvolt") ? " • " + Data.GetValueOrDefault("i_model", "BMS") : ""), At(0), y + 12, 14, Theme.Ink, start, true);
         float px = 360;
         var pills = new[] {
             ("BT", Data.GetValueOrDefault("bsrc") == "pc" ? Cyan : Dim),
@@ -216,7 +220,7 @@ class Board : Canvas
         var tint = Color.FromArgb((main.R * 16 + 7 * 84) / 100, (main.G * 16 + 9 * 84) / 100, (main.B * 16 + 13 * 84) / 100);
         global::Ui.Box(g, new RectangleF(0, y, 360, 36), tint, main, 36);
         var alarms = Data.GetValueOrDefault("x_alarms", "");
-        var title = fault ? L("Fault", "خطأ") + (alarms is "" or "None" or "0" ? "" : " • " + Loc.T(alarms)) : !ups ? stateText
+        var title = fault ? L("Fault", "خطأ") + (alarms is "" or "None" or "0" ? "" : " • " + Loc.T(alarms)) : !ups ? (amps < -0.3f ? L("On battery, UPS not connected", "على البطارية، اليوبي اس غير متصل") : stateText)
             : onBattery ? (low ? L("Power is out, battery low", "الكهرباء طافية والبطارية واطية") : L("Power is out, on battery", "الكهرباء طافية، على البطارية"))
             : L("Mains on", "الكهرباء موجودة");
         Str(g, title, At(14), y + 18, 12.5f, Theme.Ink, start, true);
@@ -225,31 +229,57 @@ class Board : Canvas
 
         // Hero card: the drawing, then charge and remaining capacity.
         const float k = 350f / 344f, art = 232 * k;
-        Card(g, 0, y, 360, art + 68);
+        var (heading, readings) = focus == null ? ("", Array.Empty<(string, string)>()) : Readings();
+        float panel = focus == null ? 0 : 42 + Math.Max(1, readings.Length) * 20;
+        Card(g, 0, y, 360, art + 68 + panel);
         float top = y + 10;
         var state = g.Save();
+        g.IntersectClip(new RectangleF(2, y + 2, 356, art + 6));
         g.TranslateTransform(5, top);
         g.ScaleTransform(k, k);
         g.TranslateTransform(-8, -2);
+        if (focus != null)
+        {
+            var (fx, fy, z) = Camera switch { "mains" => (66f, 68f, 1.55f), "ups" => (180f, 62f, 1.45f), "load" => (294f, 66f, 1.55f), "cable" => (180f, 124f, 1.9f), _ => (180f, 185f, 1.5f) };
+            g.TranslateTransform(180 - fx * z, 118 - fy * z);
+            g.ScaleTransform(z, z);
+        }
         DrawScene(g, V, main, grid, cells, uneven, ups, onBattery, fault, low, soc, amps, volts, batt);
         g.Restore(state);
-        void Part(float sx, float sy, float sw, float sh, string card) => Hit(5 + (sx - 8) * k, top + (sy - 2) * k, sw * k, sh * k, () => Open(card));
+        void Part(float sx, float sy, float sw, float sh, string card) { if (focus == null) Hit(5 + (sx - 8) * k, top + (sy - 2) * k, sw * k, sh * k, () => Open(card)); }
         Part(30, 26, 72, 86, "mains");
-        Hit(5 + (142 - 8) * k, top + (14 - 2) * k, 76 * k, 100 * k, () => DetailsClicked?.Invoke("#UPS"));
+        Part(142, 14, 76, 100, "ups");
         Part(258, 22, 74, 92, "load");
         Part(168, 114, 68, 24, "cable");
-        Hit(5 + (114 - 8) * k, top + (140 - 2) * k, 132 * k, 90 * k, () => DetailsClicked?.Invoke("#Battery"));
-        float row = top + art - 8;
+        Part(114, 140, 132, 90, "cells");
+        if (focus != null)
+        {
+            Hit(0, y, 360, art, () => Zoom(null));
+            global::Ui.Box(g, new RectangleF(At(10, 66), y + 10, 66, 26), Theme.Card, Theme.Stroke, 24);
+            Str(g, L("Back", "رجوع"), At(10, 66) + 33, y + 23, 11.5f, Theme.Ink, 0, true);
+            Hit(At(10, 66), y + 10, 66, 26, () => Zoom(null));
+            float py = top + art - 6;
+            global::Ui.Box(g, new RectangleF(9, py, 342, panel - 8), Hex(0x090D14), Theme.Stroke, 24);
+            Str(g, heading, At(22), py + 15, 13, Theme.Accent, start, true);
+            if (readings.Length == 0) Str(g, "—", At(22), py + 36, 11.5f, Theme.Muted, start);
+            for (int i = 0; i < readings.Length; i++)
+            {
+                Str(g, readings[i].Item1, At(22), py + 36 + i * 20, 11.5f, Theme.Muted, start);
+                Str(g, readings[i].Item2, At(338), py + 36 + i * 20, 11.5f, Theme.Ink, end, true);
+            }
+        }
+        float row = top + art - 8 + panel;
         Str(g, soc, At(13), row + 16, 27, Theme.Ink, start, true);
         Str(g, L("Battery", "البطارية"), At(13), row + 42, 10.8f, Theme.Muted, start);
-        int? left = onBattery && N("brem") is float ah && amps < -0.3f ? (int)Math.Round(ah / -amps!.Value * 60) : null;
-        var big = left is int m ? "~" + (m >= 60 ? m / 60 + L(" h ", " س ") : "") + m % 60 + L(" m", " د") : V("brem");
+        int? left = (onBattery || !ups) && N("brem") is float ah && amps < -0.3f ? (int)Math.Round(ah / -amps!.Value * 60) : null;
+        int? shown = left ?? (onBattery && N("u_mins") is float est ? (int)Math.Round(est) : null);
+        var big = shown is int m ? "~" + (m >= 60 ? m / 60 + L(" h ", " س ") : "") + m % 60 + L(" m", " د") : V("brem");
         Str(g, big, At(347), row + 16, 27, Theme.Ink, end, true);
-        Str(g, left == null ? L("Remaining", "المتبقي") : L("Time left", "الوقت المتبقي"), At(347), row + 42, 10.8f, Theme.Muted, end);
+        Str(g, shown == null ? L("Remaining", "المتبقي") : left != null ? L("Time left", "الوقت المتبقي") : L("Time left (UPS estimate)", "الوقت المتبقي (تقدير UPS)"), At(347), row + 42, 10.8f, Theme.Muted, end);
         if (eta != "") Str(g, eta, At(347), row - 8, 10.8f, Theme.Muted, end);
         Hit(At(8, 110), row, 110, 52, () => Open("battery"));
         Hit(At(242, 110), row, 110, 52, () => Open("remaining"));
-        y += art + 68 + 10;
+        y += art + 68 + 10 + panel;
 
         // Wide window: the rest goes in a second column, level with the status banner.
         float leftBottom = y - 10, moved = 0;
@@ -261,7 +291,7 @@ class Board : Canvas
 
         // Battery card.
         Card(g, 0, y, 360, 112);
-        Str(g, L("Battery", "البطارية") + "  " + (cells.Count > 0 ? cells.Count + "S " : "") + "LiFePO4", At(13), y + 22, 14.5f, Theme.Ink, start, true);
+        Str(g, L("Battery", "البطارية") + "  " + (cells.Count > 0 ? cells.Count + "S" : ""), At(13), y + 22, 14.5f, Theme.Ink, start, true);
         global::Ui.Box(g, new RectangleF(13, y + 40, 334, 8), Hex(0x090D14), Theme.Stroke, 8);
         float percent = Math.Clamp(look.Soc ?? 0, 0, 100);
         if (percent > 2)
@@ -273,7 +303,7 @@ class Board : Canvas
         var two2 = new[] {
             (amps < -0.05f ? L("Discharging", "تفريغ") : amps > 0.05f ? L("Charging", "شحن") : L("Current", "التيار"), V("bcur").TrimStart('-')),
             (L("Power", "القدرة"), volts != null && amps != null ? Math.Abs(volts.Value * amps.Value).ToString("0") + " W" : "—") };
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < (amps != null ? 2 : 0); i++)
         {
             float x = At(13 + i * 170.5f, 163.5f);
             global::Ui.Box(g, new RectangleF(x, y + 57, 163.5f, 45), Hex(0x090D14), Theme.Stroke, 26);
@@ -284,8 +314,10 @@ class Board : Canvas
         y += 122;
 
         // Four tiles, two in a row.
-        void Tile(int i, Color accent, string name, string note, bool bad, string card, Action<float, float>? value = null, string text = "")
+        int used = 0;
+        void Tile(Color accent, string name, string note, bool bad, string card, Action<float, float>? value = null, string text = "")
         {
+            int i = used++;
             float x = At(i % 2 * 184.5f, 175.5f), ty = y + i / 2 * 101;
             if (bad) accent = Coral;
             Card(g, x, ty, 175.5f, 92, null, bad ? Coral : null);
@@ -298,26 +330,31 @@ class Board : Canvas
             Hit(x, ty, 175.5f, 92, () => Open(card));
         }
         float? hz = N("freq");
-        Tile(0, Mint, onBattery ? L("Grid outage", "انقطاع الكهرباء") : L("Frequency", "التردد"), onBattery ? "" : line, ups && onBattery, "mains",
+        if (ups) Tile(Mint, onBattery ? L("Grid outage", "انقطاع الكهرباء") : L("Frequency", "التردد"), onBattery ? "" : line, ups && onBattery, "mains",
             null, onBattery ? (duration != "" ? duration : L("Off", "طافية")) : V("freq"));
         if (ups && !onBattery && hz != null && Hz.Count > 1)
         {
             float x = At(0, 175.5f) + (Loc.Arabic ? 12 : 25);
             using var pen = new Pen(Mint, 1.6f);
             g.DrawLines(pen, Hz.Select((f, i) => new PointF(x + i * 138f / (Hz.Count - 1),
-                y + 77 - Math.Clamp(f - 50, -2, 2) * 3)).ToArray());
+                y + 77 - Math.Clamp(f - (f > 55 ? 60 : 50), -2, 2) * 3)).ToArray());
         }
-        Tile(1, Cyan, L("Cell balance", "توازن الخلايا"), diff == null ? "" : V("bdiff") + L(" difference", " فرق"),
+        if (diff != null) Tile(Cyan, L("Cell balance", "توازن الخلايا"), diff == null ? "" : V("bdiff") + L(" difference", " فرق"),
             uneven, "cells", null, diff == null ? "—" : uneven ? L("Check balance", "افحص التوازن") : L("Excellent", "ممتاز"));
-        if (left != null) Tile(2, Purple, L("Capacity left", "السعة المتبقية"), "", false, "remaining", null, V("brem"));
+        // Mains on: how long the battery would last, at the draw of the last outage.
+        int? back = ups && !onBattery && Prefs.LastDraw > 0 && N("brem") is float stored ? (int)Math.Round(stored / Prefs.LastDraw * 60) : null;
+        if (back is int b) Tile(Purple, L("If power cuts now", "لو انطفت الكهرباء هسه"), "", false, "remaining", null,
+            "~" + (b >= 60 ? b / 60 + L(" h ", " س ") : "") + b % 60 + L(" m", " د"));
+        else if (ups && !onBattery) Tile(Purple, L("Mains voltage", "فولتية الوطنية"), "", false, "mains", null, V("in"));
+        else if (N("brem") != null) Tile(Purple, L("Capacity left", "السعة المتبقية"), "", false, "remaining", null, V("brem"));
         Color Heat(float? t, float warm, float hot, float cold) => t == null ? Theme.Ink : t >= hot ? Coral : t >= warm ? Amber : t < cold ? Cyan : Mint;
         var hc = Heat(N("btemp"), 40, 45, 5);
         var hm = Heat(N("x_mos"), 60, 70, 0);
         var heat = hc == Coral || hm == Coral ? Coral : hc == Amber || hm == Amber ? Amber : hc == Cyan || hm == Cyan ? Cyan
             : N("btemp") == null && N("x_mos") == null ? Dim : Mint;
         var word = heat == Dim ? "—" : heat == Coral ? L("Hot", "حارة") : heat == Amber ? L("Warm", "دافية") : heat == Cyan ? L("Cold", "باردة") : L("Normal", "طبيعية");
-        Tile(3, heat, L("Temperature", "الحرارة"), L("Cells ", "الخلايا ") + V("btemp") + " • MOS " + V("x_mos"), N("x_mos") >= N("s_mot"), "temp", null, word);
-        y += 193;
+        if (heat != Dim) Tile(heat, L("Temperature", "الحرارة"), L("Cells ", "الخلايا ") + V("btemp") + " • MOS " + V("x_mos"), N("x_mos") >= N("s_mot"), "temp", null, word);
+        y += used > 0 ? (used + 1) / 2 * 101 - 9 : 0;
 
         // Warnings: the same list as the Details page.
         int count = DetailsBoard.Issues(Data).Count;
@@ -487,12 +524,14 @@ class Board : Canvas
             Poly("180,172 234,145 234,165 180,192", Hex(0x0D131D), Hex(0x202C3F));
             Poly("131,149.5 175,171.5 175,186.5 131,164.5", Hex(0x060A10), Hex(0x223045), 0.7f);
             float high = cells.Count > 0 ? cells.Max() : 0;
-            for (int i = 0; i < 8; i++)
+            int n = cells.Count > 0 ? cells.Count : 8;
+            float step = 41.6f / n, bar = step * 0.73f;
+            for (int i = 0; i < n; i++)
             {
                 var color = i >= cells.Count ? Dim : uneven && cells[i] == high ? Coral : low ? Amber : Mint;
-                float x = 133.5f + i * 5.2f, cy = 153.2f + i * 2.6f;
+                float x = 133.5f + i * step, cy = 153.2f + i * step / 2;
                 using var brush = new SolidBrush(color);
-                g.FillPolygon(brush, new PointF[] { new(x, cy), new(x + 3.8f, cy + 1.9f), new(x + 3.8f, cy + 10.9f), new(x, cy + 9) });
+                g.FillPolygon(brush, new PointF[] { new(x, cy), new(x + bar, cy + bar / 2), new(x + bar, cy + bar / 2 + 9), new(x, cy + 9) });
             }
             Poly("184,171.5 230,148.5 230,164.5 184,187.5", Hex(0x060A10), Mint, 0.7f);
             Face(207, 168, -0.4472f, () =>

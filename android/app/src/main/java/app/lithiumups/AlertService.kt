@@ -23,6 +23,11 @@ class AlertService : Service() {
         if (!on && warned.remove(text)) log("Battery", "Ended: $text")
     }
 
+    // Current drawn from the battery, for "if power cuts now". Saved here so it works with the app closed.
+    private fun saveDraw(amp: Double) {
+        if (amp < -0.3) getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putFloat("lastDraw", (-amp).toFloat()).apply()
+    }
+
     // The readings at the moment of an event, shown under it in the log.
     @Volatile private var readings = ""
     private fun log(kind: String, text: String) = EventLog.add(this, kind, text, readings)
@@ -98,6 +103,7 @@ class AlertService : Service() {
         var sent = 0L
         reader = BmsReader(this, mac) { b ->
             BmsState.data = b
+            saveDraw(b.amp)
             check(nm, b.soc <= socLimit(), "Battery charge low")
             check(nm, cellDiffHigh(b.diff), "High cell voltage difference")
             check(nm, b.temp >= 45, "Battery temperature high")
@@ -148,6 +154,7 @@ class AlertService : Service() {
         startForeground(1, note("watch", "Monitoring is running"))
         if (running) return START_STICKY
         running = true
+        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().remove("outAt").apply() // start of an old outage
         startBms(nm)
         thread {
             var last = ""
@@ -166,12 +173,16 @@ class AlertService : Service() {
                 val f = json?.optString("flags", "") ?: ""
                 if (f.length >= 8) {
                     misses = 0
+                    if (f[0] == '1') json?.optString("bcur")?.substringBefore(' ')?.toDoubleOrNull()?.let { saveDraw(it) }
                     fun turned(i: Int) = f[i] == '1' && (last.isEmpty() || last[i] != '1')
                     if (turned(0)) { nm.notify(2, note("alert", "Mains lost")); log("Power", "Mains lost") }
                     if (last.isNotEmpty() && last[0] == '1' && f[0] == '0') { nm.notify(2, note("alert", "Mains back")); log("Power", "Mains back") }
                     if (turned(1)) { nm.notify(3, note("alert", "Battery low")); log("Battery", "Battery low") }
                     if (turned(3)) { nm.notify(4, note("alert", "UPS fault")); log("UPS", "UPS fault") }
                     changed("bypass", f[2].toString(), "UPS") { if (f[2] == '1') "Bypass on" else "Bypass off" }
+                    val saved = getSharedPreferences("MainActivity", MODE_PRIVATE).edit()
+                    if (f[0] == '0') saved.remove("outAt").apply()
+                    else if (last.isNotEmpty() && last[0] == '0') saved.putLong("outAt", System.currentTimeMillis()).apply()
                     last = f
                 } else if (++misses == 6) {
                     nm.notify(5, note("alert", "Lost connection to the PC or UPS"))
@@ -183,5 +194,5 @@ class AlertService : Service() {
         return START_STICKY
     }
 
-    override fun onDestroy() { running = false; reader?.stop(); BmsState.data = null; BmsState.cells = emptyMap(); BmsState.settings = emptyMap(); BmsState.info = emptyMap(); BmsState.status = "Monitoring stopped"; super.onDestroy() }
+    override fun onDestroy() { getSharedPreferences("MainActivity", MODE_PRIVATE).edit().remove("outAt").apply(); running = false; reader?.stop(); BmsState.data = null; BmsState.cells = emptyMap(); BmsState.settings = emptyMap(); BmsState.info = emptyMap(); BmsState.status = "Monitoring stopped"; super.onDestroy() }
 }

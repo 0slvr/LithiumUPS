@@ -9,22 +9,41 @@ static class BmsBle
 {
     static Guid Id(string s) => Guid.Parse($"0000{s}-0000-1000-8000-00805f9b34fb");
 
-    // Looks for batteries nearby (JK name or service FFE0, JBD name or service FF00), strongest signal first.
-    public static async Task<List<ulong>> Scan()
+    // Looks for devices nearby. Likely batteries (JK name or service FFE0, JBD name or service FF00) come
+    // first, then the strongest signal.
+    public static async Task<List<(ulong Address, string Name, bool Likely)>> Scan(
+        IProgress<List<(ulong Address, string Name, bool Likely)>>? progress = null)
     {
-        var found = new Dictionary<ulong, short>();
+        var found = new Dictionary<ulong, (string Name, bool Likely, short Signal)>();
         var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
         watcher.Received += (_, e) =>
         {
-            if (e.Advertisement.LocalName.StartsWith("JK", StringComparison.OrdinalIgnoreCase) || e.Advertisement.ServiceUuids.Contains(Id("ffe0")) ||
-                e.Advertisement.LocalName.StartsWith("JBD", StringComparison.OrdinalIgnoreCase) ||
-                e.Advertisement.LocalName.StartsWith("xiaoxiang", StringComparison.OrdinalIgnoreCase) || e.Advertisement.ServiceUuids.Contains(Id("ff00")))
-                lock (found) found[e.BluetoothAddress] = e.RawSignalStrengthInDBm;
+            var name = e.Advertisement.LocalName;
+            bool likely = name.StartsWith("JK", StringComparison.OrdinalIgnoreCase) || e.Advertisement.ServiceUuids.Contains(Id("ffe0")) ||
+                name.StartsWith("JBD", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("xiaoxiang", StringComparison.OrdinalIgnoreCase) || e.Advertisement.ServiceUuids.Contains(Id("ff00"));
+            lock (found)
+            {
+                // A later packet may lack the name or the service: keep what was already seen.
+                if (found.TryGetValue(e.BluetoothAddress, out var old))
+                    (name, likely) = (name == "" ? old.Name : name, likely || old.Likely);
+                found[e.BluetoothAddress] = (name, likely, e.RawSignalStrengthInDBm);
+            }
         };
+        List<(ulong Address, string Name, bool Likely)> Listed()
+        {
+            lock (found) return found.Where(x => x.Value.Likely || x.Value.Name != "")
+                .OrderByDescending(x => x.Value.Likely).ThenByDescending(x => x.Value.Signal)
+                .Select(x => (x.Key, x.Value.Name, x.Value.Likely)).ToList();
+        }
         watcher.Start();
-        await Task.Delay(6000);
+        for (int i = 0; i < 6; i++) // the list fills while searching, as on the phone
+        {
+            await Task.Delay(1000);
+            progress?.Report(Listed());
+        }
         watcher.Stop();
-        lock (found) return found.OrderByDescending(x => x.Value).Select(x => x.Key).ToList();
+        return Listed();
     }
 
     // Connects, waits for one cell frame, disconnects. Returns null if nothing valid arrived.

@@ -76,6 +76,7 @@ partial class MainForm : Form
     Action refreshPc = null!;
     readonly Label bleStatus = new() { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 8) };
     string bleState = "Searching for the battery…";
+    volatile bool btOn = LoadBtOn();
     readonly UpsPanel upsSettings = new();
     DetailsBoard details = null!;
     readonly List<Btn> tabs = new();
@@ -189,12 +190,24 @@ partial class MainForm : Form
         options.UpsPage.Controls.Add(upsSettings);
         Section(options.UpsPage, "Battery test", UpsButton("10-second test", "T"), UpsButton("Cancel test", "CT"));
 
-        battery.Heading("Battery Bluetooth (found automatically)");
+        // The same as the phone: a switch, the state, and a list to change the device.
+        battery.Heading("Bluetooth settings");
+        var bluetooth = new Toggle { On = btOn };
+        bluetooth.Click += (_, _) =>
+        {
+            btOn = bluetooth.On = !bluetooth.On;
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
+            k.SetValue("PcBt", btOn ? 1 : 0);
+            bleState = btOn ? "Searching for the battery…" : "PC Bluetooth is off";
+            if (!btOn) pcAt = default;
+            bleStatus.Text = Loc.T(bleState);
+            if (btOn) PickDevice(); // as on the phone
+        };
+        battery.Controls.Add(new Row("PC Bluetooth", bluetooth));
         battery.Controls.Add(bleStatus);
-        battery.Controls.Add(new Field(mac, 260));
-        var again = new Btn { Text = "Search again", Tag = "wide", Margin = new Padding(0, 8, 0, 0) };
-        again.Click += (_, _) => mac.Text = "";
-        battery.Controls.Add(again);
+        var change = new Btn { Text = "Change device", Tag = "wide" };
+        change.Click += (_, _) => PickDevice();
+        battery.Controls.Add(change);
         battery.Heading("Alert limits");
         battery.Controls.Add(new Slider("Low battery alert", "%", 5, 50, Prefs.SocLimit, v => Prefs.SocLimit = v));
         battery.Controls.Add(new Slider("Cell difference limit", "mV", 50, 200, Prefs.DiffLimit, v => Prefs.DiffLimit = v));
@@ -696,6 +709,11 @@ partial class MainForm : Form
                 var previous = board.Data;
                 board.Data = (data ?? new()).Concat(battery).Concat(sources).ToDictionary(x => x.Key, x => x.Value);
                 Track(data);
+                board.TrackOutage(data == null ? null : Power.Look(battery, data).OnBattery);
+                // Kept here, not in the drawing code: the window may be hidden during the outage.
+                if (data != null && Power.Look(battery, data).OnBattery && battery.TryGetValue("bcur", out var bcur)
+                    && float.TryParse(bcur.Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var amps) && amps < -0.3f)
+                    Prefs.LastDraw = -amps;
                 // Redraw only when something changed, so the page does not flicker or stutter.
                 if (previous.Count != board.Data.Count || previous.Except(board.Data).Any() || DateTime.UtcNow - lastDraw > TimeSpan.FromSeconds(2))
                 {
@@ -714,6 +732,65 @@ partial class MainForm : Form
         }
     }
 
+    static string AddressText(ulong address) =>
+        string.Join(":", Enumerable.Range(0, 6).Select(i => address.ToString("X12").Substring(i * 2, 2)));
+
+    static bool LoadBtOn() => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\LithiumUPS", "PcBt", 1) is not 0;
+
+    // Lists nearby Bluetooth devices; likely batteries are marked and listed first.
+    void PickDevice()
+    {
+        float s = DeviceDpi / 96f;
+        using var box = new Form { Text = Loc.T("Choose the battery"), ClientSize = new Size((int)(380 * s), (int)(420 * s)),
+            StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false,
+            MinimizeBox = false, ShowInTaskbar = false, RightToLeft = Loc.Direction, Font = new Font(Loc.Face, 10.5f), Padding = new Padding(12) };
+        var list = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, IntegralHeight = false };
+        var state = new Label { Dock = DockStyle.Top, Height = (int)(32 * s) };
+        var again = new Btn { Text = "Search again", Dock = DockStyle.Bottom };
+        var automatic = new Btn { Text = "Automatic", Dock = DockStyle.Bottom, DialogResult = DialogResult.Retry };
+        var use = new Btn { Text = "Use this device", Primary = true, Dock = DockStyle.Bottom, DialogResult = DialogResult.OK };
+        var found = new List<(ulong Address, string Name, bool Likely)>();
+        void Fill(List<(ulong Address, string Name, bool Likely)> next)
+        {
+            if (box.IsDisposed) return;
+            // The chosen device stays selected when the list is refreshed.
+            ulong? chosen = list.SelectedIndex >= 0 && list.SelectedIndex < found.Count ? found[list.SelectedIndex].Address : null;
+            found = next;
+            list.BeginUpdate();
+            list.Items.Clear();
+            foreach (var d in found)
+                list.Items.Add((d.Name == "" ? AddressText(d.Address) : d.Name) + (d.Likely ? "  ● BMS" : ""));
+            list.SelectedIndex = found.FindIndex(d => d.Address == chosen);
+            list.EndUpdate();
+        }
+        async Task Search()
+        {
+            again.Enabled = false;
+            state.Text = Loc.T("Searching for the battery…");
+            list.Items.Clear();
+            found.Clear();
+            var live = new Progress<List<(ulong Address, string Name, bool Likely)>>(Fill);
+            try { var all = await Task.Run(() => BmsBle.Scan(live)); Fill(all); }
+            catch (Exception) { }
+            if (box.IsDisposed) return;
+            state.Text = found.Count == 0 ? Loc.T("Bluetooth is off or missing") : "";
+            again.Enabled = true;
+        }
+        again.Click += async (_, _) => await Search();
+        list.DoubleClick += (_, _) => { if (list.SelectedIndex >= 0) box.DialogResult = DialogResult.OK; };
+        // The last control added docks first.
+        box.Controls.AddRange(new Control[] { list, state, use, automatic, again });
+        Theme.Apply(box);
+        box.Shown += async (_, _) => await Search();
+        var result = box.ShowDialog(this);
+        if (result == DialogResult.Retry) macBox.Text = "";
+        else if (result == DialogResult.OK && list.SelectedIndex >= 0 && list.SelectedIndex < found.Count)
+            macBox.Text = AddressText(found[list.SelectedIndex].Address);
+        else return;
+        pcAt = default; // readings of the previous device no longer count
+        bleState = "Searching for the battery…";
+    }
+
     static string LoadMac()
     {
         using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\LithiumUPS");
@@ -727,6 +804,13 @@ partial class MainForm : Form
         {
             try
             {
+                if (!btOn)
+                {
+                    pcAt = default;
+                    bleState = "PC Bluetooth is off";
+                    await Task.Delay(1000);
+                    continue;
+                }
                 var text = LoadMac().Replace(":", "").Replace("-", "");
                 if (text == "")
                 {
@@ -734,13 +818,13 @@ partial class MainForm : Form
                     try
                     {
                         var found = await Task.Run(() => BmsBle.Scan());
-                        foreach (var candidate in found)
+                        foreach (var candidate in found.Where(d => d.Likely).Select(d => d.Address))
                         {
                             Dictionary<string, string>? data = null;
                             try { data = await Task.Run(() => BmsBle.ReadOnce(candidate)); } catch (Exception) { }
-                            if (data == null || IsDisposed || LoadMac() != "") continue;
+                            if (data == null || IsDisposed || !btOn || LoadMac() != "") continue;
                             pcBms = data; pcAt = DateTime.UtcNow;
-                            macBox.Text = string.Join(":", Enumerable.Range(0, 6).Select(i => candidate.ToString("X12").Substring(i * 2, 2)));
+                            macBox.Text = AddressText(candidate);
                             break;
                         }
                         if (LoadMac() == "") bleState = "Battery not found. Keep it near and close the JK app.";
@@ -752,8 +836,8 @@ partial class MainForm : Form
                     try
                     {
                         var data = await Task.Run(() => BmsBle.ReadOnce(address));
-                        if (data != null) { pcBms = data; pcAt = DateTime.UtcNow; }
-                        else bleState = "Battery not answering. Keep it near and close the JK app.";
+                        if (data != null && btOn && LoadMac().Replace(":", "").Replace("-", "") == text) { pcBms = data; pcAt = DateTime.UtcNow; }
+                        else if (data == null) bleState = "Battery not answering. Keep it near and close the JK app.";
                     }
                     catch (Exception) { bleState = "Battery not answering. Keep it near and close the JK app."; }
                 }
@@ -784,9 +868,13 @@ partial class MainForm : Form
             using var udp = new UdpClient(8766);
             while (true)
             {
-                var r = await udp.ReceiveAsync();
-                if (Encoding.ASCII.GetString(r.Buffer) == "LITHIUMUPS?")
-                    await udp.SendAsync(Encoding.ASCII.GetBytes("LITHIUMUPS"), r.RemoteEndPoint);
+                try
+                {
+                    var r = await udp.ReceiveAsync();
+                    if (Encoding.ASCII.GetString(r.Buffer) == "LITHIUMUPS?")
+                        await udp.SendAsync(Encoding.ASCII.GetBytes("LITHIUMUPS"), r.RemoteEndPoint);
+                }
+                catch (SocketException) { await Task.Delay(1000); }
             }
         }
         catch (SocketException) { }

@@ -15,6 +15,7 @@ abstract class Canvas : Panel
     {
         DoubleBuffered = true;
         ResizeRedraw = true;
+        SetStyle(ControlStyles.Selectable, true); // so Esc reaches the page
         glide.Tick += (_, _) =>
         {
             scroll += (target - scroll) * 0.35f;

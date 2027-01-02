@@ -1,10 +1,21 @@
 # Changelog
 
 ## v104 (not built or tested; not compiled)
+- PC Bluetooth: turning it on opens the device list, and the list fills while searching.
+- Fix: a failed UPS-off command no longer cancels the PC shutdown.
+- Fix: phone monitoring starts again when the app opens, if it is switched on.
+- Fix: a short UPS read failure keeps the outage start; a network error no longer stops PC discovery.
+- Fix: outage duration is timed by the background monitoring, not when Home is next drawn.
+- Fix: the draw used by "If power cuts now" is saved by the background monitoring, not only while Home is drawn.
 - Settings in sections, one at a time: General, PC shutdown (PC only), UPS, Battery, Advanced.
 - PC shutdown settings save by themselves (no Save button); dependent options are disabled; a line says whether automatic shutdown is on.
 - Advanced: run files, purchase info, battery setup, UPS scan, NUT server, input source teaching; phone: battery setup and animation switch.
 - Battery Bluetooth shows its state instead of staying on "Searching".
+- Phone Home: the zoomed battery view also shows total cycled capacity.
+- Home, phone and PC: four tiles always; with mains on, the fourth shows backup time from the last outage draw (mains voltage until there was one).
+- PC Home: parts, numbers and cards zoom the drawing and list the readings inside, as on the phone (no popup windows).
+- PC Bluetooth like the phone: on/off switch, state, and a device list to change the battery (no MAC box).
+- UI check: Arabic hours/minutes and temperature order on phone Home; PC controls no longer have dark boxes on cards; gap between PC settings cards.
 - New app icon: isometric UPS tower in the Home drawing style; separate white notification icon on the phone.
 - PC: no sideways scroll bar, wider column, card borders. "Phone connection" status removed.
 

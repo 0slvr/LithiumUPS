@@ -203,6 +203,7 @@ class MainActivity : Activity() {
         // The Home design is a local page; it only draws the readings handed to it.
         val web = android.webkit.WebView(this)
         web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true // remembers the last outage draw
         web.setBackgroundColor(bg)
         web.isVerticalScrollBarEnabled = false
         ui.addView(web, gap())
@@ -793,6 +794,10 @@ class MainActivity : Activity() {
         // UPS options are shown directly in Settings, as in design v5.
         // Alerts start by themselves the first time; "Stop monitoring" is remembered.
         if (!prefs.contains("monitor")) startMonitoring()
+        // Switched on, but the service may be gone after a phone restart. A running one is left as it is.
+        else if (prefs.getBoolean("monitor", true) && (!prefs.getBoolean("phoneBt", false) ||
+                checkSelfPermission(if (Build.VERSION.SDK_INT >= 31) "android.permission.BLUETOOTH_CONNECT" else "android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED))
+            startForegroundService(Intent(this, AlertService::class.java))
 
         val logBox = section("Log")
         (logBox.getChildAt(0) as TextView).text = if (Tr.arabic) "السجل" else "Log"
@@ -986,6 +991,8 @@ class MainActivity : Activity() {
                             low -> "On battery, low"
                             else -> "On battery"
                         })
+                        // Also saved while the app is open with monitoring off.
+                        if (onBattery && amps != null && amps < -0.3) prefs.edit().putFloat("lastDraw", (-amps).toFloat()).apply()
                         // Everything the 3D view draws, with a dash for anything missing.
                         val shown = all.toMutableMap()
                         shown["soc"] = soc.text.toString()
@@ -1010,6 +1017,8 @@ class MainActivity : Activity() {
                         shown["bt"] = flag(b != null)
                         shown["lineText"] = data?.optString("line", "")?.let { Tr.t(it) } ?: ""
                         shown["diffLimit"] = prefs.getInt("diffLimit", 100).toString()
+                        shown["lastDraw"] = prefs.getFloat("lastDraw", 0f).toString()
+                        shown["outAt"] = prefs.getLong("outAt", 0L).toString()
                         shown["still"] = if (prefs.getBoolean("still", false)) "1" else "0"
                         web.evaluateJavascript("window.render&&render(${JSONObject(shown as Map<*, *>)})", null)
                         btChip.text = if (b != null) { if (Tr.arabic) "البلوتوث متصل" else "Bluetooth connected" }

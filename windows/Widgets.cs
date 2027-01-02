@@ -33,6 +33,7 @@ static class Ui
         g.DrawPath(pen, path);
     }
 
+    public static Color Behind(Control c) => c.Parent is Page ? Theme.Card : c.Parent?.BackColor ?? Theme.Window;
     public static Color OnAccent => Theme.Dark ? Color.Black : Color.White;
 }
 
@@ -67,7 +68,7 @@ class Btn : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        var back = Parent?.BackColor ?? Theme.Window;
+        var back = Ui.Behind(this);
         g.Clear(back);
         float s = DeviceDpi / 96f;
         if (Nav)
@@ -232,7 +233,7 @@ class Page : FlowLayoutPanel
 
     public void Heading(string text) => Controls.Add(new Label
     {
-        Text = Loc.T(text), Tag = text, AutoSize = true, Margin = new Padding(0, 14, 0, 8),
+        Text = Loc.T(text), Tag = text, AutoSize = true, Margin = new Padding(0, 26, 0, 8), // leaves a gap between two cards
         Font = new Font(Loc.Face, 10.5f, FontStyle.Bold)
     });
 
@@ -370,7 +371,7 @@ class Slider : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Card);
+        g.Clear(Ui.Behind(this));
         var head = new Rectangle(Side, 4, Width - Side * 2, Height / 2);
         var name = Loc.T(title);
         TextRenderer.DrawText(g, name, Font, head, Theme.Ink, Loc.Flags(name) | TextFormatFlags.VerticalCenter);

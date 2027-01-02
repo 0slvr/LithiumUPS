@@ -27,7 +27,7 @@ class Field : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        e.Graphics.Clear(Parent?.BackColor ?? Theme.Card);
+        e.Graphics.Clear(Ui.Behind(this));
         Ui.Box(e.Graphics, new RectangleF(0.5f, 0.5f, Width - 2, Height - 2), Theme.Card, Box.Focused ? Theme.Accent : Theme.Stroke);
     }
 }
